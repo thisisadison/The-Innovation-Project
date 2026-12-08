@@ -16,18 +16,40 @@ from backend.services.publications.repository import get_import_history, get_lat
 class DashboardFilter:
     year_from: int | None = None
     year_to: int | None = None
+    month_from: str | None = None
+    month_to: str | None = None
     journals: tuple[str, ...] = ()
     macro_category: str | None = None
     include_planned: bool = True
 
 
+def _parse_ym_int(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    parts = raw.strip().split("-")
+    if len(parts) != 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+        return None
+    yr, mo = int(parts[0]), int(parts[1])
+    if not (1900 <= yr <= 2200 and 1 <= mo <= 12):
+        return None
+    return yr * 100 + mo
+
+
 def _build_where(f: DashboardFilter, alias: str = "p") -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
-    if f.year_from is not None:
+    ym_from = _parse_ym_int(f.month_from)
+    ym_to = _parse_ym_int(f.month_to)
+    if ym_from is not None:
+        clauses.append(f"({alias}.issue_year * 100 + COALESCE({alias}.issue_month, 1)) >= ?")
+        params.append(ym_from)
+    elif f.year_from is not None:
         clauses.append(f"{alias}.issue_year >= ?")
         params.append(f.year_from)
-    if f.year_to is not None:
+    if ym_to is not None:
+        clauses.append(f"({alias}.issue_year * 100 + COALESCE({alias}.issue_month, 12)) <= ?")
+        params.append(ym_to)
+    elif f.year_to is not None:
         clauses.append(f"{alias}.issue_year <= ?")
         params.append(f.year_to)
     if f.journals:
@@ -76,6 +98,24 @@ def get_filter_options(conn: sqlite3.Connection) -> dict[str, Any]:
             "SELECT DISTINCT issue_year FROM publications WHERE issue_year IS NOT NULL ORDER BY issue_year ASC"
         ).fetchall()
     ]
+    ym_bounds = conn.execute(
+        """
+        SELECT MIN(issue_year * 100 + COALESCE(issue_month, 1)) AS min_ym,
+               MAX(issue_year * 100 + COALESCE(issue_month, 12)) AS max_ym
+        FROM publications
+        WHERE issue_year IS NOT NULL
+        """
+    ).fetchone()
+    months: list[str] = []
+    if ym_bounds and ym_bounds["min_ym"] and ym_bounds["max_ym"]:
+        y_cur, m_cur = divmod(int(ym_bounds["min_ym"]), 100)
+        y_end, m_end = divmod(int(ym_bounds["max_ym"]), 100)
+        while (y_cur, m_cur) <= (y_end, m_end):
+            months.append(f"{y_cur:04d}-{m_cur:02d}")
+            m_cur += 1
+            if m_cur > 12:
+                m_cur = 1
+                y_cur += 1
     macro_categories = [
         r["macro_category"]
         for r in conn.execute(
@@ -94,12 +134,21 @@ def get_filter_options(conn: sqlite3.Connection) -> dict[str, Any]:
             "SELECT id, code, name_en, name_zh, display_order FROM virtual_collections ORDER BY display_order ASC"
         ).fetchall()
     ]
+    live_pub_count = conn.execute("SELECT COUNT(*) AS cnt FROM publications").fetchone()["cnt"]
+    live_vc_count = len(collections)
+    live_j_count = len(journals)
     return {
         "has_data": len(journals) > 0,
         "latest_import": get_latest_import(conn),
         "import_history": get_import_history(conn, limit=5),
+        "catalog_counts": {
+            "publications": live_pub_count,
+            "journals": live_j_count,
+            "collections": live_vc_count,
+        },
         "journals": journals,
         "years": years,
+        "months": months,
         "macro_categories": macro_categories,
         "categories": categories,
         "collections": collections,
@@ -113,7 +162,7 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
     rows = conn.execute(
         f"""
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code, j.is_flagship,
-               p.volume, p.issue, p.issue_year, p.is_planned, p.is_embargo,
+               p.volume, p.issue, p.issue_year, p.issue_month, p.is_planned, p.is_embargo,
                p.category, p.macro_category, p.wechat_status, p.wechat_lag_days
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
@@ -167,6 +216,26 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
 
     vc_total = conn.execute("SELECT COUNT(*) AS cnt FROM virtual_collections").fetchone()["cnt"]
 
+    # Compact period span label so KPI chips never overflow
+    yms_present = sorted(
+        (r["issue_year"], r["issue_month"])
+        for r in rows
+        if r["issue_year"] is not None and r["issue_month"] is not None
+    )
+    if len(sorted_years) == 1 and yms_present:
+        y0, m0 = yms_present[0]
+        _, m1 = yms_present[-1]
+        if m0 == m1:
+            span_label = f"{y0:04d}-{m0:02d}"
+        elif m0 == 1 and m1 == 12:
+            span_label = f"{y0:04d}"
+        else:
+            span_label = f"{y0:04d}.{m0:02d}–{m1:02d}"
+    elif sorted_years:
+        span_label = f"{sorted_years[0]}–{sorted_years[-1]}"
+    else:
+        span_label = "N/A"
+
     return {
         "has_data": total > 0 or latest_import is not None,
         "latest_import": latest_import,
@@ -198,7 +267,7 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
             "embargo_count": embargo_count,
             "yoy_growth_pct": yoy_growth_pct,
             "yoy_label": yoy_label,
-            "year_span": f"{sorted_years[0]}–{sorted_years[-1]}" if sorted_years else "N/A",
+            "year_span": span_label,
             "quality_issues_total": dq_total,
             "quality_errors": dq_summary.get("error", 0),
             "quality_warnings": dq_summary.get("warning", 0),
@@ -334,7 +403,7 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
     ).fetchall()
 
     annual_buckets: dict[int, dict[str, Any]] = {}
-    monthly_buckets: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "flagship": 0, "sister": 0})
+    monthly_buckets: dict[str, dict[str, Any]] = {}
     issue_cadence: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     seen_issues_by_j_yr: dict[tuple[str, int], set[tuple[int, int]]] = defaultdict(set)
 
@@ -357,11 +426,17 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
 
         if yr is not None and mo is not None:
             ym = f"{yr:04d}-{mo:02d}"
-            monthly_buckets[ym]["total"] += 1
+            mb = monthly_buckets.setdefault(
+                ym,
+                {"total": 0, "flagship": 0, "sister": 0, "journals": set(), "issues": set()},
+            )
+            mb["total"] += 1
             if r["is_flagship"]:
-                monthly_buckets[ym]["flagship"] += 1
+                mb["flagship"] += 1
             else:
-                monthly_buckets[ym]["sister"] += 1
+                mb["sister"] += 1
+            mb["journals"].add(r["journal_id"])
+            mb["issues"].add((r["journal_id"], r["volume"], r["issue"]))
 
     annual: list[dict[str, Any]] = []
     prev_total: int | None = None
@@ -384,10 +459,19 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
         )
         prev_total = b["total"]
 
-    monthly = [
-        {"period": ym, **monthly_buckets[ym]}
-        for ym in sorted(monthly_buckets.keys())
-    ]
+    monthly = []
+    for ym in sorted(monthly_buckets.keys()):
+        mb = monthly_buckets[ym]
+        monthly.append(
+            {
+                "period": ym,
+                "total": mb["total"],
+                "flagship": mb["flagship"],
+                "sister": mb["sister"],
+                "active_journals": len(mb["journals"]),
+                "issues_count": len(mb["issues"]),
+            }
+        )
 
     for (jcode, yr), iss_set in seen_issues_by_j_yr.items():
         issue_cadence[jcode][yr] = len(iss_set)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import io
 import re
 from dataclasses import asdict
@@ -10,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
 
 from backend.api.deps import get_db_path
 from backend.config import Settings, get_settings
@@ -27,6 +29,17 @@ from backend.services.publications.analytics import (
     get_wechat_analytics,
     search_publications,
 )
+from backend.services.publications.editor import (
+    batch_create_publications,
+    create_publication,
+    delete_publication,
+    extract_dois_from_text,
+    get_publication_by_id,
+    lookup_doi_metadata,
+    quick_update_wechat,
+    update_publication,
+)
+from backend.services.publications.exporter import build_master_workbook_bytes
 from backend.services.publications.importer import import_excel_workbook
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -35,6 +48,8 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 def _parse_filter(
     year_from: int | None = Query(default=None, ge=2000, le=2100),
     year_to: int | None = Query(default=None, ge=2000, le=2100),
+    month_from: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    month_to: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     journals: str | None = Query(default=None, description="Comma-separated journal codes or names"),
     macro_category: str | None = Query(default=None),
     include_planned: bool = Query(default=True),
@@ -45,6 +60,8 @@ def _parse_filter(
     return DashboardFilter(
         year_from=year_from,
         year_to=year_to,
+        month_from=month_from,
+        month_to=month_to,
         journals=j_tuple,
         macro_category=macro_category or None,
         include_planned=include_planned,
@@ -228,9 +245,10 @@ async def import_workbook_upload(
         raise HTTPException(status_code=400, detail="Please upload an Excel .xlsx file.")
 
     safe_name = re.sub(r"[^A-Za-z0-9._\-\u4e00-\u9fff]+", "_", Path(raw_name).name)
+    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     upload_dir = settings.data_dir / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
-    saved_path = upload_dir / safe_name
+    saved_path = upload_dir / f"{stamp}_{safe_name}"
 
     content = await file.read()
     if not content:
@@ -239,7 +257,166 @@ async def import_workbook_upload(
 
     try:
         summary = import_excel_workbook(saved_path, db_path=db_path, source_filename=raw_name)
+    except ValueError as exc:
+        saved_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
+        saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"Failed to parse Excel workbook: {exc}") from exc
 
     return {"status": "ok", "summary": asdict(summary)}
+
+
+# ==================== EDITORIAL MANAGER: CRUD, DOI AUTO-FILL & MASTER EXCEL EXPORT ====================
+
+
+class DoiLookupRequest(BaseModel):
+    dois: list[str] = Field(default_factory=list)
+    text: str | None = None
+
+
+class PublicationWriteRequest(BaseModel):
+    journal_code: str
+    volume: int = Field(ge=1)
+    issue: int = Field(ge=1)
+    issue_date: str | None = None
+    is_planned: bool = False
+    title: str
+    chinese_title: str | None = None
+    category: str = "Article"
+    source_citation: str | None = None
+    doi: str | None = None
+    discipline_raw: str | None = None
+    collection_codes: list[str] = Field(default_factory=list)
+    wechat_status: str = "not_promoted"
+    wechat_date: str | None = None
+    wechat_raw: str | None = None
+    citation_record: dict[str, Any] | None = None
+
+
+class BatchCreateRequest(BaseModel):
+    items: list[PublicationWriteRequest] = Field(default_factory=list)
+
+
+class QuickWeChatRequest(BaseModel):
+    wechat_status: str = Field(pattern="^(promoted|pending|not_promoted)$")
+    wechat_date: str | None = None
+    wechat_raw: str | None = None
+
+
+@router.post("/publications/lookup-doi")
+def lookup_dois_endpoint(
+    body: DoiLookupRequest,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    dois = list(body.dois)
+    if body.text:
+        dois.extend(extract_dois_from_text(body.text))
+    if not dois:
+        raise HTTPException(status_code=400, detail="Please enter at least one valid DOI (e.g. 10.1016/j.xinn.2025.100001).")
+    with get_connection(db_path) as conn:
+        items = lookup_doi_metadata(conn, dois)
+    return {"count": len(items), "items": items}
+
+
+@router.get("/publications/{pub_id}")
+def get_single_publication(
+    pub_id: int,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        pub = get_publication_by_id(conn, pub_id)
+    if not pub:
+        raise HTTPException(status_code=404, detail="Publication not found.")
+    return pub
+
+
+@router.post("/publications")
+def create_single_publication(
+    body: PublicationWriteRequest,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    try:
+        with get_connection(db_path) as conn:
+            created = create_publication(conn, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "publication": created}
+
+
+@router.post("/publications/batch")
+def batch_create_publications_endpoint(
+    body: BatchCreateRequest,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    if not body.items:
+        raise HTTPException(status_code=400, detail="No papers provided for batch import.")
+    try:
+        with get_connection(db_path) as conn:
+            result = batch_create_publications(conn, [i.model_dump() for i in body.items])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", **result}
+
+
+@router.put("/publications/{pub_id}")
+def update_single_publication(
+    pub_id: int,
+    body: PublicationWriteRequest,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    try:
+        with get_connection(db_path) as conn:
+            updated = update_publication(conn, pub_id, body.model_dump())
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "publication": updated}
+
+
+@router.patch("/publications/{pub_id}/wechat")
+def patch_publication_wechat(
+    pub_id: int,
+    body: QuickWeChatRequest,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    try:
+        with get_connection(db_path) as conn:
+            updated = quick_update_wechat(
+                conn,
+                pub_id,
+                wechat_status=body.wechat_status,
+                wechat_date=body.wechat_date,
+                wechat_raw=body.wechat_raw,
+            )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "publication": updated}
+
+
+@router.delete("/publications/{pub_id}")
+def delete_single_publication(
+    pub_id: int,
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        ok = delete_publication(conn, pub_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Publication not found.")
+    return {"status": "ok", "deleted_id": pub_id}
+
+
+@router.get("/export.xlsx")
+def export_master_excel(db_path: Path = Depends(get_db_path)) -> Response:
+    """Download a clean, styled 16-sheet Master Excel workbook directly from SQLite."""
+    with get_connection(db_path) as conn:
+        content = build_master_workbook_bytes(conn)
+    filename = f"The_Innovation_Master_Catalog_{dt.date.today().isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

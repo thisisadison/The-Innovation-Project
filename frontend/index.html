@@ -3,70 +3,75 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>The Innovation — Editorial Analytics Dashboard</title>
+  <title>The Innovation — Editorial Analytics</title>
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/vendor/echarts.min.js" defer></script>
+  <script src="/js/i18n.js" defer></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Sidebar Navigation -->
+  <div class="app-shell" id="app-shell">
+    <!-- Fixed White & Blue Left Sidebar (Top-Level Modules Only) -->
     <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-mark">TI</div>
-        <div class="brand-text">
-          <div class="brand-title">The Innovation</div>
-          <div class="brand-sub">Editorial Analytics</div>
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+              <circle cx="14" cy="14" r="10.5" stroke="#FFFFFF" stroke-width="2" />
+              <ellipse cx="14" cy="14" rx="10.5" ry="4.5" transform="rotate(-28 14 14)" stroke="#93C5FD" stroke-width="1.8" />
+              <circle cx="14" cy="14" r="2.8" fill="#FFFFFF" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">The Innovation</div>
+            <div class="brand-sub" data-i18n="brandSub">Editorial Analytics</div>
+          </div>
         </div>
+        <button class="collapse-btn" id="btn-collapse-sidebar" data-i18n-title="collapseSidebar" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
       </div>
 
       <nav class="nav-group">
-        <div class="nav-label">INTERNAL BENCHMARKS</div>
-        <button class="nav-item active" data-tab="overview">
-          <span class="nav-icon">◈</span>
-          <span>Overview</span>
-        </button>
-        <button class="nav-item" data-tab="journals">
-          <span class="nav-icon">▤</span>
-          <span>Journal Comparison</span>
-        </button>
-        <button class="nav-item" data-tab="collections">
-          <span class="nav-icon">▦</span>
-          <span>Collections &amp; Themes</span>
-        </button>
-        <button class="nav-item" data-tab="wechat">
-          <span class="nav-icon">◉</span>
-          <span>WeChat Dissemination</span>
-        </button>
-      </nav>
+        <div class="nav-label" data-i18n="navSectionMain">THE INNOVATION</div>
 
-      <nav class="nav-group">
-        <div class="nav-label">CATALOG &amp; HYGIENE</div>
-        <button class="nav-item" data-tab="publications">
-          <span class="nav-icon">☰</span>
-          <span>Publications Explorer</span>
+        <button class="nav-item active" data-pillar="innovation">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarInnovation">Portfolio</span>
         </button>
-        <button class="nav-item" data-tab="quality">
-          <span class="nav-icon">⚑</span>
-          <span>Data Quality Audit</span>
-          <span class="nav-badge" id="nav-dq-badge">—</span>
-        </button>
-      </nav>
 
-      <nav class="nav-group nav-roadmap">
-        <div class="nav-label">NEXT PHASES</div>
-        <div class="nav-soon">
-          <span>CNS Comparison</span>
-          <span class="pill-soon">Phase 2</span>
-        </div>
-        <div class="nav-soon">
-          <span>AI Insights &amp; Detection</span>
-          <span class="pill-soon">Phase 3</span>
-        </div>
+        <button class="nav-item" data-pillar="citations">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+              <polyline points="16 7 22 7 22 13"></polyline>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarCitations">Impact &amp; Reach</span>
+        </button>
+
+        <button class="nav-item" data-pillar="promotion">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 2L11 13"></path>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="dataset-meta" id="sidebar-dataset-meta">
+        <div class="dataset-card" id="sidebar-dataset-meta" data-i18n="sidebarLoading">
           Loading catalog...
         </div>
       </div>
@@ -74,101 +79,206 @@
 
     <!-- Main Workspace -->
     <div class="main-area">
-      <!-- Top Bar -->
+      <!-- Sticky Top Utility Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle Menu">☰</button>
-          <div>
-            <h1 class="page-title" id="page-title">Overview</h1>
-            <p class="page-subtitle" id="page-subtitle">Portfolio growth and headline KPIs across The Innovation family</p>
+          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle Menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+
+          <div class="quick-search-wrap">
+            <svg class="quick-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="quick-search-input" class="quick-search-input" data-i18n-placeholder="quickSearchPlaceholder" placeholder="Search papers, DOIs, or Chinese titles... (Enter)" />
           </div>
         </div>
 
-        <div class="topbar-actions">
-          <div class="filter-bar" id="global-filter-bar">
-            <label class="filter-field">
-              <span>From</span>
-              <select id="flt-year-from"></select>
-            </label>
-            <label class="filter-field">
-              <span>To</span>
-              <select id="flt-year-to"></select>
-            </label>
-            <label class="filter-field">
-              <span>Scope</span>
-              <select id="flt-journal-scope">
-                <option value="ALL">All 15 Journals</option>
-                <option value="FLAGSHIP">Flagship Only (XINN)</option>
-                <option value="SISTER">Sister Journals Only (14)</option>
-              </select>
-            </label>
-            <label class="filter-check" title="Include upcoming planned issues (e.g. Dec-2026 planned)">
-              <input type="checkbox" id="flt-include-planned" checked />
-              <span>Planned</span>
-            </label>
-            <button class="btn btn-ghost btn-sm" id="btn-reset-filters" title="Reset filters">Reset</button>
+        <div class="topbar-right">
+          <button class="notif-btn" id="btn-hygiene-bell" data-i18n-title="notifHygieneTitle" title="Workbook Hygiene — click to inspect" aria-label="Workbook Hygiene">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4"></path>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+            </svg>
+          </button>
+
+          <div class="segmented lang-toggle" id="lang-toggle" role="group" aria-label="Language">
+            <button class="seg-btn active" data-lang="en">EN</button>
+            <button class="seg-btn" data-lang="zh">中文</button>
           </div>
 
-          <button class="btn btn-primary" id="btn-open-upload">
-            <span>↑ Upload Excel</span>
+          <div class="dropdown-wrap" id="excel-menu-wrap">
+            <button class="btn btn-secondary btn-pill" id="btn-excel-menu" aria-haspopup="true" aria-expanded="false">
+              <span data-i18n="btnExcelMenu">Excel ▾</span>
+            </button>
+            <div class="dropdown-menu" id="excel-dropdown-menu" hidden>
+              <button class="dropdown-item" id="btn-export-excel">
+                <strong data-i18n="menuExportExcel">↓ Export Master Excel (.xlsx)</strong>
+                <span data-i18n="menuExportExcelSub">Download clean 16-sheet office workbook</span>
+              </button>
+              <button class="dropdown-item" id="btn-open-upload">
+                <strong data-i18n="menuUploadExcel">↑ Upload Excel (.xlsx)</strong>
+                <span data-i18n="menuUploadExcelSub">Import or restore from a master workbook</span>
+              </button>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-pill" id="btn-open-editor">
+            <span data-i18n="btnAddPaper">+ Add Paper</span>
           </button>
         </div>
       </header>
 
-      <!-- Content Views -->
+      <!-- Hero Header + Unified Single-Row Toolbar (Sub-tabs Left, Filters Right) -->
+      <section class="hero-banner">
+        <div class="hero-top-row">
+          <div class="hero-copy">
+            <h1 class="hero-title" id="page-title">Good afternoon, Editorial Team.</h1>
+            <p class="hero-subtitle" id="page-subtitle">Here's what's happening across The Innovation journal family.</p>
+          </div>
+
+          <div class="live-sync-widget" id="live-sync-widget">
+            <div class="live-sync-meta">
+              <span class="live-dot" id="live-sync-dot"></span>
+              <span class="live-sync-text" id="live-sync-status-text" data-i18n="syncStatusChecking">Checking citation data...</span>
+            </div>
+            <button class="btn btn-secondary btn-sm btn-refresh" id="btn-refresh-live" data-tip-i18n="tipRefreshLive">
+              <svg class="refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span id="btn-refresh-live-label" data-i18n="btnRefreshLive">Refresh Live Data</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline live sync progress strip (shown only during active OpenAlex refresh) -->
+        <div class="sync-progress-strip" id="sync-progress-strip" hidden>
+          <div class="sync-progress-info">
+            <span id="sync-progress-label">Syncing live citations from OpenAlex...</span>
+            <span class="sync-progress-pct" id="sync-progress-pct">0%</span>
+          </div>
+          <div class="sync-progress-track">
+            <div class="sync-progress-fill" id="sync-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Unified Row 2: Sub-tabs on the left (hidden when pillar has only 1 view), Filters cleanly aligned on the right -->
+        <div class="hero-toolbar-row" id="hero-toolbar-row">
+          <div class="toolbar-subtabs-slot" id="toolbar-subtabs-slot">
+            <!-- Sub-tabs for The Innovation -->
+            <div class="pillar-subtabs" id="subtabs-innovation" role="tablist">
+              <button class="subtab-pill-btn active" data-subtab="overview" data-i18n="subtabOverview">Overview</button>
+              <button class="subtab-pill-btn" data-subtab="journals" data-i18n="subtabJournals">Journals</button>
+              <button class="subtab-pill-btn" data-subtab="collections" data-i18n="subtabCollections">Themes &amp; Collections</button>
+              <button class="subtab-pill-btn" data-subtab="catalog">
+                <span data-i18n="subtabCatalog">Catalog</span>
+                <span class="subtab-count" id="subtab-dq-pill">—</span>
+              </button>
+            </div>
+
+            <!-- Sub-tabs for Impact & Reach -->
+            <div class="pillar-subtabs" id="subtabs-citations" role="tablist" hidden>
+              <button class="subtab-pill-btn active" data-subtab="cit-overview" data-i18n="subtabCitOverview">IF &amp; Scorecard</button>
+              <button class="subtab-pill-btn" data-subtab="cit-drivers" data-i18n="subtabCitDrivers">Impact Drivers</button>
+              <button class="subtab-pill-btn" data-subtab="cit-papers" data-i18n="subtabCitPapers">Top Cited</button>
+              <button class="subtab-pill-btn" data-subtab="cit-geography" data-i18n="subtabCitGeography">Global Reach</button>
+            </div>
+          </div>
+
+          <div class="filter-pill-bar" id="global-filter-bar">
+            <label class="filter-field">
+              <span data-i18n="filterFrom">From</span>
+              <select id="flt-month-from"></select>
+            </label>
+            <span class="filter-sep">–</span>
+            <label class="filter-field">
+              <span data-i18n="filterTo">To</span>
+              <select id="flt-month-to"></select>
+            </label>
+            <span class="filter-divider"></span>
+            <label class="filter-field">
+              <span data-i18n="filterScope">Scope</span>
+              <select id="flt-journal-scope"></select>
+            </label>
+            <span class="filter-divider"></span>
+            <label class="filter-check" data-i18n-title="filterPlannedTitle" title="Include upcoming planned issues">
+              <input type="checkbox" id="flt-include-planned" checked />
+              <span data-i18n="filterPlanned">Planned</span>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-filters" data-i18n="filterReset">Reset</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Scrollable Content -->
       <main class="content">
-        <!-- TAB 1: OVERVIEW -->
+        <!-- ==================== PILLAR 1: THE INNOVATION ==================== -->
+        <!-- VIEW 1: OVERVIEW -->
         <section class="tab-panel active" id="panel-overview">
           <div class="kpi-grid kpi-grid-5" id="overview-kpis"></div>
 
           <div class="grid-2">
-            <div class="card">
+            <div class="card card-elevated">
               <div class="card-header">
                 <div>
-                  <h2 class="card-title">Portfolio Growth: Flagship vs. Sister Journals</h2>
-                  <p class="card-desc">Annual publication volume with YoY growth trajectory</p>
+                  <h2 class="card-title" data-i18n="cardGrowthTitle">Portfolio Growth: Flagship vs. Sister Journals</h2>
+                  <p class="card-desc" data-i18n="cardGrowthDesc">Annual publication volume with YoY growth trajectory</p>
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-overview-growth"></div>
             </div>
 
-            <div class="card">
+            <div class="card card-elevated">
               <div class="card-header">
                 <div>
-                  <h2 class="card-title">Journal Family Expansion</h2>
-                  <p class="card-desc">Active journals &amp; issues published per year (2020–2026)</p>
+                  <h2 class="card-title" data-i18n="cardExpansionTitle">Journal Family Expansion</h2>
+                  <p class="card-desc" data-i18n="cardExpansionDesc">Active journals &amp; issues published per year (2020–2026)</p>
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-overview-expansion"></div>
             </div>
           </div>
+
+          <div class="section-heading-row">
+            <div>
+              <h2 class="section-heading" data-i18n="insightsHeading">Editorial Insights</h2>
+              <p class="section-sub" data-i18n="insightsSubheading">Live highlights curated from your active filter scope</p>
+            </div>
+          </div>
+          <div class="insights-grid" id="overview-insights"></div>
         </section>
 
-        <!-- TAB 2: JOURNAL COMPARISON (MERGED WITH EDITORIAL MIX) -->
+        <!-- VIEW 2: JOURNALS -->
         <section class="tab-panel" id="panel-journals">
-          <div class="card">
+          <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title">15-Journal Benchmark Scorecard</h2>
-                <p class="card-desc">Click any column header to sort; click a journal row to inspect its papers</p>
+                <h2 class="card-title" data-i18n="cardScorecardTitle">15-Journal Benchmark Scorecard</h2>
+                <p class="card-desc" data-i18n="cardScorecardDesc">Click any column header to sort; click a journal row to preview its papers in a side panel</p>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table" id="table-journal-scorecard">
                 <thead>
                   <tr>
-                    <th data-sort="name">Journal</th>
-                    <th data-sort="launch_year" class="num">Launched</th>
-                    <th data-sort="total_publications" class="num">Papers</th>
-                    <th data-sort="issue_count" class="num">Issues</th>
-                    <th data-sort="avg_per_issue" class="num">Avg / Issue</th>
-                    <th data-sort="original_research_pct" class="num">Research %</th>
-                    <th data-sort="review_pct" class="num">Review %</th>
-                    <th data-sort="commentary_pct" class="num">Opinion %</th>
-                    <th data-sort="wechat_rate_pct" class="num">WeChat %</th>
-                    <th data-sort="median_wechat_lag" class="num">Med. Lag (d)</th>
-                    <th data-sort="multi_vc_pct" class="num">Multi-VC %</th>
-                    <th data-sort="yoy_growth_pct" class="num">YoY %</th>
+                    <th data-sort="name" data-i18n="thJournal">Journal</th>
+                    <th data-sort="launch_year" class="num" data-i18n="thLaunched">Launched</th>
+                    <th data-sort="total_publications" class="num" data-i18n="thPapers">Papers</th>
+                    <th data-sort="issue_count" class="num" data-i18n="thIssues">Issues</th>
+                    <th data-sort="avg_per_issue" class="num has-tip" data-tip-i18n="tipThAvgIssue" data-i18n="thAvgIssue">Papers / Issue</th>
+                    <th data-sort="original_research_pct" class="num has-tip" data-tip-i18n="tipThResearch" data-i18n="thResearchPct">Research %</th>
+                    <th data-sort="review_pct" class="num has-tip" data-tip-i18n="tipThReview" data-i18n="thReviewPct">Review %</th>
+                    <th data-sort="commentary_pct" class="num has-tip" data-tip-i18n="tipThOpinion" data-i18n="thOpinionPct">Commentary %</th>
+                    <th data-sort="wechat_rate_pct" class="num has-tip" data-tip-i18n="tipThWechat" data-i18n="thWechatPct">WeChat %</th>
+                    <th data-sort="multi_vc_pct" class="num has-tip" data-tip-i18n="tipThMultiVc" data-i18n="thMultiVcPct">Cross-Field %</th>
+                    <th data-sort="yoy_growth_pct" class="num has-tip" data-tip-i18n="tipThYoy" data-i18n="thYoyPct">YoY %</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -177,178 +287,117 @@
           </div>
 
           <div class="grid-2">
-            <div class="card">
+            <div class="card card-elevated">
               <div class="card-header">
                 <div>
-                  <h2 class="card-title">Journal KPI Comparator</h2>
-                  <p class="card-desc">Rank all 15 journals side-by-side on any metric</p>
+                  <h2 class="card-title" id="left-journal-chart-title">Journal KPI Ranking</h2>
+                  <p class="card-desc" id="left-journal-chart-desc">Compare all 15 journals side-by-side</p>
                 </div>
-                <select id="journal-metric-select" class="inline-select">
-                  <option value="total_publications">Total Publications</option>
-                  <option value="avg_per_issue">Avg Articles / Issue</option>
-                  <option value="original_research_pct">Original Research Share (%)</option>
-                  <option value="review_pct">Review &amp; Synthesis Share (%)</option>
-                  <option value="commentary_pct">Opinion &amp; Commentary Share (%)</option>
-                  <option value="wechat_rate_pct">WeChat Promotion Rate (%)</option>
-                  <option value="multi_vc_pct">Multi-Collection Interdisciplinary (%)</option>
-                </select>
+                <div class="card-controls">
+                  <div class="segmented" id="left-journal-mode">
+                    <button class="seg-btn active" data-mode="ranking" data-i18n="segRanking">Ranking</button>
+                    <button class="seg-btn" data-mode="trajectories" data-i18n="segTrajectories">Trajectories</button>
+                  </div>
+                  <select id="journal-metric-select" class="inline-select">
+                    <option value="total_publications" data-i18n="metricTotalPubs">Total Publications</option>
+                    <option value="avg_per_issue" data-i18n="metricAvgIssue">Avg Articles / Issue</option>
+                    <option value="original_research_pct" data-i18n="metricResearchPct">Original Research (%)</option>
+                    <option value="review_pct" data-i18n="metricReviewPct">Review &amp; Synthesis (%)</option>
+                    <option value="commentary_pct" data-i18n="metricOpinionPct">Opinion (%)</option>
+                    <option value="wechat_rate_pct" data-i18n="metricWechatPct">WeChat Coverage (%)</option>
+                    <option value="multi_vc_pct" data-i18n="metricMultiVcPct">Multi-VC Overlap (%)</option>
+                  </select>
+                  <label class="filter-check" id="wrap-flagship-toggle" hidden>
+                    <input type="checkbox" id="toggle-include-flagship-lines" />
+                    <span data-i18n="chkPlusFlagship">+ Flagship</span>
+                  </label>
+                </div>
               </div>
-              <div class="chart-box chart-tall" id="chart-journal-metric"></div>
+              <div class="chart-box chart-tall" id="chart-journal-left"></div>
             </div>
 
-            <div class="card">
+            <div class="card card-elevated">
               <div class="card-header">
                 <div>
-                  <h2 class="card-title">Annual Output Trajectories</h2>
-                  <p class="card-desc">Compare multi-year growth curves across sister journals &amp; flagship</p>
+                  <h2 class="card-title" id="right-journal-chart-title">Editorial Mix by Journal</h2>
+                  <p class="card-desc" id="right-journal-chart-desc">Original Research (Article + Report + Letter) vs. Review, Opinion &amp; News</p>
                 </div>
-                <label class="filter-check">
-                  <input type="checkbox" id="toggle-include-flagship-lines" />
-                  <span>Include Flagship (XINN)</span>
-                </label>
-              </div>
-              <div class="chart-box chart-tall" id="chart-journal-lines"></div>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title">Editorial Mix by Journal</h2>
-                  <p class="card-desc">Original Research (Article + Report + Letter) vs. Review, Opinion &amp; News</p>
-                </div>
-                <div class="segmented" id="cat-mode-toggle">
-                  <button class="seg-btn active" data-mode="pct">100% Share</button>
-                  <button class="seg-btn" data-mode="count">Raw Count</button>
+                <div class="card-controls">
+                  <div class="segmented" id="right-journal-mode">
+                    <button class="seg-btn active" data-mode="mix_pct" data-i18n="segMixPct">Mix %</button>
+                    <button class="seg-btn" data-mode="mix_count" data-i18n="segMixCount">Mix Count</button>
+                    <button class="seg-btn" data-mode="categories" data-i18n="segCategories">Categories</button>
+                  </div>
                 </div>
               </div>
-              <div class="chart-box chart-tall" id="chart-cat-by-journal"></div>
-            </div>
-
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title">Top Article Categories</h2>
-                  <p class="card-desc">Standardized publication formats across selected scope</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-cat-detailed"></div>
+              <div class="chart-box chart-tall" id="chart-journal-right"></div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 3: COLLECTIONS & THEMES -->
+        <!-- VIEW 3: THEMES & COLLECTIONS -->
         <section class="tab-panel" id="panel-collections">
-          <div class="card">
+          <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Virtual Collections (I–XV): Flagship vs. Sister Journals</h2>
-                <p class="card-desc">Unique papers in each curated Virtual Collection</p>
+                <h2 class="card-title" data-i18n="cardVcBarsTitle">Virtual Collections (I–XV): Flagship vs. Sister Journals</h2>
+                <p class="card-desc" data-i18n="cardVcBarsDesc">Unique papers in each curated Virtual Collection</p>
               </div>
             </div>
             <div class="chart-box chart-tall" id="chart-vc-bars"></div>
           </div>
 
-          <div class="card">
+          <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Journal × Virtual Collection Heatmap</h2>
-                <p class="card-desc">Thematic focus of sister journals vs. multidisciplinary reach of the flagship</p>
+                <h2 class="card-title" data-i18n="cardVcHeatmapTitle">Journal × Virtual Collection Heatmap</h2>
+                <p class="card-desc" data-i18n="cardVcHeatmapDesc">Thematic focus of sister journals vs. multidisciplinary reach of the flagship</p>
               </div>
             </div>
             <div class="chart-box chart-heatmap" id="chart-vc-heatmap"></div>
           </div>
         </section>
 
-        <!-- TAB 4: WECHAT DISSEMINATION -->
-        <section class="tab-panel" id="panel-wechat">
-          <div class="kpi-grid kpi-grid-4" id="wechat-kpis"></div>
-
-          <div class="grid-2">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title">WeChat Coverage &amp; Median Lag by Journal</h2>
-                  <p class="card-desc">Promotion rate (%) vs. median days from issue date to WeChat release</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-wechat-journal"></div>
-            </div>
-
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title">WeChat Coverage by Article Category</h2>
-                  <p class="card-desc">Which publication formats receive highest promotion priority</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-wechat-category"></div>
+        <!-- VIEW 4: CATALOG -->
+        <section class="tab-panel" id="panel-catalog">
+          <div class="catalog-switch-bar">
+            <div class="segmented" id="catalog-view-toggle">
+              <button class="seg-btn active" data-view="papers" data-i18n="segExplorer">Publications Explorer</button>
+              <button class="seg-btn" data-view="hygiene">
+                <span data-i18n="segHygiene">Workbook Hygiene</span> (<span id="hygiene-count-inline">0</span>)
+              </button>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Actionable Editorial Queue (Pending &amp; Recent Unpromoted)</h2>
-                <p class="card-desc">Papers marked 待推送 / 等待推送 / 定稿待推 or recently published without a WeChat date</p>
-              </div>
-              <div class="segmented" id="wechat-queue-toggle">
-                <button class="seg-btn active" data-queue="pending">Pending Queue</button>
-                <button class="seg-btn" data-queue="unpromoted">Recent Unpromoted</button>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table" id="table-wechat-queue">
-                <thead>
-                  <tr>
-                    <th>Journal</th>
-                    <th>Vol / Issue</th>
-                    <th>Issue Date</th>
-                    <th>Category</th>
-                    <th>Title / 中文标题</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 5: PUBLICATIONS EXPLORER -->
-        <section class="tab-panel" id="panel-publications">
-          <div class="card">
+          <div class="card card-elevated" id="catalog-papers-view">
             <div class="card-header explorer-controls">
               <div class="search-row">
-                <input type="search" id="pub-search" class="search-input" placeholder="Search English title, 中文标题, DOI, citation, or discipline..." />
-                <select id="pub-cat-filter" class="inline-select">
-                  <option value="">All Categories</option>
-                </select>
-                <select id="pub-vc-filter" class="inline-select">
-                  <option value="">All Virtual Collections</option>
-                </select>
+                <input type="search" id="pub-search" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search English title, 中文标题, DOI, citation, or discipline..." />
+                <select id="pub-journal-filter" class="inline-select"></select>
+                <select id="pub-cat-filter" class="inline-select"></select>
+                <select id="pub-vc-filter" class="inline-select"></select>
                 <select id="pub-wechat-filter" class="inline-select">
-                  <option value="">All WeChat Status</option>
-                  <option value="promoted">Promoted</option>
-                  <option value="pending">Pending (待推送)</option>
-                  <option value="not_promoted">Not Promoted</option>
+                  <option value="" data-i18n="optAllWechat">All WeChat Status</option>
+                  <option value="promoted" data-i18n="optPromoted">Promoted</option>
+                  <option value="pending" data-i18n="optPending">Pending (待推送)</option>
+                  <option value="not_promoted" data-i18n="optNotPromoted">Not Promoted</option>
                 </select>
-                <button class="btn btn-secondary" id="btn-export-csv">↓ Export CSV</button>
+                <button class="btn btn-secondary" id="btn-export-csv" data-i18n="btnExportCsv">↓ Export CSV</button>
               </div>
-              <div class="explorer-meta" id="pub-count-label">Loading...</div>
+              <div class="explorer-meta" id="pub-count-label">—</div>
             </div>
 
             <div class="table-wrap">
               <table class="data-table" id="table-publications">
                 <thead>
                   <tr>
-                    <th>Journal</th>
-                    <th>Issue</th>
-                    <th>Title &amp; 中文标题</th>
-                    <th>Category</th>
-                    <th>Collections</th>
-                    <th>WeChat</th>
+                    <th data-i18n="thJournal">Journal</th>
+                    <th data-i18n="thIssue">Issue</th>
+                    <th data-i18n="thTitleBilingual">Title &amp; 中文标题</th>
+                    <th data-i18n="thCategory">Category</th>
+                    <th data-i18n="thCollections">Collections</th>
+                    <th data-i18n="thWechat">WeChat</th>
+                    <th class="num" data-i18n="thActions">Actions</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -356,41 +405,292 @@
             </div>
 
             <div class="pagination-bar" id="pub-pagination">
-              <button class="btn btn-ghost btn-sm" id="pub-prev">← Prev</button>
-              <span id="pub-page-info">Page 1 of 1</span>
-              <button class="btn btn-ghost btn-sm" id="pub-next">Next →</button>
+              <button class="btn btn-ghost btn-sm" id="pub-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="pub-page-info">—</span>
+              <button class="btn btn-ghost btn-sm" id="pub-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+
+          <div id="catalog-hygiene-view" hidden>
+            <div class="kpi-grid kpi-grid-4" id="quality-kpis"></div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardDqTitle">Workbook Hygiene Audit</h2>
+                  <p class="card-desc" data-i18n="cardDqDesc">Anomalies auto-normalized during import — pinned to exact Excel sheet &amp; row numbers for cleanup</p>
+                </div>
+                <select id="dq-severity-filter" class="inline-select">
+                  <option value="" data-i18n="optAllSeverities">All Severities</option>
+                  <option value="error" data-i18n="optErrors">Errors</option>
+                  <option value="warning" data-i18n="optWarnings">Warnings</option>
+                  <option value="info" data-i18n="optInfo">Info / Standardized Typos</option>
+                </select>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-quality">
+                  <thead>
+                    <tr>
+                      <th data-i18n="thSeverity">Severity</th>
+                      <th data-i18n="thType">Type</th>
+                      <th data-i18n="thExcelLoc">Excel Location</th>
+                      <th data-i18n="thField">Field</th>
+                      <th data-i18n="thRawValue">Raw Value</th>
+                      <th data-i18n="thNormalized">Normalized To</th>
+                      <th data-i18n="thNote">Note</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 6: DATA QUALITY AUDIT -->
-        <section class="tab-panel" id="panel-quality">
-          <div class="kpi-grid kpi-grid-4" id="quality-kpis"></div>
+        <!-- ==================== PILLAR 2: CITATIONS & IMPACT (LIVE OPENALEX) ==================== -->
+        <!-- VIEW 5: CITATIONS -> IF & OVERVIEW -->
+        <section class="tab-panel" id="panel-cit-overview">
+          <div class="empty-sync-banner" id="cit-empty-banner" hidden>
+            <div>
+              <h3 data-i18n="citEmptyTitle">Live citation data has not been synced yet</h3>
+              <p data-i18n="citEmptyDesc">Pull live citation counts, yearly citation trajectories, and international co-author affiliations for all DOIs via OpenAlex.</p>
+            </div>
+            <button class="btn btn-primary btn-pill" id="btn-sync-empty-cta" data-i18n="btnSyncNow">↻ Sync Live Citations</button>
+          </div>
 
-          <div class="card">
+          <div class="kpi-grid kpi-grid-5" id="cit-overview-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="cit-if-chart-title" data-i18n="cardIfTrendTitle">Estimated 2-Year Impact Factor Trend</h2>
+                  <p class="card-desc" id="cit-if-chart-desc" data-i18n="cardIfTrendDesc">OpenAlex 2-year citation estimate (citations in year Y ÷ citable items in Y-2 &amp; Y-1)</p>
+                </div>
+                <span class="tag tag-info" id="cit-if-scope-badge">Flagship</span>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-if-trend"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardAnnualCitesTitle">Annual Citations Accrued</h2>
+                  <p class="card-desc" data-i18n="cardAnnualCitesDesc">Total live citations received each calendar year across filtered papers</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-annual"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Workbook Hygiene Audit</h2>
-                <p class="card-desc">Anomalies automatically normalized during import — listed with exact Excel sheet &amp; row numbers for cleanup</p>
+                <h2 class="card-title" data-i18n="cardCitScorecardTitle">Journal Citation &amp; Impact Factor Scorecard</h2>
+                <p class="card-desc" data-i18n="cardCitScorecardDesc">Click any column to sort · OpenAlex estimates require at least 5 citable papers in the prior 2-year window</p>
               </div>
-              <select id="dq-severity-filter" class="inline-select">
-                <option value="">All Severities</option>
-                <option value="error">Errors</option>
-                <option value="warning">Warnings</option>
-                <option value="info">Info / Standardized Typos</option>
-              </select>
             </div>
             <div class="table-wrap">
-              <table class="data-table" id="table-quality">
+              <table class="data-table" id="table-cit-scorecard">
                 <thead>
                   <tr>
-                    <th>Severity</th>
-                    <th>Type</th>
-                    <th>Excel Location</th>
-                    <th>Field</th>
-                    <th>Raw Value</th>
-                    <th>Normalized To</th>
-                    <th>Note</th>
+                    <th data-sort="name" data-i18n="thJournal">Journal</th>
+                    <th data-sort="matched_papers" class="num has-tip" data-tip-i18n="tipThIndexed" data-i18n="thIndexedPapers">Indexed</th>
+                    <th data-sort="total_citations" class="num" data-i18n="thTotalCites">Total Citations</th>
+                    <th data-sort="avg_citations" class="num has-tip" data-tip-i18n="tipThAvgCites" data-i18n="thAvgCites">Avg / Paper</th>
+                    <th data-sort="est_if_full" class="num has-tip" data-tip-i18n="tipThEstIfFull" id="th-cit-if-full">2025 Est. IF</th>
+                    <th data-sort="est_if_ytd" class="num has-tip" data-tip-i18n="tipThEstIfYtd" id="th-cit-if-ytd">2026 YTD IF</th>
+                    <th data-sort="uncited_mature_pct" class="num has-tip" data-tip-i18n="tipThUncited" data-i18n="thUncitedPct">Uncited %</th>
+                    <th data-sort="international_reach_pct" class="num has-tip" data-tip-i18n="tipThIntlReach" data-i18n="thIntlReachPct">Intl. Reach %</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: CITATIONS -> IMPACT DRIVERS -->
+        <section class="tab-panel" id="panel-cit-drivers">
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardDriverCatTitle">Citations by Article Category</h2>
+                  <p class="card-desc" data-i18n="cardDriverCatDesc">Which publication formats drive the strongest citation impact (categories with 5+ indexed papers)</p>
+                </div>
+                <div class="segmented" id="driver-cat-stat-toggle">
+                  <button class="seg-btn active" data-stat="avg" data-i18n="segAverage">Average</button>
+                  <button class="seg-btn" data-stat="median" data-i18n="segMedian">Median</button>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-driver-cat"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardDriverVcTitle">Citations by Virtual Collection (I–XV)</h2>
+                  <p class="card-desc" data-i18n="cardDriverVcDesc">Which research themes attract the highest citation impact across the portfolio</p>
+                </div>
+                <div class="segmented" id="driver-vc-stat-toggle">
+                  <button class="seg-btn active" data-stat="avg" data-i18n="segAverage">Average</button>
+                  <button class="seg-btn" data-stat="median" data-i18n="segMedian">Median</button>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-driver-vc"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardDriverWcTitle">WeChat Promotion vs. Citation Impact (Same-Year Cohorts)</h2>
+                <p class="card-desc" id="driver-wc-desc" data-i18n="cardDriverWcDesc">Comparing papers published in the same year to avoid older papers skewing newer cohorts</p>
+              </div>
+              <div class="card-controls">
+                <span class="tag tag-info" id="driver-wc-summary-badge">—</span>
+                <div class="segmented" id="driver-wc-stat-toggle">
+                  <button class="seg-btn active" data-stat="median" data-i18n="segMedian">Median</button>
+                  <button class="seg-btn" data-stat="avg" data-i18n="segAverage">Average</button>
+                </div>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-cit-driver-wc"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: CITATIONS -> TOP CITED PAPERS -->
+        <section class="tab-panel" id="panel-cit-papers">
+          <div class="card card-elevated">
+            <div class="card-header explorer-controls">
+              <div class="search-row">
+                <input type="search" id="cit-paper-search" class="search-input" data-i18n-placeholder="citSearchPlaceholder" placeholder="Search title, 中文标题, DOI, or institution..." />
+                <select id="cit-paper-cat-filter" class="inline-select"></select>
+                <label class="filter-check">
+                  <input type="checkbox" id="cit-paper-intl-only" />
+                  <span data-i18n="chkIntlOnly">International Co-Authors Only</span>
+                </label>
+              </div>
+              <div class="explorer-meta" id="cit-paper-count-label">—</div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="table-top-cited">
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th data-i18n="thJournal">Journal</th>
+                    <th data-i18n="thIssue">Issue</th>
+                    <th data-i18n="thTitleInst">Title, 中文标题 &amp; Institutions</th>
+                    <th data-i18n="thCategory">Category</th>
+                    <th data-i18n="thCountries">Regions</th>
+                    <th class="num" id="th-top-ytd-cites">2026 Cites</th>
+                    <th class="num" data-i18n="thTotalCites">Total Citations</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <button class="btn btn-ghost btn-sm" id="cit-paper-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="cit-paper-page-info">—</span>
+              <button class="btn btn-ghost btn-sm" id="cit-paper-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: CITATIONS -> GLOBAL REACH -->
+        <section class="tab-panel" id="panel-cit-geography">
+          <div class="kpi-grid kpi-grid-4" id="cit-geo-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardGeoJournalTitle">International Co-Authorship by Journal</h2>
+                  <p class="card-desc" data-i18n="cardGeoJournalDesc">Share of indexed papers with co-authors outside Mainland China (key for SCIE/Scopus indexing)</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-geo-journal"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardGeoCountriesTitle">Top Contributing Countries &amp; Regions</h2>
+                  <p class="card-desc" data-i18n="cardGeoCountriesDesc">Leading global research hubs publishing in The Innovation family</p>
+                </div>
+                <div class="segmented" id="geo-country-mode-toggle">
+                  <button class="seg-btn active" data-mode="partners" data-i18n="segGlobalPartners">Global Partners</button>
+                  <button class="seg-btn" data-mode="all" data-i18n="segAllRegions">All Regions</button>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cit-geo-countries"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardGeoInstTitle">Top 15 Contributing Institutions</h2>
+                <p class="card-desc" data-i18n="cardGeoInstDesc">Most prolific universities &amp; research institutes by published papers and average citations</p>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-cit-geo-institutions"></div>
+          </div>
+        </section>
+
+        <!-- ==================== PILLAR 3: PROMOTION ==================== -->
+        <!-- VIEW 9: WECHAT DISSEMINATION -->
+        <section class="tab-panel" id="panel-wechat">
+          <div class="kpi-grid kpi-grid-4" id="wechat-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardWcJournalTitle">WeChat Promotion Rate by Journal</h2>
+                  <p class="card-desc" data-i18n="cardWcJournalDesc">Percentage of published articles promoted on WeChat per journal</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-wechat-journal"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardWcCatTitle">WeChat Promotion Rate by Article Category</h2>
+                  <p class="card-desc" data-i18n="cardWcCatDesc">Which publication formats are promoted most frequently</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-wechat-category"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardWcQueueTitle">Actionable Editorial Queue (Pending &amp; Recent Unpromoted)</h2>
+                <p class="card-desc" data-i18n="cardWcQueueDesc">Papers marked 待推送 / 等待推送 / 定稿待推 or recently published without a WeChat date</p>
+              </div>
+              <div class="segmented" id="wechat-queue-toggle">
+                <button class="seg-btn active" data-queue="pending" data-i18n="segPendingQueue">Pending Queue</button>
+                <button class="seg-btn" data-queue="unpromoted" data-i18n="segRecentUnpromoted">Recent Unpromoted</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-wechat-queue">
+                <thead>
+                  <tr>
+                    <th data-i18n="thJournal">Journal</th>
+                    <th data-i18n="thVolIssue">Vol / Issue</th>
+                    <th data-i18n="thIssueDate">Issue Date</th>
+                    <th data-i18n="thCategory">Category</th>
+                    <th data-i18n="thTitleBilingual">Title / 中文标题</th>
+                    <th data-i18n="thStatus">Status</th>
+                    <th class="num" data-i18n="thQuickAction">Quick Action</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -402,29 +702,253 @@
     </div>
   </div>
 
+  <!-- Journal Quick-Inspect Slide-Over Drawer -->
+  <div class="drawer-backdrop" id="journal-drawer" hidden>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-journal-name">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title-row">
+            <span class="journal-badge" id="drawer-journal-code">—</span>
+            <h3 id="drawer-journal-name">—</h3>
+          </div>
+          <p class="drawer-sub" id="drawer-journal-sub">—</p>
+        </div>
+        <div class="drawer-header-actions">
+          <button class="btn btn-secondary btn-sm" id="btn-drawer-open-catalog" data-i18n="drawerOpenCatalog">Open in Catalog ↗</button>
+          <button class="icon-btn" id="btn-close-drawer" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-stats" id="drawer-journal-stats"></div>
+
+      <div class="drawer-search-bar">
+        <input type="search" id="drawer-pub-search" class="search-input" data-i18n-placeholder="drawerSearchPlaceholder" placeholder="Filter papers in this journal..." />
+        <span class="drawer-count" id="drawer-pub-count">—</span>
+      </div>
+
+      <div class="drawer-body" id="drawer-pub-list"></div>
+
+      <div class="drawer-footer">
+        <button class="btn btn-ghost btn-sm" id="drawer-prev" data-i18n="btnPrev">← Prev</button>
+        <span id="drawer-page-info">—</span>
+        <button class="btn btn-ghost btn-sm" id="drawer-next" data-i18n="btnNext">Next →</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Editorial Manager Modal: Add/Edit Single Paper + Batch Add Issue -->
+  <div class="modal-backdrop" id="paper-editor-modal" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="editor-modal-title" data-i18n="editorTitleAdd">Add Publication</h3>
+          <p id="editor-modal-sub" data-i18n="editorSubAdd">Enter a DOI to auto-fill metadata, or batch-import an entire new issue.</p>
+        </div>
+        <div class="modal-header-right">
+          <div class="segmented" id="editor-mode-toggle">
+            <button class="seg-btn active" data-mode="single" data-i18n="editorTabSingle">Single Paper</button>
+            <button class="seg-btn" data-mode="batch" data-i18n="editorTabBatch">Batch Add Issue</button>
+          </div>
+          <button class="icon-btn" id="btn-close-editor" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body modal-body-scroll">
+        <!-- MODE 1: SINGLE PAPER FORM -->
+        <form id="single-paper-form" autocomplete="off">
+          <div class="doi-autofill-box">
+            <label class="form-label" for="ed-doi" data-i18n="edDoiLabel">DOI / DOI URL (paste to auto-fill)</label>
+            <div class="doi-input-row">
+              <input type="text" id="ed-doi" class="form-input" data-i18n-placeholder="edDoiPlaceholder" placeholder="e.g. 10.1016/j.xinn.2026.100800 or https://doi.org/..." />
+              <button type="button" class="btn btn-secondary" id="btn-ed-autofill" data-i18n="btnAutoFillDoi">⚡ Auto-Fill from DOI</button>
+            </div>
+            <div class="autofill-feedback" id="ed-autofill-status" hidden></div>
+          </div>
+
+          <div class="form-grid-4">
+            <div class="form-group col-span-2">
+              <label class="form-label" for="ed-journal" data-i18n="thJournal">Journal</label>
+              <select id="ed-journal" class="form-select" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ed-volume" data-i18n="edVolume">Volume</label>
+              <input type="number" id="ed-volume" class="form-input" min="1" value="1" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ed-issue" data-i18n="edIssue">Issue</label>
+              <input type="number" id="ed-issue" class="form-input" min="1" value="1" required />
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label" for="ed-issue-date" data-i18n="thIssueDate">Issue Date</label>
+              <input type="date" id="ed-issue-date" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ed-category" data-i18n="thCategory">Category</label>
+              <select id="ed-category" class="form-select"></select>
+            </div>
+            <div class="form-group form-check-align">
+              <label class="filter-check">
+                <input type="checkbox" id="ed-planned" />
+                <span data-i18n="edPlannedLabel">Planned upcoming issue</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ed-title" data-i18n="edTitleEn">English Title *</label>
+            <input type="text" id="ed-title" class="form-input" required data-i18n-placeholder="edTitleEnPlaceholder" placeholder="Full article title in English" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ed-zh-title" data-i18n="edTitleZh">Chinese Title (中文标题)</label>
+            <input type="text" id="ed-zh-title" class="form-input" data-i18n-placeholder="edTitleZhPlaceholder" placeholder="Optional Chinese title or WeChat headline" />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="ed-disciplines" data-i18n="edDisciplines">Disciplines</label>
+              <input type="text" id="ed-disciplines" class="form-input" data-i18n-placeholder="edDisciplinesPlaceholder" placeholder="e.g. Life Science | Medicine" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ed-source" data-i18n="edSource">Source Citation (optional)</label>
+              <input type="text" id="ed-source" class="form-input" data-i18n-placeholder="edSourcePlaceholder" placeholder="e.g. The Innovation 7(1): 100800" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" data-i18n="edCollections">Virtual Collections (I–XV)</label>
+            <div class="vc-checkbox-grid" id="ed-vc-grid"></div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="ed-wechat-status" data-i18n="edWechatStatus">WeChat Status</label>
+              <select id="ed-wechat-status" class="form-select">
+                <option value="not_promoted" data-i18n="optNotPromoted">Not Promoted</option>
+                <option value="pending" data-i18n="optPending">Pending (待推送)</option>
+                <option value="promoted" data-i18n="optPromoted">Promoted</option>
+              </select>
+            </div>
+            <div class="form-group" id="ed-wechat-date-wrap" hidden>
+              <label class="form-label" for="ed-wechat-date" data-i18n="edWechatDate">WeChat Push Date</label>
+              <input type="date" id="ed-wechat-date" class="form-input" />
+            </div>
+          </div>
+
+          <div class="upload-status" id="editor-form-status" hidden></div>
+        </form>
+
+        <!-- MODE 2: BATCH ADD ISSUE (PASTE DOIs) -->
+        <div id="batch-issue-pane" hidden>
+          <div class="form-grid-4">
+            <div class="form-group col-span-2">
+              <label class="form-label" for="batch-journal" data-i18n="thJournal">Journal</label>
+              <select id="batch-journal" class="form-select"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="batch-volume" data-i18n="edVolume">Volume</label>
+              <input type="number" id="batch-volume" class="form-input" min="1" value="1" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="batch-issue" data-i18n="edIssue">Issue</label>
+              <input type="number" id="batch-issue" class="form-input" min="1" value="1" />
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label" for="batch-issue-date" data-i18n="thIssueDate">Issue Date</label>
+              <input type="date" id="batch-issue-date" class="form-input" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="batch-default-wechat" data-i18n="edWechatStatus">Default WeChat Status</label>
+              <select id="batch-default-wechat" class="form-select">
+                <option value="pending" data-i18n="optPending">Pending (待推送)</option>
+                <option value="not_promoted" data-i18n="optNotPromoted">Not Promoted</option>
+              </select>
+            </div>
+            <div class="form-group form-check-align">
+              <label class="filter-check">
+                <input type="checkbox" id="batch-planned" />
+                <span data-i18n="edPlannedLabel">Planned upcoming issue</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="batch-doi-input" data-i18n="batchDoiLabel">Paste DOIs for this issue (one per line or pasted links)</label>
+            <textarea id="batch-doi-input" class="form-textarea" rows="4" data-i18n-placeholder="batchDoiPlaceholder" placeholder="10.1016/j.xinn.2026.100801&#10;10.1016/j.xinn.2026.100802&#10;https://doi.org/10.59717/j.xinn-life.2026.100021"></textarea>
+          </div>
+
+          <div class="batch-fetch-bar">
+            <button type="button" class="btn btn-secondary" id="btn-batch-fetch" data-i18n="btnBatchFetch">⚡ Fetch Metadata for All DOIs</button>
+            <span class="explorer-meta" id="batch-fetch-summary"></span>
+          </div>
+
+          <div class="table-wrap batch-preview-wrap" id="batch-preview-wrap" hidden>
+            <table class="data-table" id="table-batch-preview">
+              <thead>
+                <tr>
+                  <th style="width:32px"></th>
+                  <th data-i18n="edTitleEn">Title</th>
+                  <th data-i18n="edTitleZh">中文标题</th>
+                  <th data-i18n="thCategory">Category</th>
+                  <th data-i18n="thStatus">Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="upload-status" id="batch-form-status" hidden></div>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer-between">
+        <div>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete-paper" hidden data-i18n="btnDeletePaper">Delete Paper</button>
+        </div>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-editor" data-i18n="btnCancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-pill" id="btn-save-paper" data-i18n="btnSavePaper">Save Publication</button>
+          <button type="button" class="btn btn-primary btn-pill" id="btn-save-batch" hidden disabled data-i18n="btnSaveBatch">Save Papers to Catalog</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Excel Upload Modal -->
   <div class="modal-backdrop" id="upload-modal" hidden>
     <div class="modal">
       <div class="modal-header">
         <div>
-          <h3>Upload Updated Master Workbook</h3>
-          <p>Drop a newer <code>.xlsx</code> master catalog file to refresh all metrics immediately.</p>
+          <h3 data-i18n="modalTitle">Upload Updated Master Workbook</h3>
+          <p data-i18n="modalSub">Drop a newer .xlsx master catalog file to refresh all metrics immediately.</p>
         </div>
         <button class="icon-btn" id="btn-close-upload" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
         <label class="dropzone" id="upload-dropzone">
           <input type="file" id="upload-file-input" accept=".xlsx" hidden />
-          <div class="dropzone-icon">📊</div>
-          <div class="dropzone-title">Click to choose an Excel <code>.xlsx</code> file or drag &amp; drop here</div>
-          <div class="dropzone-sub">Expects the 16-sheet Innovation master workbook (Virtual Collection + journal sheets)</div>
+          <div class="dropzone-icon">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1E4FD8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <div class="dropzone-title" data-i18n="dropzoneTitle">Click to choose an Excel .xlsx file or drag &amp; drop here</div>
+          <div class="dropzone-sub" data-i18n="dropzoneSub">Expects the 16-sheet Innovation master workbook (Virtual Collection + journal sheets)</div>
           <div class="dropzone-filename" id="upload-selected-name"></div>
         </label>
         <div class="upload-status" id="upload-status" hidden></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" id="btn-cancel-upload">Cancel</button>
-        <button class="btn btn-primary" id="btn-submit-upload" disabled>Import &amp; Refresh Dashboard</button>
+        <button class="btn btn-ghost" id="btn-cancel-upload" data-i18n="btnCancel">Cancel</button>
+        <button class="btn btn-primary btn-pill" id="btn-submit-upload" disabled data-i18n="btnImport">Import &amp; Refresh Dashboard</button>
       </div>
     </div>
   </div>
