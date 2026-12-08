@@ -1,0 +1,144 @@
+"""Pydantic schemas for the AI detection API (the contract for the dashboard frontend)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+Band = Literal["low", "moderate", "elevated"]
+Status = Literal["queued", "running", "done", "failed"]
+
+
+class AnalysisCreated(BaseModel):
+    id: int
+    status: Status
+
+
+class TextAnalysisRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="Manuscript text (plain text or LaTeX source)")
+    source_type: Literal["text", "latex"] = "text"
+    title: str | None = None
+    doi: str | None = None
+    discipline: str | None = None
+
+
+class FromDownloadsRequest(BaseModel):
+    batch_name: str
+    dois: list[str] | None = Field(default=None, description="Only these DOIs (default: every downloaded PDF)")
+    folder: str | None = Field(default=None, description="Folder holding the PDFs (default: downloads/<batch_name>)")
+    discipline: str | None = None
+
+
+class FromDownloadsResponse(BaseModel):
+    queued: list[AnalysisCreated]
+    skipped: list[dict[str, str]]
+
+
+class ChunkResult(BaseModel):
+    id: int
+    position: int
+    start_char: int = Field(description="Offset into the section's `text`")
+    end_char: int
+    word_count: int
+    scored: bool
+    fused_score: float | None = None
+    band: Band | None = None
+    detector_scores: dict[str, float | None] = {}
+    features: dict[str, Any] = {}
+
+
+class SectionResult(BaseModel):
+    id: int
+    position: int
+    section_type: str
+    heading: str | None = None
+    text: str | None = Field(default=None, description="Cleaned prose that was scored (null once purged)")
+    word_count: int
+    scored: bool
+    band: Band | None = None
+    score: float | None = None
+    ci_low: float | None = Field(default=None, description="90% bootstrap interval over chunks")
+    ci_high: float | None = None
+    detector_scores: dict[str, float] | None = None
+    warnings: list[str] | None = None
+    chunks: list[ChunkResult] = []
+
+
+class CitationResult(BaseModel):
+    id: int
+    position: int
+    raw_text: str
+    doi: str | None = None
+    status: Literal["unchecked", "verified", "unverified", "mismatch"]
+    reason: str | None = None
+    matched: dict[str, Any] | None = None
+
+
+class AnalysisSummary(BaseModel):
+    id: int
+    created_at: str
+    updated_at: str
+    status: Status
+    error_message: str | None = None
+    source_type: str
+    filename: str | None = None
+    sha256: str
+    doi: str | None = None
+    publication_id: int | None = None
+    title: str | None = None
+    discipline: str | None = None
+    parser: str | None = None
+    word_count: int | None = None
+    scored_word_count: int | None = None
+    overall_band: Band | None = Field(default=None, description="Highest section band")
+    overall_score: float | None = Field(default=None, description="Highest section score (0-1)")
+    high_share: float | None = Field(default=None, description="Share of scored words in Elevated chunks")
+    citation_flag: bool = False
+    reference_count: int | None = None
+    profile: str | None = None
+    detector_versions: dict[str, str] | None = None
+    baseline_version: str | None = None
+    warnings: list[str] | None = None
+    text_purged: bool = False
+
+
+class AnalysisDetail(AnalysisSummary):
+    sections: list[SectionResult] = []
+    citations: list[CitationResult] = []
+
+
+class AnalysisPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[AnalysisSummary]
+
+
+class DetectorStatus(BaseModel):
+    name: str
+    version: str
+    available: bool
+    reason: str
+
+
+class ModelsHealth(BaseModel):
+    profile: str
+    device: str
+    torch_threads: int
+    detectors: list[DetectorStatus]
+    baseline_version: str | None
+    calibrated: bool
+    queue_pending: int | None = None
+
+
+class BaselineRow(BaseModel):
+    id: int
+    version: str
+    discipline: str
+    section_type: str
+    n_docs: int
+    n_chunks: int
+    stats: dict[str, Any] | None = None
+    thresholds: dict[str, Any] | None = None
+    created_at: str

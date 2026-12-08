@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Detection — dev test page</title>
+<!-- Developer test page for /api/ai-detection. The real dashboard tab is built by the dashboard team. -->
+<style>
+  :root {
+    --bg: #f5f7fb; --surface: #fff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+    --accent: #0d9488; --low: #059669; --low-soft: #d1fae5; --mod: #d97706; --mod-soft: #fef3c7;
+    --high: #e11d48; --high-soft: #ffe4e6; --none: #94a3b8; --none-soft: #f1f5f9; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Segoe UI", Roboto,
+         "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { background: #0f172a; color: #e2e8f0; padding: 14px 24px; display: flex; gap: 16px; align-items: baseline; }
+  header h1 { font-size: 16px; margin: 0; }
+  header span { color: #94a3b8; font-size: 12px; }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 20px; padding: 20px 24px; max-width: 1500px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .card + .card { margin-top: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], textarea, select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  textarea { height: 110px; resize: vertical; }
+  button { margin-top: 12px; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
+  .b-low { background: var(--low-soft); color: var(--low); } .b-moderate { background: var(--mod-soft); color: var(--mod); }
+  .b-elevated { background: var(--high-soft); color: var(--high); } .b-none { background: var(--none-soft); color: var(--none); }
+  .queue-item { padding: 8px 6px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  .queue-item:hover { background: var(--none-soft); }
+  .queue-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .banner { border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .banner.caveat { background: #eff6ff; color: #1e40af; }
+  .banner.warn { background: var(--mod-soft); color: #92400e; }
+  .kpis { display: flex; gap: 28px; flex-wrap: wrap; margin: 6px 0 4px; }
+  .kpi .v { font-size: 22px; font-weight: 700; } .kpi .l { font-size: 12px; color: var(--muted); }
+  .heatmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .cell { border-radius: 10px; padding: 10px; border: 1px solid var(--border); cursor: pointer; }
+  .cell .t { font-weight: 600; text-transform: capitalize; } .cell .s { font-size: 12px; color: var(--muted); }
+  .cell.b-low { border-color: var(--low); } .cell.b-moderate { border-color: var(--mod); } .cell.b-elevated { border-color: var(--high); }
+  .section { margin-top: 18px; }
+  .section h3 { font-size: 14px; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; }
+  .doc { white-space: pre-wrap; line-height: 1.7; font-size: 13.5px; }
+  mark { border-radius: 3px; padding: 1px 0; color: inherit; }
+  mark.c-low { background: transparent; } mark.c-moderate { background: #fde68a88; } mark.c-elevated { background: #fda4af99; }
+  mark.c-unscored { background: transparent; color: var(--muted); }
+  .sec-warn { font-size: 12px; color: #92400e; margin: 2px 0 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  td, th { border-bottom: 1px solid var(--border); padding: 6px; text-align: left; vertical-align: top; }
+  .tip { position: fixed; pointer-events: none; background: #0f172a; color: #e2e8f0; font-size: 12px; padding: 8px 10px;
+         border-radius: 8px; max-width: 340px; display: none; z-index: 10; white-space: pre-line; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<header><h1>AI Detection</h1><span>Developer test page for /api/ai-detection. Editorial triage signal, never a verdict.</span></header>
+<main>
+  <aside>
+    <div class="card">
+      <h2>New analysis</h2>
+      <form id="form">
+        <label for="file">Manuscript (.pdf, .tex, .txt)</label>
+        <input id="file" name="file" type="file" accept=".pdf,.tex,.txt">
+        <label for="text">…or paste text</label>
+        <textarea id="text" name="text" placeholder="Paste manuscript text"></textarea>
+        <label for="discipline">Discipline (optional)</label>
+        <input id="discipline" name="discipline" type="text" placeholder="e.g. ecology">
+        <label for="doi">DOI (optional)</label>
+        <input id="doi" name="doi" type="text">
+        <button id="submit" type="submit">Analyse</button>
+        <div id="formMsg" class="muted" style="margin-top:8px"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Detectors</h2>
+      <div id="health" class="muted">Loading…</div>
+    </div>
+    <div class="card">
+      <h2>Triage queue</h2>
+      <select id="bandFilter"><option value="">All bands</option><option value="elevated">Elevated</option>
+        <option value="moderate">Moderate</option><option value="low">Low</option></select>
+      <div id="queue" style="margin-top:8px"></div>
+    </div>
+  </aside>
+  <section id="result"><div class="card empty">Upload a manuscript or pick one from the queue.</div></section>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+(() => {
+  "use strict";
+  const API = "/api/ai-detection";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+  const num = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
+  const label = (t) => String(t || "").replace(/_/g, " ");
+  const pill = (band) => `<span class="pill b-${band || "none"}">${esc(band || "not scored")}</span>`;
+  let currentId = null;
+
+  async function getJSON(url, opts) {
+    const r = await fetch(url, opts);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail ? JSON.stringify(body.detail) : r.statusText);
+    return body;
+  }
+
+  async function loadHealth() {
+    try {
+      const h = await getJSON(`${API}/health/models`);
+      $("health").innerHTML = `<div>Profile <b>${esc(h.profile)}</b> · ${esc(h.device)} · ${h.torch_threads} threads</div>` +
+        h.detectors.map((d) => `<div>${d.available ? "●" : "○"} <b>${esc(d.name)}</b> <span class="muted">${esc(d.available ? d.version : d.reason)}</span></div>`).join("") +
+        `<div style="margin-top:6px">${h.calibrated ? `Baseline ${esc(h.baseline_version)}` : "No calibrated baseline yet (provisional thresholds)"}</div>`;
+    } catch (e) { $("health").textContent = `Error: ${e.message}`; }
+  }
+
+  async function loadQueue() {
+    const band = $("bandFilter").value;
+    const page = await getJSON(`${API}/analyses?page_size=50${band ? `&band=${band}` : ""}`);
+    $("queue").innerHTML = page.items.length ? page.items.map((a) => `
+      <div class="queue-item" data-id="${a.id}">
+        <div><div class="name">#${a.id} ${esc(a.title || a.filename || "pasted text")}</div>
+          <div class="muted">${esc(a.status)} · ${esc(a.created_at)}</div></div>
+        <div>${a.status === "done" ? pill(a.overall_band) : `<span class="pill b-none">${esc(a.status)}</span>`}</div>
+      </div>`).join("") : `<div class="muted">No analyses yet.</div>`;
+    document.querySelectorAll(".queue-item").forEach((el) => el.addEventListener("click", () => show(Number(el.dataset.id))));
+  }
+
+  async function poll(id) {
+    for (let i = 0; i < 600; i++) {
+      const a = await getJSON(`${API}/analyses/${id}`);
+      if (a.status === "done" || a.status === "failed") return a;
+      $("formMsg").textContent = `Analysis #${id}: ${a.status}…`;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    throw new Error("timed out waiting for analysis");
+  }
+
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData();
+    const file = $("file").files[0];
+    if (file) fd.append("file", file); else if ($("text").value.trim()) fd.append("text", $("text").value);
+    else { $("formMsg").textContent = "Choose a file or paste text."; return; }
+    for (const k of ["discipline", "doi"]) if ($(k).value.trim()) fd.append(k, $(k).value.trim());
+    $("submit").disabled = true;
+    try {
+      const created = await getJSON(`${API}/analyses`, { method: "POST", body: fd });
+      $("formMsg").textContent = `Analysis #${created.id} queued…`;
+      await poll(created.id);
+      $("formMsg").textContent = "";
+      await show(created.id);
+      await loadQueue();
+    } catch (e) { $("formMsg").textContent = `Error: ${e.message}`; }
+    finally { $("submit").disabled = false; }
+  });
+  $("bandFilter").addEventListener("change", loadQueue);
+
+  function renderSectionText(sec) {
+    const text = sec.text || "";
+    if (!sec.chunks.length) return esc(text);
+    let out = "", pos = 0;
+    for (const ch of sec.chunks) {
+      if (ch.start_char > pos) out += esc(text.slice(pos, ch.start_char));
+      const cls = ch.scored ? `c-${ch.band || "low"}` : "c-unscored";
+      out += `<mark class="${cls}" data-chunk='${esc(JSON.stringify({ s: ch.fused_score, b: ch.band, d: ch.detector_scores, f: ch.features, w: ch.word_count, scored: ch.scored }))}'>${esc(text.slice(ch.start_char, ch.end_char))}</mark>`;
+      pos = ch.end_char;
+    }
+    return out + esc(text.slice(pos));
+  }
+
+  function tipText(c) {
+    if (!c.scored) return `Not scored (${c.w} words: too short)`;
+    const f = c.f || {};
+    const lines = [`Fused score ${num(c.s)} · ${c.b || "-"} · ${c.w} words`];
+    for (const [k, v] of Object.entries(c.d || {})) lines.push(`${k}: ${num(v)}`);
+    const pick = [["stylometry.sent_len_cv", "sentence-length CV"], ["stylometry.z_sent_len_cv", "  z"],
+                  ["stylometry.marker_rate", "LLM markers /1k words"], ["stylometry.z_marker_rate", "  z"],
+                  ["stylometry.marker_strong", "strong marker hits"], ["stylometry.mattr", "MATTR"], ["stylometry.mtld", "MTLD"]];
+    for (const [k, l] of pick) if (k in f) lines.push(`${l}: ${num(f[k])}`);
+    return lines.join("\n");
+  }
+
+  async function show(id) {
+    currentId = id;
+    const a = await getJSON(`${API}/analyses/${id}`);
+    if (currentId !== id) return;
+    if (a.status !== "done") {
+      $("result").innerHTML = `<div class="card"><h2>Analysis #${a.id}</h2>${pill(null)} ${esc(a.status)} ${a.error_message ? `<div class="banner warn">${esc(a.error_message)}</div>` : ""}</div>`;
+      if (a.status !== "failed") poll(id).then(() => show(id)).catch(() => {});
+      return;
+    }
+    const scored = a.sections.filter((s) => s.section_type !== "front_matter" && s.section_type !== "back_matter" && s.section_type !== "references");
+    const flaggedCites = a.citations.filter((c) => c.status === "mismatch").length;
+    $("result").innerHTML = `
+      <div class="card">
+        <h2>Analysis #${a.id} · ${esc(a.title || a.filename || "pasted text")}</h2>
+        <div class="banner caveat">Indicator only: statistical signals that warrant human review. This is not proof of AI authorship.</div>
+        <div class="kpis">
+          <div class="kpi"><div class="v">${pill(a.overall_band)}</div><div class="l">Highest section band</div></div>
+          <div class="kpi"><div class="v">${num(a.overall_score)}</div><div class="l">Highest section score</div></div>
+          <div class="kpi"><div class="v">${pct(a.high_share)}</div><div class="l">Text in Elevated chunks</div></div>
+          <div class="kpi"><div class="v">${a.scored_word_count ?? "—"} / ${a.word_count ?? "—"}</div><div class="l">Scored / total words</div></div>
+          <div class="kpi"><div class="v">${a.reference_count ?? 0}</div><div class="l">References${flaggedCites ? ` · ${flaggedCites} mismatch` : ""}</div></div>
+        </div>
+        <div class="muted">Parser ${esc(a.parser)} · profile ${esc(a.profile)} · ${Object.entries(a.detector_versions || {}).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(", ")}</div>
+        ${(a.warnings || []).map((w) => `<div class="banner warn">${esc(w)}</div>`).join("")}
+      </div>
+      <div class="card">
+        <h2>Section heatmap</h2>
+        <div class="heatmap">${scored.map((s) => `
+          <div class="cell b-${s.band || "none"}" data-target="sec-${s.id}">
+            <div class="t">${esc(label(s.section_type))}</div>
+            <div>${pill(s.band)} <b>${num(s.score)}</b></div>
+            <div class="s">${s.ci_low != null ? `90% CI ${num(s.ci_low)}–${num(s.ci_high)}` : "single chunk"} · ${s.word_count} words</div>
+          </div>`).join("")}</div>
+      </div>
+      <div class="card">
+        <h2>Document (hover a passage for its scores)</h2>
+        ${a.sections.filter((s) => s.section_type !== "references").map((s) => `
+          <div class="section" id="sec-${s.id}">
+            <h3>${esc(s.heading || label(s.section_type))} ${s.scored ? pill(s.band) : `<span class="pill b-none">${["front_matter", "back_matter"].includes(s.section_type) ? "not scored" : "too short"}</span>`}</h3>
+            ${(s.warnings || []).map((w) => `<div class="sec-warn">⚠ ${esc(w)}</div>`).join("")}
+            <div class="doc">${renderSectionText(s)}</div>
+          </div>`).join("")}
+      </div>
+      <div class="card">
+        <h2>References (${a.citations.length})</h2>
+        ${a.citations.length ? `<table><thead><tr><th>#</th><th>Status</th><th>DOI</th><th>Reference</th></tr></thead><tbody>
+          ${a.citations.map((c) => `<tr><td>${c.position + 1}</td><td>${esc(c.status)}</td><td>${c.doi ? `<a href="https://doi.org/${esc(c.doi)}" target="_blank" rel="noopener">${esc(c.doi)}</a>` : "—"}</td><td>${esc(c.raw_text)}</td></tr>`).join("")}
+        </tbody></table><div class="muted" style="margin-top:6px">Lookup against CrossRef / OpenAlex / Semantic Scholar arrives in milestone 3.</div>` : `<div class="muted">No reference list found.</div>`}
+      </div>`;
+    document.querySelectorAll(".cell").forEach((el) => el.addEventListener("click", () => $(el.dataset.target)?.scrollIntoView({ behavior: "smooth" })));
+    const tip = $("tip");
+    document.querySelectorAll("mark[data-chunk]").forEach((m) => {
+      m.addEventListener("mousemove", (e) => {
+        tip.textContent = tipText(JSON.parse(m.dataset.chunk));
+        tip.style.display = "block";
+        tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 360)}px`;
+        tip.style.top = `${e.clientY + 14}px`;
+      });
+      m.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+    });
+  }
+
+  loadHealth();
+  loadQueue();
+})();
+</script>
+</body>
+</html>

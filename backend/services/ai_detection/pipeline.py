@@ -1,0 +1,247 @@
+"""End-to-end analysis: extract -> sections -> chunks -> detectors -> fuse -> bands.
+
+``analyze_document`` is pure (no database) so it can be used from scripts and tests; ``run_analysis`` wraps it
+for a stored analysis row.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from backend.db.database import DEFAULT_DB_PATH
+from backend.services.ai_detection import repository as repo
+from backend.services.ai_detection.chunker import chunk_section
+from backend.services.ai_detection.citations.extract import split_references
+from backend.services.ai_detection.detectors.base import DetectorContext
+from backend.services.ai_detection.detectors.registry import get_detectors
+from backend.services.ai_detection.ingest import extract
+from backend.services.ai_detection.scoring.aggregate import (
+    BAND_ELEVATED,
+    Thresholds,
+    bootstrap_ci,
+    fuse,
+    max_band,
+    weighted_mean,
+)
+from backend.services.ai_detection.sections import split_sections
+from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
+from backend.services.ai_detection.textutils import word_count
+
+log = logging.getLogger(__name__)
+
+SHORT_SECTION_WORDS = 150
+
+
+@dataclass
+class Baseline:
+    version: str | None = None
+    rows: list[dict[str, Any]] = field(default_factory=list)
+
+    def _row(self, discipline: str | None, section_type: str) -> dict[str, Any] | None:
+        for d, s in ((discipline, section_type), (discipline, "all"), ("all", section_type), ("all", "all")):
+            for r in self.rows:
+                if r["discipline"] == (d or "all") and r["section_type"] == s:
+                    return r
+        return None
+
+    def stats(self, discipline: str | None, section_type: str, detector: str) -> dict[str, Any] | None:
+        row = self._row(discipline, section_type)
+        return (row or {}).get("stats", {}).get(detector) if row else None
+
+    def thresholds(self, discipline: str | None, section_type: str, settings: AIDetectionSettings) -> Thresholds:
+        row = self._row(discipline, section_type)
+        t = (row or {}).get("thresholds") or {}
+        if "moderate" in t and "elevated" in t:
+            return Thresholds(float(t["moderate"]), float(t["elevated"]), calibrated=True)
+        return Thresholds(settings.default_moderate, settings.default_elevated, calibrated=False)
+
+
+@dataclass
+class AnalysisOutput:
+    summary: dict[str, Any]
+    sections: list[dict[str, Any]]
+    citations: list[dict[str, Any]]
+
+
+def analyze_document(
+    path: Path | str,
+    source_type: str,
+    *,
+    settings: AIDetectionSettings | None = None,
+    discipline: str | None = None,
+    baseline: Baseline | None = None,
+) -> AnalysisOutput:
+    settings = settings or get_ai_settings()
+    baseline = baseline or Baseline()
+    doc = extract(path, source_type)
+    sections = split_sections(doc.blocks)
+    detectors = get_detectors(settings)
+    available = [d for d in detectors if d.availability()[0]]
+
+    warnings = list(doc.warnings)
+    if not baseline.rows:
+        warnings.append("No calibrated baseline yet: bands use provisional default thresholds.")
+    missing = [f"{d.name} ({d.availability()[1]})" for d in detectors if not d.availability()[0]]
+    if missing:
+        warnings.append("Detectors not running: " + "; ".join(missing))
+
+    out_sections: list[dict[str, Any]] = []
+    citations: list[dict[str, Any]] = []
+    all_scores: list[float] = []
+    all_weights: list[float] = []
+    high_words = 0
+    total_words = 0
+
+    for sec in sections:
+        text = sec.text
+        sec_words = word_count(text)
+        total_words += sec_words
+        record: dict[str, Any] = {
+            "position": sec.position,
+            "section_type": sec.section_type,
+            "heading": sec.heading,
+            "text": text,
+            "word_count": sec_words,
+            "scored": False,
+            "warnings": list(sec.warnings),
+            "chunks": [],
+        }
+        if sec.section_type == "references":
+            citations.extend(
+                {"position": len(citations) + r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked"}
+                for r in split_references(sec.paragraphs)
+            )
+        if not sec.scored_type:
+            out_sections.append(record)
+            continue
+
+        thresholds = baseline.thresholds(discipline, sec.section_type, settings)
+        chunks = chunk_section(
+            sec.paragraphs,
+            target_words=settings.chunk_target_words,
+            max_words=settings.chunk_max_words,
+            min_words=settings.chunk_min_words,
+        )
+        scored_chunks = [c for c in chunks if c.scored]
+        per_detector: dict[str, list] = {}
+        for det in available:
+            ctx = DetectorContext(sec.section_type, discipline, baseline.stats(discipline, sec.section_type, det.name))
+            try:
+                per_detector[det.name] = det.score([c.text for c in scored_chunks], ctx)
+            except Exception as exc:  # one failing detector must not sink the analysis
+                log.exception("detector %s failed", det.name)
+                warnings.append(f"Detector {det.name} failed: {str(exc)[:120]}")
+
+        chunk_records = []
+        values, weights = [], []
+        det_values: dict[str, list[tuple[float, int]]] = {}
+        scored_iter = iter(range(len(scored_chunks)))
+        for ch in chunks:
+            ch_rec: dict[str, Any] = {
+                "position": ch.position,
+                "start_char": ch.start_char,
+                "end_char": ch.end_char,
+                "word_count": ch.word_count,
+                "scored": ch.scored,
+                "detector_scores": {},
+                "features": {},
+            }
+            if ch.scored:
+                i = next(scored_iter)
+                for name, results in per_detector.items():
+                    res = results[i]
+                    ch_rec["detector_scores"][name] = res.score
+                    ch_rec["features"].update({f"{name}.{k}": v for k, v in res.features.items()})
+                    if res.score is not None:
+                        det_values.setdefault(name, []).append((res.score, ch.word_count))
+                fused = fuse(ch_rec["detector_scores"], settings.detector_weights)
+                ch_rec["fused_score"] = fused
+                ch_rec["band"] = thresholds.band(fused)
+                if fused is not None:
+                    values.append(fused)
+                    weights.append(ch.word_count)
+                    if fused >= thresholds.elevated:
+                        high_words += ch.word_count
+            chunk_records.append(ch_rec)
+
+        record["chunks"] = chunk_records
+        score = weighted_mean(values, weights)
+        if score is not None:
+            ci_low, ci_high = bootstrap_ci(values, weights)
+            record.update(
+                scored=True,
+                score=round(score, 4),
+                ci_low=ci_low,
+                ci_high=ci_high,
+                band=thresholds.band(score),
+                detector_scores={
+                    name: round(weighted_mean([v for v, _ in vals], [w for _, w in vals]) or 0.0, 4)
+                    for name, vals in det_values.items()
+                },
+            )
+            all_scores.extend(values)
+            all_weights.extend(weights)
+            scored_words = sum(weights)
+            if sec.section_type == "methods":
+                record["warnings"].append("Methods text is formulaic; treat this score with extra caution.")
+            if scored_words < SHORT_SECTION_WORDS:
+                record["warnings"].append(f"Short section ({scored_words} scored words): score is less reliable.")
+        else:
+            record["warnings"].append("Too little prose to score.")
+        out_sections.append(record)
+
+    scored_sections = [s for s in out_sections if s["scored"]]
+    scored_words_total = int(sum(all_weights))
+    if not scored_sections:
+        warnings.append("Nothing in this document could be scored.")
+    summary = {
+        "parser": doc.parser,
+        "word_count": total_words,
+        "scored_word_count": scored_words_total,
+        "overall_band": max_band([s["band"] for s in scored_sections]),
+        "overall_score": max((s["score"] for s in scored_sections), default=None),
+        "mean_score": round(weighted_mean(all_scores, all_weights) or 0.0, 4) if all_scores else None,
+        "high_share": round(high_words / scored_words_total, 4) if scored_words_total else None,
+        "citation_flag": False,  # set by the citation checker (milestone 3)
+        "reference_count": len(citations),
+        "profile": settings.profile,
+        "detector_versions": {
+            d.name: (d.version if d.availability()[0] else f"unavailable: {d.availability()[1]}") for d in detectors
+        },
+        "baseline_version": baseline.version,
+        "calibrated": bool(baseline.rows),
+        "elevated_band": BAND_ELEVATED,
+        "warnings": warnings,
+    }
+    return AnalysisOutput(summary=summary, sections=out_sections, citations=citations)
+
+
+def load_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> Baseline:
+    rows = repo.get_active_baseline(db_path)
+    return Baseline(version=rows[0]["version"] if rows else None, rows=rows)
+
+
+def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settings: AIDetectionSettings | None = None) -> None:
+    row = repo.get_analysis_row(analysis_id, db_path)
+    if row is None:
+        return
+    repo.set_status(analysis_id, repo.STATUS_RUNNING, db_path=db_path)
+    try:
+        if not row["file_path"] or not Path(row["file_path"]).is_file():
+            raise FileNotFoundError("stored manuscript file is missing")
+        output = analyze_document(
+            row["file_path"],
+            row["source_type"],
+            settings=settings,
+            discipline=row.get("discipline"),
+            baseline=load_baseline(db_path),
+        )
+        repo.save_results(
+            analysis_id, summary=output.summary, sections=output.sections, citations=output.citations, db_path=db_path
+        )
+    except Exception as exc:
+        log.exception("analysis %s failed", analysis_id)
+        repo.set_status(analysis_id, repo.STATUS_FAILED, error=f"{type(exc).__name__}: {exc}"[:500], db_path=db_path)

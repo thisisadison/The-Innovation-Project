@@ -21,9 +21,11 @@ def get_connection(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
 
 def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     """Initialize all database tables across dashboard domains."""
+    from backend.services.ai_detection.repository import init_ai_detection_tables
     from backend.services.papers.repository import init_paper_tables
     from backend.services.publications.repository import init_publication_tables
 
     with get_connection(db_path) as conn:
         init_paper_tables(conn)
         init_publication_tables(conn)
+        init_ai_detection_tables(conn)

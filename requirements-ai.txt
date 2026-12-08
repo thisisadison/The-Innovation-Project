@@ -1,0 +1,13 @@
+# Optional extras for the AI detection feature (backend/services/ai_detection).
+# The dashboard runs without these; missing pieces show up in GET /api/ai-detection/health/models.
+#   pip install -r requirements.txt -r requirements-ai.txt
+
+# Parsing
+pymupdf>=1.24        # better PDF layout handling (falls back to pypdf without it)
+pylatexenc>=2.10     # LaTeX -> text
+
+# Milestone 2 (neural detectors, CPU builds on the laptop) - not needed yet:
+# torch>=2.4 --index-url https://download.pytorch.org/whl/cpu
+# transformers>=4.44
+# onnxruntime>=1.19
+# optimum[onnxruntime]>=1.21
