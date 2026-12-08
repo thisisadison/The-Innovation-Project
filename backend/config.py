@@ -1,0 +1,47 @@
+"""Application configuration loaded from environment variables and `.env`."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+def _parse_csv(raw: str | None, default: list[str]) -> list[str]:
+    if not raw:
+        return default
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = "Innovation Dashboard API"
+    project_root: Path = PROJECT_ROOT
+    data_dir: Path = PROJECT_ROOT / "data"
+    downloads_dir: Path = PROJECT_ROOT / "downloads"
+    db_path: Path = field(
+        default_factory=lambda: Path(os.getenv("DATABASE_PATH", str(PROJECT_ROOT / "data" / "innovation.db")))
+    )
+    unpaywall_email: str | None = field(default_factory=lambda: os.getenv("UNPAYWALL_EMAIL") or None)
+    openalex_api_key: str | None = field(default_factory=lambda: os.getenv("OPENALEX_API_KEY") or None)
+    core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
+    cors_origins: list[str] = field(
+        default_factory=lambda: _parse_csv(
+            os.getenv("CORS_ORIGINS"),
+            ["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
+        )
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+DEFAULT_DB_PATH = get_settings().db_path

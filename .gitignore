@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS & Office temp files
+.DS_Store
+~$*
+
+# Secrets & local data
+.env
+data/
+downloads/
+*.xlsx
+*.zip
+*.db
+*.sqlite*
+
+# Frontend (when initialized)
+frontend/node_modules/
+frontend/dist/

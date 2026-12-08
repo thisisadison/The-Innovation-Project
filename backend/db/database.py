@@ -1,0 +1,27 @@
+"""Shared SQLite connection helpers (WAL-enabled for safe concurrent reads/writes)."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from backend.config import DEFAULT_DB_PATH
+
+
+def get_connection(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    return conn
+
+
+def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
+    """Initialize all database tables across dashboard domains."""
+    from backend.services.papers.repository import init_paper_tables
+
+    with get_connection(db_path) as conn:
+        init_paper_tables(conn)
