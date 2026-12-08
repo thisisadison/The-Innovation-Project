@@ -13,22 +13,45 @@ from pathlib import Path
 
 from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 
-# Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA) with a ~5 GB model budget.
+# Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA, 32 GB) with a ~6 GB model footprint;
+# "laptop-large" uses the bigger Binoculars pair on the same machine when it has 32 GB RAM.
 PROFILES: dict[str, dict[str, str]] = {
     "laptop": {
         "AI_DEVICE": "cpu",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "",  # chosen in milestone 2 after benchmarking candidates
+        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        # int8 measured on a Ryzen laptop: 3.7 s vs 6.4 s per 8k-word paper but +0.5 GB RAM; Binoculars dominates the
+        # time (~89 s), so the float32 encoder is the better trade.
+        "AI_ENCODER_INT8": "0",
         "AI_BINOCULARS_OBSERVER": "Qwen/Qwen2.5-0.5B",
         "AI_BINOCULARS_PERFORMER": "Qwen/Qwen2.5-0.5B-Instruct",
+        "AI_BINOCULARS_BATCH_SIZE": "1",  # logits over a 152k vocabulary are large; one chunk at a time on CPU
+        # float32, not bfloat16: on a Ryzen without native bf16, bf16 was ~6x slower (20 s vs 3.6 s per chunk) for
+        # near-identical ratios; it only saved 2 GB.
+        "AI_DTYPE": "float32",
+        "AI_BATCH_SIZE": "4",
+    },
+    # Same CPU-only laptop with 32 GB RAM: the 1.5B Binoculars pair (~12 GB in float32). Stronger signal, ~3x slower.
+    "laptop-large": {
+        "AI_DEVICE": "cpu",
+        "AI_DETECTORS": "stylometry,encoder,binoculars",
+        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_INT8": "1",
+        "AI_BINOCULARS_OBSERVER": "Qwen/Qwen2.5-1.5B",
+        "AI_BINOCULARS_PERFORMER": "Qwen/Qwen2.5-1.5B-Instruct",
+        "AI_BINOCULARS_BATCH_SIZE": "1",
+        "AI_DTYPE": "float32",
         "AI_BATCH_SIZE": "4",
     },
     "cloud-gpu": {
         "AI_DEVICE": "cuda",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "",
+        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_INT8": "0",
         "AI_BINOCULARS_OBSERVER": "tiiuae/falcon-7b",
         "AI_BINOCULARS_PERFORMER": "tiiuae/falcon-7b-instruct",
+        "AI_BINOCULARS_BATCH_SIZE": "8",
+        "AI_DTYPE": "bfloat16",
         "AI_BATCH_SIZE": "16",
     },
 }
@@ -67,10 +90,22 @@ class AIDetectionSettings:
     encoder_model: str = ""
     encoder_backend: str = "local"
     encoder_url: str = ""
+    encoder_int8: bool = False
+    encoder_ai_label: str = ""  # override when the classifier's labels don't say which class is "AI"
     binoculars_observer: str = ""
     binoculars_performer: str = ""
     binoculars_backend: str = "local"
     binoculars_url: str = ""
+    binoculars_batch_size: int = 1
+    # Provisional mapping of the Binoculars ratio to 0-1, replaced by values fitted on the baseline in stage 5.
+    # 0.90 is the paper's Falcon-7B threshold; small Qwen pairs give higher ratios (human ~1.02-1.05,
+    # AI ~0.90-1.00 on our two samples), so the provisional centre sits between them.
+    binoculars_center: float = 0.97
+    binoculars_scale: float = 0.04
+    dtype: str = "float32"
+    max_tokens: int = 512
+    remote_api_key: str = ""
+    remote_timeout: float = 120.0
 
     # Parsing
     grobid_url: str = ""
@@ -121,6 +156,15 @@ def load_settings() -> AIDetectionSettings:
         binoculars_performer=_get("AI_BINOCULARS_PERFORMER", preset),
         binoculars_backend=_get("AI_BINOCULARS_BACKEND", preset, "local"),
         binoculars_url=_get("AI_BINOCULARS_URL", preset),
+        encoder_int8=_get("AI_ENCODER_INT8", preset, "0").lower() in ("1", "true", "yes"),
+        encoder_ai_label=_get("AI_ENCODER_AI_LABEL", preset),
+        binoculars_batch_size=int(_get("AI_BINOCULARS_BATCH_SIZE", preset, "1")),
+        binoculars_center=float(_get("AI_BINOCULARS_CENTER", preset, "0.97")),
+        binoculars_scale=float(_get("AI_BINOCULARS_SCALE", preset, "0.04")),
+        dtype=_get("AI_DTYPE", preset, "float32"),
+        max_tokens=int(_get("AI_MAX_TOKENS", preset, "512")),
+        remote_api_key=_get("AI_INFERENCE_API_KEY", preset),
+        remote_timeout=float(_get("AI_REMOTE_TIMEOUT", preset, "120")),
         grobid_url=_get("GROBID_URL", preset),
         chunk_target_words=int(_get("AI_CHUNK_TARGET_WORDS", preset, "300")),
         chunk_max_words=int(_get("AI_CHUNK_MAX_WORDS", preset, "400")),

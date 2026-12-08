@@ -110,12 +110,16 @@ def test_from_downloads_queues_only_existing_pdfs(env: tuple[TestClient, Path, P
 
 
 def test_models_health_reports_detectors(env: tuple[TestClient, Path, Path]) -> None:
-    client, _, _ = env
+    client, _, tmp_path = env
+    misconfigured = replace(load_settings(), storage_dir=tmp_path / "ai_store", detectors=("stylometry", "encoder"),
+                            encoder_model="", encoder_backend="remote", encoder_url="")
+    client.app.dependency_overrides[get_ai_settings] = lambda: misconfigured
     health = client.get("/api/ai-detection/health/models").json()
     assert health["profile"] == "laptop" and health["device"] == "cpu"
-    status = {d["name"]: d["available"] for d in health["detectors"]}
-    assert status["stylometry"] is True
-    assert status["encoder"] is False  # milestone 2
+    status = {d["name"]: d for d in health["detectors"]}
+    assert status["stylometry"]["available"] is True
+    assert status["encoder"]["available"] is False
+    assert "AI_ENCODER_URL" in status["encoder"]["reason"]
     assert health["calibrated"] is False
     assert client.get("/api/ai-detection/baselines").json() == []
 
