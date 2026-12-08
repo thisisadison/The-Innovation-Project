@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Innovation — Editorial Analytics Dashboard</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="/vendor/echarts.min.js" defer></script>
+  <script src="/js/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">TI</div>
+        <div class="brand-text">
+          <div class="brand-title">The Innovation</div>
+          <div class="brand-sub">Editorial Analytics</div>
+        </div>
+      </div>
+
+      <nav class="nav-group">
+        <div class="nav-label">INTERNAL BENCHMARKS</div>
+        <button class="nav-item active" data-tab="overview">
+          <span class="nav-icon">◈</span>
+          <span>Overview</span>
+        </button>
+        <button class="nav-item" data-tab="journals">
+          <span class="nav-icon">▤</span>
+          <span>Journal Comparison</span>
+        </button>
+        <button class="nav-item" data-tab="collections">
+          <span class="nav-icon">▦</span>
+          <span>Collections &amp; Themes</span>
+        </button>
+        <button class="nav-item" data-tab="wechat">
+          <span class="nav-icon">◉</span>
+          <span>WeChat Dissemination</span>
+        </button>
+      </nav>
+
+      <nav class="nav-group">
+        <div class="nav-label">CATALOG &amp; HYGIENE</div>
+        <button class="nav-item" data-tab="publications">
+          <span class="nav-icon">☰</span>
+          <span>Publications Explorer</span>
+        </button>
+        <button class="nav-item" data-tab="quality">
+          <span class="nav-icon">⚑</span>
+          <span>Data Quality Audit</span>
+          <span class="nav-badge" id="nav-dq-badge">—</span>
+        </button>
+      </nav>
+
+      <nav class="nav-group nav-roadmap">
+        <div class="nav-label">NEXT PHASES</div>
+        <div class="nav-soon">
+          <span>CNS Comparison</span>
+          <span class="pill-soon">Phase 2</span>
+        </div>
+        <div class="nav-soon">
+          <span>AI Insights &amp; Detection</span>
+          <span class="pill-soon">Phase 3</span>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="dataset-meta" id="sidebar-dataset-meta">
+          Loading catalog...
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle Menu">☰</button>
+          <div>
+            <h1 class="page-title" id="page-title">Overview</h1>
+            <p class="page-subtitle" id="page-subtitle">Portfolio growth and headline KPIs across The Innovation family</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="filter-bar" id="global-filter-bar">
+            <label class="filter-field">
+              <span>From</span>
+              <select id="flt-year-from"></select>
+            </label>
+            <label class="filter-field">
+              <span>To</span>
+              <select id="flt-year-to"></select>
+            </label>
+            <label class="filter-field">
+              <span>Scope</span>
+              <select id="flt-journal-scope">
+                <option value="ALL">All 15 Journals</option>
+                <option value="FLAGSHIP">Flagship Only (XINN)</option>
+                <option value="SISTER">Sister Journals Only (14)</option>
+              </select>
+            </label>
+            <label class="filter-check" title="Include upcoming planned issues (e.g. Dec-2026 planned)">
+              <input type="checkbox" id="flt-include-planned" checked />
+              <span>Planned</span>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-filters" title="Reset filters">Reset</button>
+          </div>
+
+          <button class="btn btn-primary" id="btn-open-upload">
+            <span>↑ Upload Excel</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Content Views -->
+      <main class="content">
+        <!-- TAB 1: OVERVIEW -->
+        <section class="tab-panel active" id="panel-overview">
+          <div class="kpi-grid kpi-grid-5" id="overview-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Portfolio Growth: Flagship vs. Sister Journals</h2>
+                  <p class="card-desc">Annual publication volume with YoY growth trajectory</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-overview-growth"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Journal Family Expansion</h2>
+                  <p class="card-desc">Active journals &amp; issues published per year (2020–2026)</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-overview-expansion"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: JOURNAL COMPARISON (MERGED WITH EDITORIAL MIX) -->
+        <section class="tab-panel" id="panel-journals">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">15-Journal Benchmark Scorecard</h2>
+                <p class="card-desc">Click any column header to sort; click a journal row to inspect its papers</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-journal-scorecard">
+                <thead>
+                  <tr>
+                    <th data-sort="name">Journal</th>
+                    <th data-sort="launch_year" class="num">Launched</th>
+                    <th data-sort="total_publications" class="num">Papers</th>
+                    <th data-sort="issue_count" class="num">Issues</th>
+                    <th data-sort="avg_per_issue" class="num">Avg / Issue</th>
+                    <th data-sort="original_research_pct" class="num">Research %</th>
+                    <th data-sort="review_pct" class="num">Review %</th>
+                    <th data-sort="commentary_pct" class="num">Opinion %</th>
+                    <th data-sort="wechat_rate_pct" class="num">WeChat %</th>
+                    <th data-sort="median_wechat_lag" class="num">Med. Lag (d)</th>
+                    <th data-sort="multi_vc_pct" class="num">Multi-VC %</th>
+                    <th data-sort="yoy_growth_pct" class="num">YoY %</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Journal KPI Comparator</h2>
+                  <p class="card-desc">Rank all 15 journals side-by-side on any metric</p>
+                </div>
+                <select id="journal-metric-select" class="inline-select">
+                  <option value="total_publications">Total Publications</option>
+                  <option value="avg_per_issue">Avg Articles / Issue</option>
+                  <option value="original_research_pct">Original Research Share (%)</option>
+                  <option value="review_pct">Review &amp; Synthesis Share (%)</option>
+                  <option value="commentary_pct">Opinion &amp; Commentary Share (%)</option>
+                  <option value="wechat_rate_pct">WeChat Promotion Rate (%)</option>
+                  <option value="multi_vc_pct">Multi-Collection Interdisciplinary (%)</option>
+                </select>
+              </div>
+              <div class="chart-box chart-tall" id="chart-journal-metric"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Annual Output Trajectories</h2>
+                  <p class="card-desc">Compare multi-year growth curves across sister journals &amp; flagship</p>
+                </div>
+                <label class="filter-check">
+                  <input type="checkbox" id="toggle-include-flagship-lines" />
+                  <span>Include Flagship (XINN)</span>
+                </label>
+              </div>
+              <div class="chart-box chart-tall" id="chart-journal-lines"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Editorial Mix by Journal</h2>
+                  <p class="card-desc">Original Research (Article + Report + Letter) vs. Review, Opinion &amp; News</p>
+                </div>
+                <div class="segmented" id="cat-mode-toggle">
+                  <button class="seg-btn active" data-mode="pct">100% Share</button>
+                  <button class="seg-btn" data-mode="count">Raw Count</button>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cat-by-journal"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Top Article Categories</h2>
+                  <p class="card-desc">Standardized publication formats across selected scope</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-cat-detailed"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: COLLECTIONS & THEMES -->
+        <section class="tab-panel" id="panel-collections">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Virtual Collections (I–XV): Flagship vs. Sister Journals</h2>
+                <p class="card-desc">Unique papers in each curated Virtual Collection</p>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-vc-bars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Journal × Virtual Collection Heatmap</h2>
+                <p class="card-desc">Thematic focus of sister journals vs. multidisciplinary reach of the flagship</p>
+              </div>
+            </div>
+            <div class="chart-box chart-heatmap" id="chart-vc-heatmap"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: WECHAT DISSEMINATION -->
+        <section class="tab-panel" id="panel-wechat">
+          <div class="kpi-grid kpi-grid-4" id="wechat-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">WeChat Coverage &amp; Median Lag by Journal</h2>
+                  <p class="card-desc">Promotion rate (%) vs. median days from issue date to WeChat release</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-wechat-journal"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">WeChat Coverage by Article Category</h2>
+                  <p class="card-desc">Which publication formats receive highest promotion priority</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-wechat-category"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Actionable Editorial Queue (Pending &amp; Recent Unpromoted)</h2>
+                <p class="card-desc">Papers marked 待推送 / 等待推送 / 定稿待推 or recently published without a WeChat date</p>
+              </div>
+              <div class="segmented" id="wechat-queue-toggle">
+                <button class="seg-btn active" data-queue="pending">Pending Queue</button>
+                <button class="seg-btn" data-queue="unpromoted">Recent Unpromoted</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-wechat-queue">
+                <thead>
+                  <tr>
+                    <th>Journal</th>
+                    <th>Vol / Issue</th>
+                    <th>Issue Date</th>
+                    <th>Category</th>
+                    <th>Title / 中文标题</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: PUBLICATIONS EXPLORER -->
+        <section class="tab-panel" id="panel-publications">
+          <div class="card">
+            <div class="card-header explorer-controls">
+              <div class="search-row">
+                <input type="search" id="pub-search" class="search-input" placeholder="Search English title, 中文标题, DOI, citation, or discipline..." />
+                <select id="pub-cat-filter" class="inline-select">
+                  <option value="">All Categories</option>
+                </select>
+                <select id="pub-vc-filter" class="inline-select">
+                  <option value="">All Virtual Collections</option>
+                </select>
+                <select id="pub-wechat-filter" class="inline-select">
+                  <option value="">All WeChat Status</option>
+                  <option value="promoted">Promoted</option>
+                  <option value="pending">Pending (待推送)</option>
+                  <option value="not_promoted">Not Promoted</option>
+                </select>
+                <button class="btn btn-secondary" id="btn-export-csv">↓ Export CSV</button>
+              </div>
+              <div class="explorer-meta" id="pub-count-label">Loading...</div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="table-publications">
+                <thead>
+                  <tr>
+                    <th>Journal</th>
+                    <th>Issue</th>
+                    <th>Title &amp; 中文标题</th>
+                    <th>Category</th>
+                    <th>Collections</th>
+                    <th>WeChat</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar" id="pub-pagination">
+              <button class="btn btn-ghost btn-sm" id="pub-prev">← Prev</button>
+              <span id="pub-page-info">Page 1 of 1</span>
+              <button class="btn btn-ghost btn-sm" id="pub-next">Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 6: DATA QUALITY AUDIT -->
+        <section class="tab-panel" id="panel-quality">
+          <div class="kpi-grid kpi-grid-4" id="quality-kpis"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Workbook Hygiene Audit</h2>
+                <p class="card-desc">Anomalies automatically normalized during import — listed with exact Excel sheet &amp; row numbers for cleanup</p>
+              </div>
+              <select id="dq-severity-filter" class="inline-select">
+                <option value="">All Severities</option>
+                <option value="error">Errors</option>
+                <option value="warning">Warnings</option>
+                <option value="info">Info / Standardized Typos</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-quality">
+                <thead>
+                  <tr>
+                    <th>Severity</th>
+                    <th>Type</th>
+                    <th>Excel Location</th>
+                    <th>Field</th>
+                    <th>Raw Value</th>
+                    <th>Normalized To</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Excel Upload Modal -->
+  <div class="modal-backdrop" id="upload-modal" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3>Upload Updated Master Workbook</h3>
+          <p>Drop a newer <code>.xlsx</code> master catalog file to refresh all metrics immediately.</p>
+        </div>
+        <button class="icon-btn" id="btn-close-upload" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="dropzone" id="upload-dropzone">
+          <input type="file" id="upload-file-input" accept=".xlsx" hidden />
+          <div class="dropzone-icon">📊</div>
+          <div class="dropzone-title">Click to choose an Excel <code>.xlsx</code> file or drag &amp; drop here</div>
+          <div class="dropzone-sub">Expects the 16-sheet Innovation master workbook (Virtual Collection + journal sheets)</div>
+          <div class="dropzone-filename" id="upload-selected-name"></div>
+        </label>
+        <div class="upload-status" id="upload-status" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btn-cancel-upload">Cancel</button>
+        <button class="btn btn-primary" id="btn-submit-upload" disabled>Import &amp; Refresh Dashboard</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

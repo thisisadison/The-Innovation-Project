@@ -7,16 +7,31 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from backend.api.routers import dashboard, health, papers
 from backend.config import get_settings
-from backend.db.database import init_db
+from backend.db.database import get_connection, init_db
+from backend.services.publications.importer import import_excel_workbook
+
+
+def _auto_seed_default_workbook() -> None:
+    """If publications table is empty and a default workbook exists in data/, import it."""
+    settings = get_settings()
+    default_xlsx = settings.data_dir / "innovation_publications.xlsx"
+    if not default_xlsx.exists():
+        return
+    with get_connection(settings.db_path) as conn:
+        count = conn.execute("SELECT COUNT(*) AS cnt FROM publications").fetchone()["cnt"]
+    if count == 0:
+        import_excel_workbook(default_xlsx, db_path=settings.db_path)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_db(settings.db_path)
+    _auto_seed_default_workbook()
     yield
 
 
@@ -24,7 +39,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
 
@@ -39,6 +54,11 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(dashboard.router, prefix="/api")
     app.include_router(papers.router, prefix="/api")
+
+    frontend_dir = settings.project_root / "frontend"
+    if frontend_dir.exists() and (frontend_dir / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+
     return app
 
 
