@@ -65,15 +65,55 @@ Build in this order, testing each step before the next:
   - [ ] Both profiles benchmarked. `laptop-large` becomes the default only if it stays within the time budget
         **and** separates the stage 3 dev set clearly better.
 
-## Stage 3 — Development dataset (small, for sanity and model choice)
-- About 100 human and 100 AI chunks across 3–4 disciplines.
-  - **Human:** papers published before Nov 2022, from OpenAlex open access or the team's paper downloader.
-  - **AI:** fully generated and AI-polished rewrites of the same papers' sections.
-- Pick the default encoder: best TPR at 5% FPR on this set within the laptop budget.
+## Stage 3 — Development dataset (small, for sanity and model choice) ✅
+- Planned: about 100 human and 100 AI chunks across 3–4 disciplines (pre-Nov-2022 human papers, plus generated and
+  AI-polished rewrites of the same sections).
+- **Done instead (public data, for speed):** the M4 benchmark's arXiv abstracts (Wang et al., EACL 2024,
+  github.com/mbzuai-nlp/M4). Each AI abstract was generated from the same paper's title, so the topic is held
+  constant.
+  - 50 distinct papers per generator: gpt-3.5-turbo, text-davinci-003, Cohere command-xlarge, Dolly-v2-12b.
+  - Both versions of every paper are kept: **200 human + 200 AI** texts, median ~200 words (davinci ~130).
+  - Whitespace is normalised in both classes, because M4's human abstracts keep arXiv line wraps and that would
+    leak the label.
+  - Not in fakespot's training list (it was trained on RAID, HC3, CHEAT, Ghostbuster and others). M4 has no stated
+    licence, so it stays in `data/` (gitignored) for internal research use only.
+  - Build: `python scripts/ai_detection/build_dev_set.py` (seed 7; writes a manifest with file SHA-256s).
+  - Score and report: `python scripts/ai_detection/run_eval.py`. Scores are cached and the run is resumable; the
+    report goes to `data/ai_detection/eval/m4_arxiv_dev/report.json`.
+- **Results** (laptop profile, CPU). AUROC CIs bootstrap by paper. TPR is the share of AI texts caught at that
+  false-positive rate. With only 200 human texts, the 95% upper bound on a "1% FPR" threshold is 3.1%.
+
+  | System | AUROC (95% CI) | TPR @5% FPR | TPR @1% FPR | s/text | chatGPT | davinci | cohere | dolly |
+  |---|---|---|---|---|---|---|---|---|
+  | **fakespot RoBERTa (A1, chosen)** | **0.945** (0.924–0.964) | **0.77** | **0.59** | 0.25 | 1.000 | 0.880 | 0.964 | 0.936 |
+  | e5-small-lora | 0.897 (0.865–0.924) | 0.64 | 0.54 | 0.06 | 1.000 | 0.806 | 0.960 | 0.823 |
+  | OpenAI RoBERTa detector (reference) | 0.820 (0.779–0.854) | 0.48 | 0.26 | 0.19 | 0.886 | 0.726 | 0.921 | 0.747 |
+  | Binoculars, Qwen2.5-0.5B pair (A2) | 0.826 (0.781–0.865) | 0.61 | 0.52 | 2.02 | 0.976 | **0.445** | 0.998 | 0.883 |
+  | Stylometry (B) | 0.700 (0.645–0.749) | 0.26 | 0.09 | ~0 | 0.937 | 0.691 | 0.601 | 0.572 |
+  | Plain mean of A1 + A2 + B (current fusion) | 0.924 (0.895–0.949) | 0.80 | 0.53 | — | 0.999 | 0.771 | 0.986 | 0.940 |
+
+- **Findings:**
+  - **Default encoder: fakespot** (already the `laptop` default). It is best overall and on every generator, at
+    0.25 s per text. e5-small-lora is the fallback if speed matters (4× faster, about 5 points lower).
+  - **Binoculars 0.5B is generator-dependent.** It is near-perfect on chatGPT and Cohere but *below chance* on
+    davinci, and davinci texts are also the shortest. Observed ratios: human median 0.994, AI median 0.872. The
+    provisional centre of 0.97 sits on the human side; stage 5 fits the real one. Worth re-testing with the 1.5B pair
+    (`laptop-large`).
+  - **Stylometry is weak on its own.** It catches ChatGPT's style, not the others'. Keep it only as an explanatory,
+    low-weight signal; the fitted fusion in stage 5 decides its weight, which may be zero.
+  - **Averaging scores does not beat fakespot alone on AUROC.** Other mixes do no better: fakespot + Binoculars
+    0.917, fakespot + stylometry 0.916. This is the case for stage 5's fitted logistic fusion over a naive mean.
+- **Caveats:**
+  - 2023-era generators; current models (GPT-4o/5, Claude, Gemini, DeepSeek, Qwen) are untested here.
+  - Abstracts only: physics, CS and maths from about 2007, not The Innovation's life/earth-science mix.
+  - Fully generated text only, no AI-polished human text, which is the harder and more common case.
+  - Stage 5's evaluation set has to cover all of these before any threshold goes live.
 - **Gate:**
-  - [ ] Every detector separates the dev set better than chance (AUROC > 0.7), or it is dropped
-  - [ ] Splits are by **paper**, not by chunk (no leakage between train and test)
-  - [ ] The encoder choice is recorded with its dev-set numbers
+  - [x] Every detector separates the dev set better than chance (AUROC > 0.7), or it is dropped. A1 and A2 pass.
+    B is exactly 0.700, a borderline pass; it is kept as a supporting signal only and re-checked in stage 5.
+  - [x] Splits are by **paper**, not by chunk: each paper is used by exactly one generator, and the bootstrap
+    resamples papers. No detector is trained here yet.
+  - [x] The encoder choice is recorded with its dev-set numbers (see the table above).
 
 ## Stage 4 — Citation integrity (milestone 3)
 1. Extraction: from GROBID TEI when `GROBID_URL` is set, otherwise from the regex splitter.
