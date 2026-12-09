@@ -31,6 +31,21 @@ class Settings:
     unpaywall_email: str | None = field(default_factory=lambda: os.getenv("UNPAYWALL_EMAIL") or None)
     openalex_api_key: str | None = field(default_factory=lambda: os.getenv("OPENALEX_API_KEY") or None)
     core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
+    # Pluggable deterministic NMT translation settings (auto: azure -> deepl -> mymemory)
+    translate_provider: str = field(default_factory=lambda: (os.getenv("TRANSLATE_PROVIDER") or "auto").strip().lower())
+    azure_translator_key: str | None = field(default_factory=lambda: os.getenv("AZURE_TRANSLATOR_KEY") or None)
+    azure_translator_region: str = field(
+        default_factory=lambda: (os.getenv("AZURE_TRANSLATOR_REGION") or "global").strip()
+    )
+    azure_translator_endpoint: str = field(
+        default_factory=lambda: (
+            os.getenv("AZURE_TRANSLATOR_ENDPOINT") or "https://api.cognitive.microsofttranslator.com"
+        ).rstrip("/")
+    )
+    deepl_api_key: str | None = field(default_factory=lambda: os.getenv("DEEPL_API_KEY") or None)
+    translate_contact_email: str | None = field(
+        default_factory=lambda: os.getenv("TRANSLATE_CONTACT_EMAIL") or os.getenv("UNPAYWALL_EMAIL") or None
+    )
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_csv(
             os.getenv("CORS_ORIGINS"),

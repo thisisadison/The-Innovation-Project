@@ -1631,6 +1631,10 @@
   // ==================== VIEW 3: COLLECTIONS ====================
   async function loadCollectionsPanel() {
     const data = await apiGet("/api/dashboard/collections", buildFilterParams());
+    if (window.I18N.lang === "zh") {
+      const untranslatedVcs = (data.collections || []).filter((v) => !v.name_zh).map((v) => v.name_en);
+      if (untranslatedVcs.length) await window.I18N.translateTexts(untranslatedVcs);
+    }
 
     const vcs = [...data.collections].sort((a, b) => a.count - b.count);
     getChart("chart-vc-bars").setOption({
@@ -1877,6 +1881,12 @@
       return;
     }
 
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const missingTitles = data.items.filter((r) => !r.chinese_title && r.title).map((r) => r.title);
+      if (missingTitles.length) await window.I18N.translateTexts(missingTitles);
+    }
+
     tbody.innerHTML = data.items
       .map((r) => {
         const wcLabel =
@@ -1888,6 +1898,7 @@
         const vcTags = r.collections
           .map((c) => `<span class="tag">${esc(window.I18N.vcLabelFromEnString(c))}</span>`)
           .join("");
+        const zhSub = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
 
         return `
           <tr>
@@ -1902,7 +1913,7 @@
               <div class="pub-title">
                 ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
               </div>
-              ${r.chinese_title ? `<div class="pub-zh">${esc(r.chinese_title)}</div>` : ""}
+              ${zhSub ? `<div class="pub-zh">${esc(zhSub)}</div>` : ""}
               ${r.doi ? `<div class="pub-zh" style="font-family:monospace;font-size:11px;">${esc(r.doi)}</div>` : ""}
             </td>
             <td style="white-space:nowrap"><span class="tag">${esc(r.category)}</span></td>
@@ -2510,6 +2521,10 @@
     }
 
     const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const missingTitles = data.items.filter((r) => !r.chinese_title && r.title).map((r) => r.title);
+      if (missingTitles.length) await window.I18N.translateTexts(missingTitles);
+    }
     tbody.innerHTML = data.items
       .map((r) => {
         const regionTags = (r.countries || [])
@@ -2518,6 +2533,7 @@
           .join("");
         const extraCountries = (r.countries || []).length > 4 ? `<span class="tag">+${r.countries.length - 4}</span>` : "";
         const instLine = (r.institutions || []).slice(0, 2).join(" · ");
+        const zhSub = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
         return `
           <tr>
             <td class="num" style="color:#6c7d99;font-weight:700;">${r.rank}</td>
@@ -2532,7 +2548,7 @@
               <div class="pub-title">
                 ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
               </div>
-              ${r.chinese_title ? `<div class="pub-zh">${esc(r.chinese_title)}</div>` : ""}
+              ${zhSub ? `<div class="pub-zh">${esc(zhSub)}</div>` : ""}
               ${instLine ? `<div class="pub-inst">${esc(instLine)}</div>` : ""}
             </td>
             <td style="white-space:nowrap"><span class="tag">${esc(r.category)}</span></td>
@@ -3561,16 +3577,26 @@
     if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
 
     const data = await apiGet("/api/cns/frontiers", p);
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const toTranslate = [
+        ...(data.fields || []),
+        ...(data.topics || []).map((r) => r.topic_name),
+        data.summary?.fastest_topic,
+      ].filter(Boolean);
+      if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
+    }
 
     // Populate Field filter dropdown preserving selection
     const fSel = $("#cns-fr-field");
     const curF = state.cnsFrontiersFilters.field;
     fSel.innerHTML =
       `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
-      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
     fSel.value = curF;
 
     const s = data.summary;
+    const fastestDisplay = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
     const kpiBox = $("#cns-frontiers-kpis");
     kpiBox.innerHTML = `
       <div class="kpi-card kpi-card-featured">
@@ -3585,7 +3611,7 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("kpiFrFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_growth_pct !== null ? `+${s.fastest_growth_pct}%` : "—"}</span></div>
-        <div class="kpi-value" style="font-size:18px;line-height:1.25;">${esc(s.fastest_topic || "—")}</div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.fastest_topic || "")}">${esc(fastestDisplay)}</div>
         <div class="kpi-sub">${esc(t("kpiFrFastestSub"))}</div>
       </div>
       <div class="kpi-card">
@@ -3599,14 +3625,25 @@
     // Chart 1: Top 15 Hottest CNS Research Frontiers (stacked Cell / Nature / Science)
     const top15 = (data.topics || []).slice(0, 15).reverse();
     getChart("chart-cns-topics").setOption({
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const r = top15[items[0].dataIndex];
+          if (!r) return "";
+          const label = window.I18N.dyn(r.topic_name);
+          const sub = isZh && label !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
+          return `<strong>${esc(label)}</strong>${sub}<br/>
+            Cell: <b>${r.cell_count}</b> · Nature: <b>${r.nature_count}</b> · Science: <b>${r.science_count}</b>`;
+        },
+      },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("cns_top_research_frontiers"),
       grid: { top: 18, left: 215, right: 32, bottom: 52 },
       xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
-        data: top15.map((r) => r.topic_name),
+        data: top15.map((r) => window.I18N.dyn(r.topic_name)),
         axisLabel: { fontSize: 11, color: "#1A2332", width: 200, overflow: "truncate" },
         axisLine: { lineStyle: { color: "#D6E2F5" } },
       },
@@ -3631,8 +3668,10 @@
         trigger: "item",
         formatter: (pt) => {
           const r = pt.data.raw;
-          return `<strong>${esc(r.topic_name)}</strong><br/>
-            ${esc(r.field_name)}<br/>
+          const tLabel = window.I18N.dyn(r.topic_name);
+          const enSub = isZh && tLabel !== r.topic_name ? ` (${esc(r.topic_name)})` : "";
+          return `<strong>${esc(tLabel)}</strong>${enSub}<br/>
+            ${esc(window.I18N.dyn(r.field_name))}<br/>
             CNS (2024–26): <b>${r.cns_recent_count}</b> (Cell ${r.cell_count} · Nature ${r.nature_count} · Science ${r.science_count})<br/>
             3-Yr Growth: <b>${r.growth_pct > 0 ? "+" : ""}${r.growth_pct}%</b><br/>
             The Innovation: <b>${r.xinn_count}</b> ${esc(t("papersUnit"))}`;
@@ -3684,10 +3723,15 @@
           r.growth_pct === null
             ? `<span style="color:#94a3b8">—</span>`
             : `<span class="kpi-chip ${r.growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${r.growth_pct >= 0 ? "+" : ""}${r.growth_pct}%</span>`;
+        const tLabel = window.I18N.dyn(r.topic_name);
+        const showEnSub = isZh && tLabel !== r.topic_name;
         return `
           <tr>
-            <td><strong>${esc(r.topic_name)}</strong></td>
-            <td><span class="tag">${esc(r.field_name)}</span></td>
+            <td>
+              <strong>${esc(tLabel)}</strong>
+              ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
+            </td>
+            <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
             <td class="num"><strong>${fmtNum(r.active_cns_count)}</strong></td>
             <td class="num">${gHtml}</td>
             <td class="num" style="color:#475874;font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
@@ -3711,6 +3755,15 @@
     if (state.cnsPaperState.field) p.set("field", state.cnsPaperState.field);
 
     const data = await apiGet("/api/cns/top-papers", p);
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const toTranslate = [
+        ...(data.fields || []),
+        ...(data.items || []).map((r) => r.title),
+        ...(data.items || []).map((r) => r.topic_name),
+      ].filter(Boolean);
+      if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
+    }
 
     const yrSel = $("#cns-paper-year");
     const curYr = state.cnsPaperState.year;
@@ -3723,7 +3776,7 @@
     const curF = state.cnsPaperState.field;
     fSel.innerHTML =
       `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
-      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
     fSel.value = curF;
 
     $("#th-cns-paper-ytd").textContent = t("thYtdCites", 2026);
@@ -3738,7 +3791,6 @@
       return;
     }
 
-    const isZh = window.I18N.lang === "zh";
     tbody.innerHTML = data.items
       .map((r) => {
         const regTags = (r.countries || [])
@@ -3747,6 +3799,8 @@
           .join("");
         const extra = (r.countries || []).length > 3 ? `<span class="tag">+${r.countries.length - 3}</span>` : "";
         const insts = (r.institutions || []).slice(0, 2).join(" · ");
+        const zhTitle = isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "";
+        const topicLabel = r.topic_name ? window.I18N.dyn(r.topic_name) : "";
         return `
           <tr>
             <td class="num" style="color:#6c7d99;font-weight:700;">${r.rank}</td>
@@ -3756,8 +3810,9 @@
               <div class="pub-title">
                 ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
               </div>
+              ${zhTitle ? `<div class="pub-zh" style="margin-bottom:3px;color:#334155;">${esc(zhTitle)}</div>` : ""}
               <div class="pub-zh">
-                ${r.topic_name ? `<span class="tag tag-info">${esc(r.topic_name)}</span>` : ""}
+                ${topicLabel ? `<span class="tag tag-info">${esc(topicLabel)}</span>` : ""}
                 ${insts ? ` <span class="pub-inst" style="display:inline;margin-left:6px;">${esc(insts)}</span>` : ""}
               </div>
             </td>

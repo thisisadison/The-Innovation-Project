@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.api.routers import citations, cns, dashboard, health, papers
+from backend.api.routers import citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
 from backend.db.database import get_connection, init_db
 from backend.services.publications.importer import import_excel_workbook
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(i18n.router, prefix="/api")
     app.include_router(dashboard.router, prefix="/api")
     app.include_router(citations.router, prefix="/api")
     app.include_router(cns.router, prefix="/api")

@@ -1115,6 +1115,11 @@
 
   const saved = window.localStorage.getItem("innovation_lang");
   let currentLang = saved === "zh" ? "zh" : "en";
+  const dynamicCache = new Map();
+
+  function _cacheKey(lang, text) {
+    return `${lang}::${text}`;
+  }
 
   window.I18N = {
     get lang() {
@@ -1126,15 +1131,64 @@
       document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
     },
     t(key, ...args) {
-      const val = DICT[currentLang]?.[key] ?? DICT.en[key] ?? key;
-      return typeof val === "function" ? val(...args) : val;
+      const hasNative = DICT[currentLang] && Object.prototype.hasOwnProperty.call(DICT[currentLang], key);
+      const val = hasNative ? DICT[currentLang][key] : DICT.en[key] ?? key;
+      if (typeof val === "function") return val(...args);
+      if (!hasNative && currentLang !== "en" && typeof val === "string") {
+        return dynamicCache.get(_cacheKey(currentLang, val)) || val;
+      }
+      return val;
+    },
+    dyn(text) {
+      if (!text || currentLang === "en") return text || "";
+      return dynamicCache.get(_cacheKey(currentLang, text)) || text;
+    },
+    async translateTexts(texts, targetLang = currentLang) {
+      const lang = targetLang === "zh" ? "zh" : "en";
+      if (lang === "en") return {};
+      const missing = [];
+      const seen = new Set();
+      for (const raw of texts || []) {
+        if (typeof raw !== "string") continue;
+        const s = raw.trim();
+        if (!s || seen.has(s)) continue;
+        seen.add(s);
+        if (!dynamicCache.has(_cacheKey(lang, s))) {
+          missing.push(s);
+        }
+      }
+      if (!missing.length) return {};
+
+      const resolved = {};
+      for (let i = 0; i < missing.length; i += 120) {
+        const chunk = missing.slice(i, i + 120);
+        try {
+          const resp = await fetch("/api/i18n/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ texts: chunk, source_lang: "en", target_lang: lang }),
+          });
+          if (!resp.ok) continue;
+          const data = await resp.json();
+          const map = data.translations || {};
+          for (const [src, dst] of Object.entries(map)) {
+            if (dst) {
+              dynamicCache.set(_cacheKey(lang, src), dst);
+              resolved[src] = dst;
+            }
+          }
+        } catch (_err) {
+          // Graceful fallback: keep original strings if backend/network unavailable
+        }
+      }
+      return resolved;
     },
     macro(name) {
       return currentLang === "zh" ? MACRO_ZH[name] || name : name;
     },
     vcName(vc) {
       if (currentLang === "zh") {
-        return vc.name_zh || VC_ZH_FALLBACK[vc.name_en] || vc.name_en;
+        return vc.name_zh || this.dyn(vc.name_en) || VC_ZH_FALLBACK[vc.name_en] || vc.name_en;
       }
       return vc.name_en;
     },
@@ -1142,7 +1196,7 @@
       return `${vc.code} ${this.vcName(vc)}`;
     },
     vcLabelFromEnString(label) {
-      // Converts "I Life Science" -> "I 生命科学" when using heatmap x_labels
+      // Converts "I Life Science" -> "I 生命科学" using cached API translations + glossary fallback
       if (currentLang !== "zh") return label;
       const spaceIdx = label.indexOf(" ");
       if (spaceIdx === -1) return label;
@@ -1161,29 +1215,69 @@
         Management: "管理学",
         ...VC_ZH_FALLBACK,
       };
-      return `${code} ${map[en] || en}`;
+      return `${code} ${dynamicCache.get(_cacheKey("zh", en)) || map[en] || en}`;
     },
     severity(sev) {
       return currentLang === "zh" ? SEVERITY_ZH[sev] || sev : String(sev).toUpperCase();
     },
     applyStatic() {
+      const langAtStart = currentLang;
       document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
       document.title =
         currentLang === "zh"
           ? "The Innovation — 期刊数据分析平台"
           : "The Innovation — Editorial Analytics Dashboard";
+
+      const missingUi = [];
+      const collectIfMissing = (key, applyFn) => {
+        if (
+          currentLang !== "en" &&
+          (!DICT[currentLang] || !Object.prototype.hasOwnProperty.call(DICT[currentLang], key)) &&
+          typeof DICT.en[key] === "string"
+        ) {
+          missingUi.push({ text: DICT.en[key], applyFn });
+        }
+      };
+
       document.querySelectorAll("[data-i18n]").forEach((el) => {
-        el.textContent = this.t(el.dataset.i18n);
+        const key = el.dataset.i18n;
+        el.textContent = this.t(key);
+        collectIfMissing(key, (tr) => {
+          el.textContent = tr;
+        });
       });
       document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
-        el.placeholder = this.t(el.dataset.i18nPlaceholder);
+        const key = el.dataset.i18nPlaceholder;
+        el.placeholder = this.t(key);
+        collectIfMissing(key, (tr) => {
+          el.placeholder = tr;
+        });
       });
       document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-        el.title = this.t(el.dataset.i18nTitle);
+        const key = el.dataset.i18nTitle;
+        el.title = this.t(key);
+        collectIfMissing(key, (tr) => {
+          el.title = tr;
+        });
       });
       document.querySelectorAll("[data-tip-i18n]").forEach((el) => {
-        el.dataset.tip = this.t(el.dataset.tipI18n);
+        const key = el.dataset.tipI18n;
+        el.dataset.tip = this.t(key);
+        collectIfMissing(key, (tr) => {
+          el.dataset.tip = tr;
+        });
       });
+
+      // Automatically translate & cache any UI string missing from the curated dictionary
+      if (missingUi.length && langAtStart !== "en") {
+        this.translateTexts(missingUi.map((m) => m.text), langAtStart).then(() => {
+          if (currentLang !== langAtStart) return;
+          missingUi.forEach((m) => {
+            const tr = dynamicCache.get(_cacheKey(langAtStart, m.text));
+            if (tr) m.applyFn(tr);
+          });
+        });
+      }
     },
   };
 })();
