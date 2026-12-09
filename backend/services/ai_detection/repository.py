@@ -44,7 +44,8 @@ def init_ai_detection_tables(conn: sqlite3.Connection) -> None:
             detector_versions_json TEXT NOT NULL DEFAULT '{}',
             baseline_version TEXT,
             warnings_json TEXT NOT NULL DEFAULT '[]',
-            text_purged INTEGER NOT NULL DEFAULT 0
+            text_purged INTEGER NOT NULL DEFAULT 0,
+            citation_counts_json TEXT NOT NULL DEFAULT '{}'
         );
 
         CREATE TABLE IF NOT EXISTS aid_sections (
@@ -118,6 +119,14 @@ def init_ai_detection_tables(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_aid_citations_analysis ON aid_citations(analysis_id, position);
         """
     )
+    _ensure_column(conn, "aid_analyses", "citation_counts_json", "TEXT NOT NULL DEFAULT '{}'")
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+    """Add a column to a table created by an earlier version of this module."""
+    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -232,7 +241,7 @@ def save_results(
             SET status = 'done', error_message = NULL, updated_at = datetime('now'),
                 parser = ?, word_count = ?, scored_word_count = ?, overall_band = ?, overall_score = ?, high_share = ?,
                 citation_flag = ?, reference_count = ?, profile = ?, detector_versions_json = ?, baseline_version = ?,
-                warnings_json = ?, title = COALESCE(title, ?)
+                warnings_json = ?, citation_counts_json = ?, title = COALESCE(title, ?)
             WHERE id = ?
             """,
             (
@@ -240,7 +249,8 @@ def save_results(
                 summary.get("overall_band"), summary.get("overall_score"), summary.get("high_share"),
                 int(bool(summary.get("citation_flag"))), summary.get("reference_count"), summary.get("profile"),
                 json.dumps(summary.get("detector_versions", {})), summary.get("baseline_version"),
-                json.dumps(summary.get("warnings", [])), summary.get("title"), analysis_id,
+                json.dumps(summary.get("warnings", [])), json.dumps(summary.get("citation_counts") or {}),
+                summary.get("title"), analysis_id,
             ),
         )
 
@@ -258,7 +268,7 @@ def get_analysis_detail(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH)
         row = conn.execute("SELECT * FROM aid_analyses WHERE id = ?", (analysis_id,)).fetchone()
         if not row:
             return None
-        analysis = _decode(row, "detector_versions_json", "warnings_json")
+        analysis = _decode(row, "detector_versions_json", "warnings_json", "citation_counts_json")
         sections = []
         for s in conn.execute("SELECT * FROM aid_sections WHERE analysis_id = ? ORDER BY position", (analysis_id,)):
             sec = _decode(s, "detector_scores_json", "warnings_json")
@@ -307,7 +317,7 @@ def list_analyses(
             """,
             [*params, page_size, (page - 1) * page_size],
         )
-        items = [_decode(r, "detector_versions_json", "warnings_json") for r in rows]
+        items = [_decode(r, "detector_versions_json", "warnings_json", "citation_counts_json") for r in rows]
     return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 

@@ -121,6 +121,14 @@ class AIDetectionSettings:
 
     # Citations: raise the citation flag at this many "mismatch" references
     citation_mismatch_flag: int = 2
+    citation_lookups: bool = True  # look references up in CrossRef / OpenAlex / Semantic Scholar
+    citation_sources: tuple[str, ...] = ("crossref", "openalex", "semanticscholar")
+    citation_contact_email: str = ""  # optional CrossRef/OpenAlex "polite pool" contact; sent only if set
+    openalex_api_key: str = ""
+    semantic_scholar_api_key: str = ""
+    citation_max_refs: int = 200
+    citation_workers: int = 4
+    citation_timeout: float = 20.0
 
     # Storage & retention
     storage_dir: Path = PROJECT_ROOT / "data" / "ai_detection"
@@ -170,6 +178,14 @@ def load_settings() -> AIDetectionSettings:
         chunk_max_words=int(_get("AI_CHUNK_MAX_WORDS", preset, "400")),
         chunk_min_words=int(_get("AI_CHUNK_MIN_WORDS", preset, "50")),
         citation_mismatch_flag=int(_get("AI_CITATION_MISMATCH_FLAG", preset, "2")),
+        citation_lookups=_get("AI_CITATION_LOOKUPS", preset, "1").lower() in ("1", "true", "yes"),
+        citation_sources=_csv(_get("AI_CITATION_SOURCES", preset, "crossref,openalex,semanticscholar")),
+        citation_contact_email=_get("AI_CONTACT_EMAIL", preset),
+        openalex_api_key=os.getenv("OPENALEX_API_KEY", "").strip(),
+        semantic_scholar_api_key=os.getenv("S2_API_KEY", "").strip(),
+        citation_max_refs=int(_get("AI_CITATION_MAX_REFS", preset, "200")),
+        citation_workers=int(_get("AI_CITATION_WORKERS", preset, "4")),
+        citation_timeout=float(_get("AI_CITATION_TIMEOUT", preset, "20")),
         storage_dir=Path(_get("AI_STORAGE_DIR", preset, str(PROJECT_ROOT / "data" / "ai_detection"))),
         max_upload_mb=int(_get("AI_MAX_UPLOAD_MB", preset, "50")),
         retention_days=int(_get("AI_RETENTION_DAYS", preset, "0")),

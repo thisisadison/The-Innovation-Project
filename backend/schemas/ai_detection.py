@@ -94,7 +94,10 @@ class AnalysisSummary(BaseModel):
     overall_band: Band | None = Field(default=None, description="Highest section band")
     overall_score: float | None = Field(default=None, description="Highest section score (0-1)")
     high_share: float | None = Field(default=None, description="Share of scored words in Elevated chunks")
-    citation_flag: bool = False
+    citation_flag: bool = Field(default=False, description="Raised at >= AI_CITATION_MISMATCH_FLAG mismatched references")
+    citation_counts: dict[str, int] | None = Field(
+        default=None, description="References per status: verified / unverified / mismatch / unchecked"
+    )
     reference_count: int | None = None
     profile: str | None = None
     detector_versions: dict[str, str] | None = None

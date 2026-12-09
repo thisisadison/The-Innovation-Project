@@ -1,0 +1,4453 @@
+{
+"https://api.crossref.org/works/10.1007/s00442-004-1524-4": [
+200,
+{
+"message": {
+"published-print": {
+"date-parts": [
+[
+2004,
+10
+]
+]
+},
+"DOI": "10.1007/s00442-004-1524-4",
+"type": "journal-article",
+"title": [
+"Modifying the ‘pulse–reserve’ paradigm for deserts of North America: precipitation pulses, soil water, and plant responses"
+],
+"author": [
+{
+"given": "James F.",
+"family": "Reynolds",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Paul R.",
+"family": "Kemp",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Kiona",
+"family": "Ogle",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Roberto J.",
+"family": "Fernández",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"published-online": {
+"date-parts": [
+[
+2004,
+3,
+20
+]
+]
+},
+"container-title": [
+"Oecologia"
+],
+"subtitle": [],
+"issued": {
+"date-parts": [
+[
+2004,
+3,
+20
+]
+]
+}
+}
+}
+],
+"https://api.crossref.org/works/10.18637/jss.v067.i01": [
+200,
+{
+"message": {
+"DOI": "10.18637/jss.v067.i01",
+"type": "journal-article",
+"title": [
+"Fitting Linear Mixed-Effects Models Using\n                    <b>lme4</b>"
+],
+"author": [
+{
+"given": "Douglas",
+"family": "Bates",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Martin",
+"family": "Mächler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ben",
+"family": "Bolker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Steve",
+"family": "Walker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"published-online": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Journal of Statistical Software"
+],
+"subtitle": [],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+}
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Richardson, A.D., Keenan, T.F., Migliavacca, M., Ryu, Y., Sonnentag, O., and Toomey, M. (2013). Climate change, phenology, and phenological control of vegetation feedbacks to the climate system. Agricultural and Forest Meteorology 169, 156-173.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.1016/j.agrformet.2012.09.012",
+"title": [
+"Climate change, phenology, and phenological control of vegetation feedbacks to the climate system"
+],
+"author": [
+{
+"given": "Andrew D.",
+"family": "Richardson",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Trevor F.",
+"family": "Keenan",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Mirco",
+"family": "Migliavacca",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Youngryel",
+"family": "Ryu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Oliver",
+"family": "Sonnentag",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Michael",
+"family": "Toomey",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2013,
+2
+]
+]
+},
+"container-title": [
+"Agricultural and Forest Meteorology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1016/j.agrformet.2015.07.114",
+"title": [
+"Peer review report 1 On “Climate change, phenology, and phenological control of vegetation feedbacks to the climate system”"
+],
+"author": [
+{
+"family": "Anonymous",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015,
+1
+]
+]
+},
+"container-title": [
+"Agricultural and Forest Meteorology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1016/j.agrformet.2015.07.115",
+"title": [
+"Peer review report 2 On “Climate change, phenology, and phenological control of vegetation feedbacks to the climate system”"
+],
+"author": [
+{
+"given": "Ankur R.",
+"family": "Desai",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015,
+1
+]
+]
+},
+"container-title": [
+"Agricultural and Forest Meteorology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1016/j.agrformet.2024.110284",
+"title": [
+"Influence of vegetation phenological carryover effects on plant autumn phenology under climate change"
+],
+"author": [
+{
+"given": "Huanhuan",
+"family": "YUAN",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jiabao",
+"family": "YAN",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ying",
+"family": "LIU",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jie",
+"family": "PENG",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Xiaoyue",
+"family": "WANG",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2024,
+12
+]
+]
+},
+"container-title": [
+"Agricultural and Forest Meteorology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5194/bgd-9-879-2012",
+"title": [
+"On the uncertainty of phenological responses to climate change and its implication for terrestrial biosphere models"
+],
+"author": [
+{
+"given": "M.",
+"family": "Migliavacca",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "O.",
+"family": "Sonnentag",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "T. F.",
+"family": "Keenan",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "A.",
+"family": "Cescatti",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "J.",
+"family": "O'Keefe",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "A. D.",
+"family": "Richardson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2012,
+1,
+20
+]
+]
+},
+"type": "posted-content"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works/10.1038/nature16961": [
+200,
+{
+"message": {
+"published-print": {
+"date-parts": [
+[
+2016,
+1,
+28
+]
+]
+},
+"DOI": "10.1038/nature16961",
+"type": "journal-article",
+"title": [
+"Mastering the game of Go with deep neural networks and tree search"
+],
+"author": [
+{
+"given": "David",
+"family": "Silver",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Aja",
+"family": "Huang",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Chris J.",
+"family": "Maddison",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Arthur",
+"family": "Guez",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Laurent",
+"family": "Sifre",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "George",
+"family": "van den Driessche",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Julian",
+"family": "Schrittwieser",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ioannis",
+"family": "Antonoglou",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"published-online": {
+"date-parts": [
+[
+2016,
+1,
+27
+]
+]
+},
+"container-title": [
+"Nature"
+],
+"subtitle": [],
+"issued": {
+"date-parts": [
+[
+2016,
+1,
+27
+]
+]
+}
+}
+}
+],
+"https://api.crossref.org/works/10.1016/s0004-3702%2801%2900129-1": [
+200,
+{
+"message": {
+"published-print": {
+"date-parts": [
+[
+2002,
+1
+]
+]
+},
+"DOI": "10.1016/s0004-3702(01)00129-1",
+"type": "journal-article",
+"title": [
+"Deep Blue"
+],
+"author": [
+{
+"given": "Murray",
+"family": "Campbell",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"suffix": "Jr.",
+"given": "A.Joseph",
+"family": "Hoane",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Feng-hsiung",
+"family": "Hsu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"container-title": [
+"Artificial Intelligence"
+],
+"subtitle": [],
+"issued": {
+"date-parts": [
+[
+2002,
+1
+]
+]
+}
+}
+}
+],
+"https://api.openalex.org/works/https://doi.org/10.48550/arxiv.2402.01817?select=doi,display_name,publication_year,authorships,primary_location,type": [
+200,
+{
+"doi": "https://doi.org/10.48550/arxiv.2402.01817",
+"display_name": "LLMs Can't Plan, But Can Help Planning in LLM-Modulo Frameworks",
+"publication_year": 2024,
+"type": "conference-paper",
+"authorships": [
+{
+"author": {
+"display_name": "Subbarao Kambhampati"
+}
+},
+{
+"author": {
+"display_name": "Karthik Valmeekam"
+}
+},
+{
+"author": {
+"display_name": "Guan, Lin"
+}
+},
+{
+"author": {
+"display_name": "Mudit Verma"
+}
+},
+{
+"author": {
+"display_name": "Kaya Stechly"
+}
+},
+{
+"author": {
+"display_name": "Siddhant Bhambri"
+}
+},
+{
+"author": {
+"display_name": "Lucas Saldyt"
+}
+},
+{
+"author": {
+"display_name": "Murthy, Anil"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "International Conference on Machine Learning"
+}
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Küttler, H., Nardelli, N., Miller, A., Raileanu, R., Selvatici, M., Grefenstette, E., and Rocktäschel, T. The nethack learning environment. Advances in Neural Information Processing Systems, 33:7671-7684, 2020.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.52202/068431-1803",
+"title": [
+"Dungeons and Data: A Large-Scale NetHack Dataset"
+],
+"author": [
+{
+"given": "Eric",
+"family": "Hambro",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Roberta",
+"family": "Raileanu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Danielle",
+"family": "Rothermel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Vegard",
+"family": "Mella",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tim",
+"family": "Rocktäschel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Heinrich",
+"family": "Küttler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Naila",
+"family": "Murray",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Advances in Neural Information Processing Systems 35"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.52202/068431-2382",
+"title": [
+"Grounding Aleatoric Uncertainty for Unsupervised Environment Design"
+],
+"author": [
+{
+"given": "Minqi",
+"family": "Jiang",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Michael",
+"family": "Dennis",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jack",
+"family": "Parker-Holder",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Andrei",
+"family": "Lupu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Heinrich",
+"family": "Küttler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Edward",
+"family": "Grefenstette",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tim",
+"family": "Rocktäschel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jakob",
+"family": "Foerster",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Advances in Neural Information Processing Systems 35"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.52202/068431-2460",
+"title": [
+"Improving Intrinsic Exploration with Language Abstractions"
+],
+"author": [
+{
+"given": "Jesse",
+"family": "Mu",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Victor",
+"family": "Zhong",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Roberta",
+"family": "Raileanu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Minqi",
+"family": "Jiang",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Noah",
+"family": "Goodman",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tim",
+"family": "Rocktäschel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Edward",
+"family": "Grefenstette",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Advances in Neural Information Processing Systems 35"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.52202/068431-0908",
+"title": [
+"Improving Policy Learning Via Language Dynamics Distillation"
+],
+"author": [
+{
+"given": "Victor",
+"family": "Zhong",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jesse",
+"family": "Mu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Luke",
+"family": "Zettlemoyer",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Edward",
+"family": "Grefenstette",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tim",
+"family": "Rocktäschel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Advances in Neural Information Processing Systems 35"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.52202/068431-2728",
+"title": [
+"Exploration Via Elliptical Episodic Bonuses"
+],
+"author": [
+{
+"given": "Mikael",
+"family": "Henaff",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Roberta",
+"family": "Raileanu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Minqi",
+"family": "Jiang",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tim",
+"family": "Rocktäschel",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Advances in Neural Information Processing Systems 35"
+],
+"type": "proceedings-article"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=The nethack learning environment&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.5334/jors.444",
+"title": [
+"A NetHack Learning Environment Language Wrapper for Autonomous Agents"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0009-0006-7214-0979",
+"authenticated-orcid": false,
+"given": "Nikolaj",
+"family": "Goodger",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-8687-4424",
+"authenticated-orcid": false,
+"given": "Peter",
+"family": "Vamplew",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-2537-0326",
+"authenticated-orcid": false,
+"given": "Cameron",
+"family": "Foale",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-6199-9685",
+"authenticated-orcid": false,
+"given": "Richard",
+"family": "Dazeley",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2023
+]
+]
+},
+"container-title": [
+"Journal of Open Research Software"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5220/0013253100003890",
+"title": [
+"Efficient Models Deep Reinforcement Learning for NetHack Strategies"
+],
+"subtitle": [
+""
+],
+"author": [
+{
+"given": "Yasuhiro",
+"family": "Onuki",
+"sequence": "first",
+"affiliation": [
+{
+"name": "The University of Electro-Communications, Tokyo, Japan"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Yasuyuki",
+"family": "Tahara",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "The University of Electro-Communications, Tokyo, Japan"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Akihiko",
+"family": "Ohsuga",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "The University of Electro-Communications, Tokyo, Japan"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Yuichi",
+"family": "Sei",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "The University of Electro-Communications, Tokyo, Japan"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025
+]
+]
+},
+"container-title": [
+"Proceedings of the 17th International Conference on Agents and Artificial Intelligence"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.1201/9781003053576-24",
+"title": [
+"SLASH’EM: NetHack Intensified"
+],
+"author": [
+{
+"given": "John",
+"family": "Harris",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2020,
+9,
+9
+]
+]
+},
+"container-title": [
+"Exploring Roguelike Games"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1609/aiide.v13i1.12923",
+"title": [
+"Learning Combat in NetHack"
+],
+"author": [
+{
+"given": "Jonathan",
+"family": "Campbell",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "Clark",
+"family": "Verbrugge",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2021,
+6,
+25
+]
+]
+},
+"container-title": [
+"Proceedings of the AAAI Conference on Artificial Intelligence and Interactive Digital Entertainment"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1201/9781003053576-22",
+"title": [
+"A Quick Look at the NetHack Sources"
+],
+"author": [
+{
+"given": "John",
+"family": "Harris",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2020,
+9,
+9
+]
+]
+},
+"container-title": [
+"Exploring Roguelike Games"
+],
+"type": "book-chapter"
+}
+]
+}
+}
+],
+"https://api.openalex.org/works?per-page=5&search=The nethack learning environment&select=doi,display_name,publication_year,authorships,primary_location,type": [
+200,
+{
+"results": [
+{
+"doi": "https://doi.org/10.48550/arxiv.2006.13760",
+"display_name": "The NetHack Learning Environment",
+"publication_year": 2020,
+"type": "conference-paper",
+"authorships": [
+{
+"author": {
+"display_name": "Heinrich Küttler"
+}
+},
+{
+"author": {
+"display_name": "Nantas Nardelli"
+}
+},
+{
+"author": {
+"display_name": "Alexander Miller"
+}
+},
+{
+"author": {
+"display_name": "Roberta Răileanu"
+}
+},
+{
+"author": {
+"display_name": "Marco Selvatici"
+}
+},
+{
+"author": {
+"display_name": "Edward Grefenstette"
+}
+},
+{
+"author": {
+"display_name": "Tim Rocktäschel"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "neural information processing systems"
+}
+}
+},
+{
+"doi": "https://doi.org/10.5334/jors.444",
+"display_name": "A NetHack Learning Environment Language Wrapper for Autonomous Agents",
+"publication_year": 2023,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Nikolaj Goodger"
+}
+},
+{
+"author": {
+"display_name": "Peter W. Vamplew"
+}
+},
+{
+"author": {
+"display_name": "Cameron Foale"
+}
+},
+{
+"author": {
+"display_name": "Richard Dazeley"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Journal of Open Research Software"
+}
+}
+},
+{
+"doi": "https://doi.org/10.48550/arxiv.2203.11889",
+"display_name": "Insights From the NeurIPS 2021 NetHack Challenge",
+"publication_year": 2022,
+"type": "conference-paper",
+"authorships": [
+{
+"author": {
+"display_name": "Eric Hambro"
+}
+},
+{
+"author": {
+"display_name": "Sharada P. Mohanty"
+}
+},
+{
+"author": {
+"display_name": "Dmitrii Babaev"
+}
+},
+{
+"author": {
+"display_name": "Minwoo Byeon"
+}
+},
+{
+"author": {
+"display_name": "Dipam Chakraborty"
+}
+},
+{
+"author": {
+"display_name": "Edward Grefenstette"
+}
+},
+{
+"author": {
+"display_name": "Minqi Jiang"
+}
+},
+{
+"author": {
+"display_name": "Daejin Jo"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Proceedings of Machine Learning Research"
+}
+}
+},
+{
+"doi": "https://doi.org/10.48550/arxiv.2612.06161",
+"display_name": "NetHack+: A Configurable Environment for Long-Horizon Agent Research",
+"publication_year": 2026,
+"type": "preprint",
+"authorships": [
+{
+"author": {
+"display_name": "Jonathan Liu"
+}
+},
+{
+"author": {
+"display_name": "Alex Zhang"
+}
+},
+{
+"author": {
+"display_name": "Seth Karten"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "arXiv"
+}
+}
+},
+{
+"doi": "https://doi.org/10.1609/aiide.v13i1.12923",
+"display_name": "Learning Combat in NetHack",
+"publication_year": 2021,
+"type": "conference-paper",
+"authorships": [
+{
+"author": {
+"display_name": "Jonathan Campbell"
+}
+},
+{
+"author": {
+"display_name": "Clark Verbrugge"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Proceedings of the AAAI Conference on Artificial Intelligence and Interactive Digital Entertainment"
+}
+}
+}
+]
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Burnham, K.P., and Anderson, D.R. (2002). Model Selection and Multimodel Inference: A Practical Information-Theoretic Approach, 2nd edn. Springer, New York.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.2307/3802723",
+"title": [
+"Model Selection and Multimodel Inference: A Practical Information-Theoretic Approach"
+],
+"author": [
+{
+"given": "Fred S.",
+"family": "Guthery",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Kenneth P.",
+"family": "Burnham",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "David R.",
+"family": "Anderson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2003,
+7
+]
+]
+},
+"container-title": [
+"The Journal of Wildlife Management"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1007/978-1-4757-2917-7_3",
+"title": [
+"Practical Use of the Information-Theoretic Approach"
+],
+"author": [
+{
+"given": "Kenneth P.",
+"family": "Burnham",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "David R.",
+"family": "Anderson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+1998
+]
+]
+},
+"container-title": [
+"Model Selection and Inference"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1007/978-0-387-22456-5_3",
+"title": [
+"Basic Use of the Information-Theoretic Approach"
+],
+"issued": {
+"date-parts": [
+[
+null
+]
+]
+},
+"container-title": [
+"Model Selection and Multimodel Inference"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1007/b97636",
+"title": [
+"Model Selection and Multimodel Inference"
+],
+"issued": {
+"date-parts": [
+[
+2004
+]
+]
+},
+"type": "book"
+},
+{
+"DOI": "10.2307/3803117",
+"title": [
+"Model Selection and Inference: A Practical Information-Theoretic Approach"
+],
+"author": [
+{
+"given": "Paul",
+"family": "Beier",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Kenneth P.",
+"family": "Burnham",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "David R.",
+"family": "Anderson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2001,
+7
+]
+]
+},
+"container-title": [
+"The Journal of Wildlife Management"
+],
+"type": "journal-article"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=张伟, 李娜 (2015). 干旱区草地物候对土壤水分的响应. 生态学报 35, 1021-1030.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.5846/stxb201403300595",
+"title": [
+"The effects of plant density on soil water and plant growth on semi-arid loess hilly region"
+],
+"author": [
+{
+"given": "张文文",
+"family": "ZHANG Wenwen",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "郭忠升",
+"family": "GUO Zhongsheng",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "宁婷",
+"family": "NING Ting",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "白冬妹",
+"family": "BAI Dongmei",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Acta Ecologica Sinica"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5846/stxb201306041308",
+"title": [
+"Light response characteristics of photosynthetic of transgenic sweet potato under drought stress"
+],
+"author": [
+{
+"given": "陆燕元",
+"family": "LU Yanyuan",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "马焕成",
+"family": "MA Huancheng",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "李昊民",
+"family": "LI Haomin",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "邓西平",
+"family": "DENG Xiping",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Acta Ecologica Sinica"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5846/stxb201504250853",
+"title": [
+"Effects of branch mulch on soil water of pruned<i>Caragana korshinskii</i>forestland in the semi-arid Loess Hilly Region"
+],
+"author": [
+{
+"given": "严正升",
+"family": "YAN Zhengsheng",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "郭忠升",
+"family": "GUO Zhongsheng",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "宁婷",
+"family": "NING Ting",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "张文文",
+"family": "ZHANG Wenwen",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2016
+]
+]
+},
+"container-title": [
+"Acta Ecologica Sinica"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5846/stxb202111023081",
+"title": [
+"A review on the driving effect of groundwater depth on the evolution of sandy plant soil systems in arid and semi-arid region"
+],
+"author": [
+{
+"given": "赵思腾，赵学勇，李玉霖，毛伟，王宁",
+"family": "ZHAO Siteng",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2022
+]
+]
+},
+"container-title": [
+"Acta Ecologica Sinica"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5846/stxb201308312178",
+"title": [
+"Influence of meso-and micro-fauna composition on soil nutrient dynamics in reclaimed soil in copper tailings"
+],
+"author": [
+{
+"given": "李克中",
+"family": "LI Kezhong",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "朱永恒",
+"family": "ZHU Yongheng",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Acta Ecologica Sinica"
+],
+"type": "journal-article"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=OpenTTD: Transport simulation game. https://www.openttd.org/. Accessed: 2025-01-07.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.21105/joss.08014",
+"title": [
+"OpenTTDLab: A Python framework for reproducible experiments using OpenTTD"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0009-0009-1002-1036",
+"authenticated-orcid": false,
+"given": "Michal",
+"family": "Charemza",
+"sequence": "first",
+"affiliation": [
+{
+"id": [
+{
+"id": "https://ror.org/01nrxwf90",
+"id-type": "ROR",
+"asserted-by": "publisher"
+}
+],
+"name": "University of Edinburgh, United Kingdom"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025,
+6,
+4
+]
+]
+},
+"container-title": [
+"Journal of Open Source Software"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1177/07356331261488719",
+"title": [
+"A Multidimensional Evaluation of Open-Source Simulation\n                    <i>OpenTTD</i>\n                    in Intelligent Transport Systems Education: Cognitive Gains, Motivational Drivers, and Adoption Intentions"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0002-1835-7388",
+"authenticated-orcid": false,
+"given": "Shliakhovchuk",
+"family": "Elena",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Independent Researcher"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-4282-2400",
+"authenticated-orcid": false,
+"given": "Danchuk",
+"family": "Viktor",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "National Transport University"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2026,
+9,
+19
+]
+]
+},
+"container-title": [
+"Journal of Educational Computing Research"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1109/sbgames.2009.15",
+"title": [
+"trAIns: An Artificial Inteligence for OpenTTD"
+],
+"author": [
+{
+"given": "Luis Henrique Oliveira",
+"family": "Rios",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "Luiz",
+"family": "Chaimowicz",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2009
+]
+]
+},
+"container-title": [
+"2009 VIII Brazilian Symposium on Games and Digital Entertainment"
+],
+"type": "proceedings-article"
+},
+{
+"DOI": "10.1017/s0009840x25000848",
+"title": [
+"ATTIC INSCRIPTIONS ONLINE - (S.) Lambert, (C.) de Lisle, (P.) Low, (P.) Liddel (edd.) Attic Inscriptions Online (AIO). URL https://www.atticinscriptions.com/, 2012–2025 (last accessed 07/03/2025)."
+],
+"author": [
+{
+"given": "Jonathan R.W.",
+"family": "Prag",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025,
+4
+]
+]
+},
+"container-title": [
+"The Classical Review"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.22259/2642-8466.0701001",
+"title": [
+"Coach Red Holzman: Lessons for Today’s Executive"
+],
+"author": [
+{
+"given": "Francis",
+"family": "Petit",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025
+]
+]
+},
+"container-title": [
+"Journal of Sports and Games"
+],
+"type": "journal-article"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works/10.1111/ele.99999999": [
+404,
+null
+],
+"https://api.openalex.org/works/https://doi.org/10.1111/ele.99999999?select=doi,display_name,publication_year,authorships,primary_location,type": [
+404,
+{
+"error": "Not Found",
+"message": "Work https://doi.org/10.1111/ele.99999999 not found"
+}
+],
+"https://api.semanticscholar.org/graph/v1/paper/DOI:10.1111/ele.99999999?fields=title,authors,year,venue,externalIds,publicationTypes": [
+404,
+{
+"error": "Paper with id DOI:10.1111/ele.99999999 not found"
+}
+],
+"https://doi.org/api/handles/10.1111/ele.99999999": [
+404,
+{
+"responseCode": 100,
+"handle": "10.1111/ele.99999999"
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Smith, J., and Okafor, L. (2021). Deep phenology models for semi-arid grassland green-up prediction. Ecology Letters 24, 100-110. https://doi.org/10.1111/ele.99999999&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.1111/1365-2745.12320",
+"title": [
+"Seasonality of precipitation interacts with exotic species to alter composition and phenology of a semi‐arid grassland"
+],
+"author": [
+{
+"given": "Janet S.",
+"family": "Prevéy",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Department of Ecology and Evolutionary Biology University of Colorado UCB 450 Boulder CO 80309 USA"
+},
+{
+"name": "Swiss Federal Institute for Forest Snow and Landscape Research Flüelastrasse 11 7260 Davos Dorf Switzerland"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Timothy R.",
+"family": "Seastedt",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Department of Ecology and Evolutionary Biology University of Colorado UCB 450 Boulder CO 80309 USA"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2014,
+9,
+9
+]
+]
+},
+"container-title": [
+"Journal of Ecology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1002/ecy.70568",
+"title": [
+"Assessing pulse–press interactions on semi‐arid grassland productivity: The role of timing and environmental context"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0002-7724-9715",
+"authenticated-orcid": false,
+"given": "Mary C.",
+"family": "Linabury",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Department of Biology and Graduate Degree Program in Ecology Colorado State University  Fort Collins Colorado USA"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-4920-6985",
+"authenticated-orcid": false,
+"given": "Melinda D.",
+"family": "Smith",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Department of Biology and Graduate Degree Program in Ecology Colorado State University  Fort Collins Colorado USA"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2026,
+11
+]
+]
+},
+"container-title": [
+"Ecology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1016/j.jaridenv.2010.02.002",
+"title": [
+"Precipitation and temperature are associated with advanced flowering phenology in a semi-arid grassland"
+],
+"author": [
+{
+"given": "P.",
+"family": "Lesica",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "P.M.",
+"family": "Kittelson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2010,
+9
+]
+]
+},
+"container-title": [
+"Journal of Arid Environments"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1111/ele.12863",
+"title": [
+"Corrigendum for Calcagno et al. (2014) DOI: 10.1111/ele.12379"
+],
+"issued": {
+"date-parts": [
+[
+2017,
+11,
+9
+]
+]
+},
+"container-title": [
+"Ecology Letters"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1111/ele.12817",
+"title": [
+"Corrigendum for Jandér and Steidinger (2017) DOI: 10.1111/ele.12792"
+],
+"issued": {
+"date-parts": [
+[
+2017,
+8,
+10
+]
+]
+},
+"container-title": [
+"Ecology Letters"
+],
+"type": "journal-article"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Deep phenology models for semi-arid grassland green-up prediction&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.1016/j.jaridenv.2010.02.002",
+"title": [
+"Precipitation and temperature are associated with advanced flowering phenology in a semi-arid grassland"
+],
+"author": [
+{
+"given": "P.",
+"family": "Lesica",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "P.M.",
+"family": "Kittelson",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2010,
+9
+]
+]
+},
+"container-title": [
+"Journal of Arid Environments"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.3390/land13050653",
+"title": [
+"Seasonal Scale Climatic Factors on Grassland Phenology in Arid and Semi-Arid Zones"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0003-4035-3356",
+"authenticated-orcid": false,
+"given": "Tong",
+"family": "Dong",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Key Laboratory of Coastal Science and Integrated Management, First Institute of Oceanography, Ministry of Natural Resources, Qingdao 266061, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jing",
+"family": "Liu",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "CAS Key Laboratory of Ocean Circulation and Waves, Institute of Oceanology, Chinese Academy of Sciences and Center for Ocean Mega-Science, Chinese Academy of Sciences, Qingdao 266071, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0001-9820-5853",
+"authenticated-orcid": false,
+"given": "Mingjie",
+"family": "Shi",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Xinjiang Key Laboratory of Soil and Plant Ecological Processes, College of Resources and Environment, Xinjiang Agricultural University, Urumqi 830052, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Panxing",
+"family": "He",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Xinjiang Key Laboratory of Soil and Plant Ecological Processes, College of Resources and Environment, Xinjiang Agricultural University, Urumqi 830052, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ping",
+"family": "Li",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Institute of Marine Development, Ocean University of China, Qingdao 266061, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Dahai",
+"family": "Liu",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Key Laboratory of Coastal Science and Integrated Management, First Institute of Oceanography, Ministry of Natural Resources, Qingdao 266061, China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2024,
+5,
+10
+]
+]
+},
+"container-title": [
+"Land"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.3390/rs9070689",
+"title": [
+"Response of Land Surface Phenology to Variation in Tree Cover during Green-Up and Senescence Periods in the Semi-Arid Savanna of Southern Africa"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0003-4435-5375",
+"authenticated-orcid": false,
+"given": "Moses A.",
+"family": "Cho",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Natural Resources and Environment Unit, The Council for Scientific and Industrial Research (CSIR), P.O. Box 395, Pretoria 0001, South Africa"
+},
+{
+"name": "Department of Plant and Soil Science, University of Pretoria, Pretoria 0002, South Africa"
+}
+],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-9917-9754",
+"authenticated-orcid": false,
+"given": "Abel",
+"family": "Ramoelo",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Natural Resources and Environment Unit, The Council for Scientific and Industrial Research (CSIR), P.O. Box 395, Pretoria 0001, South Africa"
+},
+{
+"name": "Risk and Vulnerability Assessment Centre, University of Limpopo, Sovenga 0727, South Africa"
+}
+],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"given": "Luthando",
+"family": "Dziba",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Natural Resources and Environment Unit, The Council for Scientific and Industrial Research (CSIR), P.O. Box 395, Pretoria 0001, South Africa"
+}
+],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2017,
+7,
+4
+]
+]
+},
+"container-title": [
+"Remote Sensing"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1016/j.jhydrol.2022.128755",
+"title": [
+"Turning points in the impact of earlier green-up on evapotranspiration and gross primary productivity in a semi-arid grassland watershed"
+],
+"author": [
+{
+"given": "Xingyan",
+"family": "Tan",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Yangwen",
+"family": "Jia",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Dawen",
+"family": "Yang",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Cunwen",
+"family": "Niu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Chunfeng",
+"family": "Hao",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2023,
+1
+]
+]
+},
+"container-title": [
+"Journal of Hydrology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.18122/td/1425/boisestate",
+"title": [
+"Utilizing Satellite Fusion Methods to Assess Vegetation Phenology in a Semi-Arid Ecosystem"
+],
+"author": [
+{
+"given": "Megan",
+"family": "Gallagher",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+null
+]
+]
+},
+"type": "dissertation"
+}
+]
+}
+}
+],
+"https://api.openalex.org/works?per-page=5&search=Deep phenology models for semi-arid grassland green-up prediction&select=doi,display_name,publication_year,authorships,primary_location,type": [
+200,
+{
+"results": [
+{
+"doi": "https://doi.org/10.1111/1365-2745.12440",
+"display_name": "Seasonality of soil moisture mediates responses of ecosystem phenology to elevated CO 2 and warming in a semi‐arid grassland",
+"publication_year": 2015,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Tamara J. Zelikova"
+}
+},
+{
+"author": {
+"display_name": "David G. Williams"
+}
+},
+{
+"author": {
+"display_name": "Rhonda Hoenigman"
+}
+},
+{
+"author": {
+"display_name": "Dana M. Blumenthal"
+}
+},
+{
+"author": {
+"display_name": "Jack A. Morgan"
+}
+},
+{
+"author": {
+"display_name": "Elise G Pendall"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Journal of Ecology"
+}
+}
+},
+{
+"doi": "https://doi.org/10.1111/ecog.02443",
+"display_name": "Global patterns of drought deciduous phenology in semi‐arid and savanna‐type ecosystems",
+"publication_year": 2016,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Kyla M. Dahlin"
+}
+},
+{
+"author": {
+"display_name": "Dominick Del Ponte"
+}
+},
+{
+"author": {
+"display_name": "Emily Setlock"
+}
+},
+{
+"author": {
+"display_name": "Ryan Nagelkirk"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Ecography"
+}
+}
+},
+{
+"doi": "https://doi.org/10.1002/ecs2.1875",
+"display_name": "Modeling annual grassland phenology along the central coast of California",
+"publication_year": 2017,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "R. R. Bart"
+}
+},
+{
+"author": {
+"display_name": "C. Tague"
+}
+},
+{
+"author": {
+"display_name": "Philip E. Dennison"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Ecosphere"
+}
+}
+},
+{
+"doi": "https://doi.org/10.5194/bg-7-907-2010",
+"display_name": "A simple ecohydrological model captures essentials of seasonal leaf dynamics in semi-arid tropical grasslands",
+"publication_year": 2010,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Philippe Choler"
+}
+},
+{
+"author": {
+"display_name": "William B. Sea"
+}
+},
+{
+"author": {
+"display_name": "Peter Briggs"
+}
+},
+{
+"author": {
+"display_name": "Michael Raupach"
+}
+},
+{
+"author": {
+"display_name": "R. Leuning"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Biogeosciences"
+}
+}
+},
+{
+"doi": "https://doi.org/10.1016/j.jaridenv.2016.09.002",
+"display_name": "Enduring a decade of drought: Patterns and drivers of vegetation change in a semi-arid grassland",
+"publication_year": 2016,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Gitanjali S. Bodner"
+}
+},
+{
+"author": {
+"display_name": "Marcos D. Robles"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Journal of Arid Environments"
+}
+}
+}
+]
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Kowalski, P., and Ng, R. (2011). Fitting linear mixed-effects models using lme4. Journal of Statistical Software 67, 1-48.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.18637/jss.v067.i01",
+"title": [
+"Fitting Linear Mixed-Effects Models Using\n                    <b>lme4</b>"
+],
+"author": [
+{
+"given": "Douglas",
+"family": "Bates",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Martin",
+"family": "Mächler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ben",
+"family": "Bolker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Steve",
+"family": "Walker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Journal of Statistical Software"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1201/9781420010435-7",
+"title": [
+"Linear Mixed Models: An Overview"
+],
+"issued": {
+"date-parts": [
+[
+2006,
+11,
+22
+]
+]
+},
+"container-title": [
+"Linear Mixed Models"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1201/b17198-10",
+"title": [
+"Linear Mixed Models: An Overview"
+],
+"issued": {
+"date-parts": [
+[
+2014,
+7,
+17
+]
+]
+},
+"container-title": [
+"Linear Mixed Models"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1201/b17198-3",
+"title": [
+"Linear Mixed Models: An Overview"
+],
+"issued": {
+"date-parts": [
+[
+2014,
+7,
+3
+]
+]
+},
+"container-title": [
+"Linear Mixed Models"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1201/b17198-17",
+"title": [
+"A Statistical Software Resources"
+],
+"issued": {
+"date-parts": [
+[
+2014,
+7,
+17
+]
+]
+},
+"container-title": [
+"Linear Mixed Models"
+],
+"type": "book-chapter"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Fitting linear mixed-effects models using lme4&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.18637/jss.v067.i01",
+"title": [
+"Fitting Linear Mixed-Effects Models Using\n                    <b>lme4</b>"
+],
+"author": [
+{
+"given": "Douglas",
+"family": "Bates",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Martin",
+"family": "Mächler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Ben",
+"family": "Bolker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Steve",
+"family": "Walker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2015
+]
+]
+},
+"container-title": [
+"Journal of Statistical Software"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.32614/cran.package.lme4",
+"title": [
+"lme4: Linear Mixed-Effects Models using 'Eigen' and S4"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0001-8316-9503",
+"authenticated-orcid": true,
+"given": "Douglas",
+"family": "Bates",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-8685-9910",
+"authenticated-orcid": true,
+"given": "Martin",
+"family": "Maechler",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-2127-0443",
+"authenticated-orcid": true,
+"given": "Ben",
+"family": "Bolker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-4394-9078",
+"authenticated-orcid": true,
+"given": "Steven",
+"family": "Walker",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-0210-0342",
+"authenticated-orcid": true,
+"given": "Anna",
+"family": "Ly",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-3542-2938",
+"authenticated-orcid": true,
+"given": "Mikael",
+"family": "Jagan",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2003,
+6,
+25
+]
+]
+},
+"container-title": [
+"CRAN: Contributed Packages"
+],
+"type": "dataset"
+},
+{
+"DOI": "10.1007/0-387-22747-4_4",
+"title": [
+"Fitting Linear Mixed-Effects Models"
+],
+"issued": {
+"date-parts": [
+[
+null
+]
+]
+},
+"container-title": [
+"Statistics and Computing",
+"Mixed-Effects Models in S and S-PLUS"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1007/978-1-4614-3900-4_14",
+"title": [
+"Fitting Linear Mixed-Effects Models: The lme()Function"
+],
+"author": [
+{
+"given": "Andrzej",
+"family": "Gałecki",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tomasz",
+"family": "Burzykowski",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2012,
+6,
+28
+]
+]
+},
+"container-title": [
+"Springer Texts in Statistics",
+"Linear Mixed-Effects Models Using R"
+],
+"type": "book-chapter"
+},
+{
+"DOI": "10.1007/978-1-4614-3900-4_15",
+"title": [
+"Fitting Linear Mixed-Effects Models: The lmer() Function"
+],
+"author": [
+{
+"given": "Andrzej",
+"family": "Gałecki",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Tomasz",
+"family": "Burzykowski",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2012,
+6,
+28
+]
+]
+},
+"container-title": [
+"Springer Texts in Statistics",
+"Linear Mixed-Effects Models Using R"
+],
+"type": "book-chapter"
+}
+]
+}
+}
+],
+"https://api.openalex.org/works?per-page=5&search=Fitting linear mixed-effects models using lme4&select=doi,display_name,publication_year,authorships,primary_location,type": [
+200,
+{
+"results": [
+{
+"doi": "https://doi.org/10.18637/jss.v067.i01",
+"display_name": "Fitting Linear Mixed-Effects Models Using lme4",
+"publication_year": 2015,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Douglas M. Bates"
+}
+},
+{
+"author": {
+"display_name": "Martin Maechler"
+}
+},
+{
+"author": {
+"display_name": "Benjamin M. Bolker"
+}
+},
+{
+"author": {
+"display_name": "Steve Walker"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Journal of Statistical Software"
+}
+}
+},
+{
+"doi": "https://doi.org/10.48550/arxiv.2607.12184",
+"display_name": "Fitting Generalized Linear Mixed-Effects Models using lme4",
+"publication_year": 2026,
+"type": "preprint",
+"authorships": [
+{
+"author": {
+"display_name": "Anna Ly"
+}
+},
+{
+"author": {
+"display_name": "Rune Haubo Bojesen Christensen"
+}
+},
+{
+"author": {
+"display_name": "Doug Bates"
+}
+},
+{
+"author": {
+"display_name": "Martin Maechler"
+}
+},
+{
+"author": {
+"display_name": "Benjamin M. Bolker"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "arXiv"
+}
+}
+},
+{
+"doi": "https://doi.org/10.18637/jss.v082.i13",
+"display_name": "lmerTest Package: Tests in Linear Mixed Effects Models",
+"publication_year": 2017,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Alexandra Kuznetsova"
+}
+},
+{
+"author": {
+"display_name": "Per B. Brockhoff"
+}
+},
+{
+"author": {
+"display_name": "Rune Haubo Bojesen Christensen"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Journal of Statistical Software"
+}
+}
+},
+{
+"doi": null,
+"display_name": "Linear Mixed Models: A Practical Guide Using Statistical Software",
+"publication_year": 2006,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Brady Thomas West"
+}
+},
+{
+"author": {
+"display_name": "Kathleen B. Welch"
+}
+},
+{
+"author": {
+"display_name": "Andrzej T. Gałecki"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Thammasat University Digital Collections"
+}
+}
+},
+{
+"doi": "https://doi.org/10.3758/s13428-016-0809-y",
+"display_name": "Evaluating significance in linear mixed-effects models in R",
+"publication_year": 2016,
+"type": "article",
+"authorships": [
+{
+"author": {
+"display_name": "Steven G. Luke"
+}
+}
+],
+"primary_location": {
+"source": {
+"display_name": "Behavior Research Methods"
+}
+}
+}
+]
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Zhang, Q., and Miller, T. (2019). Soil moisture memory controls spring green-up across global drylands. Nature Climate Change 9, 455-460.&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.1038/d41586-019-00669-x",
+"title": [
+"Soil pollution — speed up global mapping"
+],
+"author": [
+{
+"given": "Deyi",
+"family": "Hou",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Yong Sik",
+"family": "Ok",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2019,
+2,
+26
+]
+]
+},
+"container-title": [
+"Nature"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.1111/gcb.16011",
+"title": [
+"Vegetation green‐up date is more sensitive to permafrost degradation than climate change in spring across the northern permafrost region"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0003-0813-5965",
+"authenticated-orcid": false,
+"given": "Jian",
+"family": "Wang",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Department of Geography The Ohio State University  Columbus Ohio USA"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-6088-5985",
+"authenticated-orcid": false,
+"given": "Desheng",
+"family": "Liu",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Department of Geography The Ohio State University  Columbus Ohio USA"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2021,
+12,
+9
+]
+]
+},
+"container-title": [
+"Global Change Biology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.5194/egusphere-egu2020-18064",
+"title": [
+"Response of heterotrophic respiration and oxidation of atmospheric CH4 to changes in soil moisture and temperature in drylands across a global climate and ecosystem gradient"
+],
+"author": [
+{
+"given": "Thomas",
+"family": "Hessilt",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Daniel",
+"family": "Lyberth Hauptmann",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-3277-0734",
+"authenticated-orcid": false,
+"given": "Jesper",
+"family": "Riis Christiansen",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2020,
+3,
+23
+]
+]
+},
+"type": "posted-content"
+},
+{
+"DOI": "10.1111/gcb.70099",
+"title": [
+"Climate‐Influenced Ecological Memory Modulates Microbial Responses to Soil Moisture"
+],
+"author": [
+{
+"given": "Shuxin",
+"family": "Liang",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Key Laboratory of Biodiversity and Environment on the Qinghai‐Tibet Plateau, Ministry of Education, Ministry of Education, College of Ecology and Environment Tibet University  Lhasa China"
+},
+{
+"name": "Hubei Key Laboratory of Wetland Evolution and Ecological Restoration, Wuhan Botanical Garden Chinese Academy of Sciences  Wuhan China"
+},
+{
+"name": "Key Laboratory of Lake and Watershed Science for Water Security, Nanjing Institute of Geography and Limnology Chinese Academy of Sciences  Nanjing China"
+},
+{
+"name": "Danjiangkou Wetland Ecosystem Field Scientific Observation and Research Station The Chinese Academy of Sciences and Hubei Province  Wuhan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Wenjin",
+"family": "Zhu",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Key Laboratory of Biodiversity and Environment on the Qinghai‐Tibet Plateau, Ministry of Education, Ministry of Education, College of Ecology and Environment Tibet University  Lhasa China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Weihong",
+"family": "Zhang",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Hubei Key Laboratory of Wetland Evolution and Ecological Restoration, Wuhan Botanical Garden Chinese Academy of Sciences  Wuhan China"
+},
+{
+"name": "Key Laboratory of Lake and Watershed Science for Water Security, Nanjing Institute of Geography and Limnology Chinese Academy of Sciences  Nanjing China"
+},
+{
+"name": "Danjiangkou Wetland Ecosystem Field Scientific Observation and Research Station The Chinese Academy of Sciences and Hubei Province  Wuhan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Jun",
+"family": "Geng",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Hubei Key Laboratory of Wetland Evolution and Ecological Restoration, Wuhan Botanical Garden Chinese Academy of Sciences  Wuhan China"
+},
+{
+"name": "Key Laboratory of Lake and Watershed Science for Water Security, Nanjing Institute of Geography and Limnology Chinese Academy of Sciences  Nanjing China"
+},
+{
+"name": "Danjiangkou Wetland Ecosystem Field Scientific Observation and Research Station The Chinese Academy of Sciences and Hubei Province  Wuhan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-9141-0325",
+"authenticated-orcid": false,
+"given": "Hans‐Peter",
+"family": "Grossart",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Leibniz‐Institute for Freshwater Ecology and Inland Fisheries (IGB)  Neuglobsow Germany"
+},
+{
+"name": "Institute for Biochemistry and Biology Potsdam University  Potsdam Germany"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-1923-7908",
+"authenticated-orcid": false,
+"given": "Linchuan",
+"family": "Fang",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Key Laboratory of Green Utilization of Critical Non‐Metallic Mineral Resources, Ministry of Education Wuhan University of Technology  Wuhan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Yu",
+"family": "Shi",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "State Key Laboratory of Crop Stress Adaptation and Improvement, School of Life Sciences Henan University  Kaifeng Henan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0001-9807-6844",
+"authenticated-orcid": false,
+"given": "Yuyi",
+"family": "Yang",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Hubei Key Laboratory of Wetland Evolution and Ecological Restoration, Wuhan Botanical Garden Chinese Academy of Sciences  Wuhan China"
+},
+{
+"name": "Key Laboratory of Lake and Watershed Science for Water Security, Nanjing Institute of Geography and Limnology Chinese Academy of Sciences  Nanjing China"
+},
+{
+"name": "Danjiangkou Wetland Ecosystem Field Scientific Observation and Research Station The Chinese Academy of Sciences and Hubei Province  Wuhan China"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025,
+2
+]
+]
+},
+"container-title": [
+"Global Change Biology"
+],
+"type": "journal-article"
+},
+{
+"DOI": "10.18130/v3ts5k",
+"title": [
+"Global Environmental Change in Drylands: Ecohydrological Controls on Plant Communities"
+],
+"author": [
+{
+"given": "Kailiang",
+"family": "Yu",
+"sequence": "first",
+"affiliation": [
+{
+"name": "University of Virginia"
+}
+],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+null
+]
+]
+},
+"type": "dissertation"
+}
+]
+}
+}
+],
+"https://api.crossref.org/works?query.bibliographic=Soil moisture memory controls spring green-up across global drylands&rows=5&select=DOI,title,subtitle,author,issued,container-title,type": [
+200,
+{
+"message": {
+"items": [
+{
+"DOI": "10.5194/egusphere-egu26-11992",
+"title": [
+"Seasonal controls and memory of soil moisture variability across Italy: a process-oriented perspective relevant to landslide preconditioning"
+],
+"author": [
+{
+"given": "Xiaohuan",
+"family": "Liu",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-7098-4725",
+"authenticated-orcid": false,
+"given": "Carlo",
+"family": "De Michele",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"role": "author",
+"vocabulary": "crossref"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2026,
+3,
+14
+]
+]
+},
+"type": "posted-content"
+},
+{
+"DOI": "10.5194/egusphere-egu2020-18064",
+"title": [
+"Response of heterotrophic respiration and oxidation of atmospheric CH4 to changes in soil moisture and temperature in drylands across a global climate and ecosystem gradient"
+],
+"author": [
+{
+"given": "Thomas",
+"family": "Hessilt",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "Daniel",
+"family": "Lyberth Hauptmann",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-3277-0734",
+"authenticated-orcid": false,
+"given": "Jesper",
+"family": "Riis Christiansen",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2020,
+3,
+23
+]
+]
+},
+"type": "posted-content"
+},
+{
+"DOI": "10.5194/hess-2020-307-sc1",
+"title": [
+"Controls on the development and persistence of soil moisture drought across Southwestern Germany"
+],
+"issued": {
+"date-parts": [
+[
+2020,
+7,
+12
+]
+]
+},
+"type": "peer-review"
+},
+{
+"DOI": "10.22541/essoar.176487336.65907909/v1",
+"title": [
+"Unraveling the Controls of Soil Moisture and Atmospheric Water Demand on Critical Soil Moisture Variability Across Indian Biomes"
+],
+"author": [
+{
+"ORCID": "https://orcid.org/0000-0001-5170-9368",
+"authenticated-orcid": false,
+"given": "Ajinkya Mohan",
+"family": "Khandare",
+"sequence": "first",
+"affiliation": [
+{
+"name": "Indian Institute of Technology Bombay"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-1991-5596",
+"authenticated-orcid": false,
+"given": "Vikram Singh",
+"family": "Chandel",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Indian Institute of Technology Bombay"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0003-0117-4822",
+"authenticated-orcid": false,
+"given": "Karthikeyan",
+"family": "Lanka",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Indian Institute of Technology Bombay"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"ORCID": "https://orcid.org/0000-0002-5722-1440",
+"authenticated-orcid": false,
+"given": "Subimal",
+"family": "Ghosh",
+"sequence": "additional",
+"affiliation": [
+{
+"name": "Indian Institute of Technology Bombay"
+}
+],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2025,
+12,
+4
+]
+]
+},
+"type": "posted-content"
+},
+{
+"DOI": "10.5194/hessd-9-11641-2012",
+"title": [
+"Soil moisture controls on patterns of grass green-up in Inner Mongolia: an index based approach"
+],
+"author": [
+{
+"given": "H.",
+"family": "Liu",
+"sequence": "first",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "F.",
+"family": "Tian",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "H.",
+"family": "Hu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "H.",
+"family": "Hu",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+},
+{
+"given": "M.",
+"family": "Sivapalan",
+"sequence": "additional",
+"affiliation": [],
+"role": [
+{
+"vocabulary": "crossref",
+"role": "author"
+}
+]
+}
+],
+"issued": {
+"date-parts": [
+[
+2012,
+10,
+12
+]
+]
+},
+"type": "posted-content"
+}
+]
+}
+}
+]
+}

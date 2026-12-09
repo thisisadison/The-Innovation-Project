@@ -14,7 +14,8 @@ from typing import Any
 from backend.db.database import DEFAULT_DB_PATH
 from backend.services.ai_detection import repository as repo
 from backend.services.ai_detection.chunker import chunk_section
-from backend.services.ai_detection.citations.extract import split_references
+from backend.services.ai_detection.citations.checker import check_references, summarise
+from backend.services.ai_detection.citations.extract import Reference, split_references
 from backend.services.ai_detection.detectors.base import DetectorContext
 from backend.services.ai_detection.detectors.registry import get_detectors
 from backend.services.ai_detection.ingest import extract
@@ -73,7 +74,11 @@ def analyze_document(
     settings: AIDetectionSettings | None = None,
     discipline: str | None = None,
     baseline: Baseline | None = None,
+    db_path: Path | str | None = None,
+    http_get=None,
 ) -> AnalysisOutput:
+    """Score one manuscript. ``db_path`` is used for the citation lookup cache; ``http_get`` replaces the HTTP call
+    (tests replay recorded responses)."""
     settings = settings or get_ai_settings()
     baseline = baseline or Baseline()
     doc = extract(path, source_type)
@@ -89,7 +94,7 @@ def analyze_document(
         warnings.append("Detectors not running: " + "; ".join(missing))
 
     out_sections: list[dict[str, Any]] = []
-    citations: list[dict[str, Any]] = []
+    references: list[Reference] = []
     all_scores: list[float] = []
     all_weights: list[float] = []
     high_words = 0
@@ -110,10 +115,9 @@ def analyze_document(
             "chunks": [],
         }
         if sec.section_type == "references":
-            citations.extend(
-                {"position": len(citations) + r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked"}
-                for r in split_references(sec.paragraphs)
-            )
+            for r in split_references(sec.paragraphs):
+                r.position = len(references)
+                references.append(r)
         if not sec.scored_type:
             out_sections.append(record)
             continue
@@ -193,6 +197,17 @@ def analyze_document(
             record["warnings"].append("Too little prose to score.")
         out_sections.append(record)
 
+    if settings.grobid_url and source_type == "pdf":
+        try:
+            from backend.services.ai_detection.citations.grobid import extract_references_grobid
+
+            grobid_refs = extract_references_grobid(path, settings.grobid_url)
+            if grobid_refs:
+                references = grobid_refs
+        except Exception as exc:
+            log.warning("GROBID reference extraction failed: %s", exc)
+            warnings.append(f"GROBID unavailable ({type(exc).__name__}); references parsed from text instead.")
+    citations, citation_summary = _check_citations(references, settings, db_path, http_get, warnings)
     scored_sections = [s for s in out_sections if s["scored"]]
     scored_words_total = int(sum(all_weights))
     if not scored_sections:
@@ -205,7 +220,8 @@ def analyze_document(
         "overall_score": max((s["score"] for s in scored_sections), default=None),
         "mean_score": round(weighted_mean(all_scores, all_weights) or 0.0, 4) if all_scores else None,
         "high_share": round(high_words / scored_words_total, 4) if scored_words_total else None,
-        "citation_flag": False,  # set by the citation checker (milestone 3)
+        "citation_flag": citation_summary["citation_flag"],
+        "citation_counts": citation_summary["citation_counts"],
         "reference_count": len(citations),
         "profile": settings.profile,
         "detector_versions": {
@@ -217,6 +233,24 @@ def analyze_document(
         "warnings": warnings,
     }
     return AnalysisOutput(summary=summary, sections=out_sections, citations=citations)
+
+
+def _check_citations(
+    references: list[Reference], settings: AIDetectionSettings, db_path, http_get, warnings: list[str]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Signal C. Kept apart from the style score: a citation problem never changes a section's band."""
+    if references and settings.citation_lookups:
+        try:
+            results = check_references(references, settings, db_path=db_path, http_get=http_get)
+            return results, summarise(results, settings.citation_mismatch_flag)
+        except Exception as exc:  # lookups must never sink the analysis
+            log.exception("citation check failed")
+            warnings.append(f"Citation check failed: {str(exc)[:120]}")
+    elif references:
+        warnings.append("Citation lookups are off (AI_CITATION_LOOKUPS=0): references were extracted but not checked.")
+    results = [{"position": r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked", "reason": None,
+                "matched": None} for r in references]
+    return results, summarise(results, settings.citation_mismatch_flag) | {"citation_flag": False}
 
 
 def load_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> Baseline:
@@ -238,6 +272,7 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
             settings=settings,
             discipline=row.get("discipline"),
             baseline=load_baseline(db_path),
+            db_path=db_path,
         )
         repo.save_results(
             analysis_id, summary=output.summary, sections=output.sections, citations=output.citations, db_path=db_path

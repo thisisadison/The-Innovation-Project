@@ -31,6 +31,9 @@
   .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
   .b-low { background: var(--low-soft); color: var(--low); } .b-moderate { background: var(--mod-soft); color: var(--mod); }
   .b-elevated { background: var(--high-soft); color: var(--high); } .b-none { background: var(--none-soft); color: var(--none); }
+  .c-verified { background: var(--low-soft); color: var(--low); } .c-mismatch { background: var(--high-soft); color: var(--high); }
+  .c-unverified, .c-unchecked { background: var(--none-soft); color: var(--muted); }
+  tr.cite-mismatch td { background: #fff7f8; } .cite-reason { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .queue-item { padding: 8px 6px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   .queue-item:hover { background: var(--none-soft); }
   .queue-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
@@ -196,6 +199,10 @@
     }
     const scored = a.sections.filter((s) => s.section_type !== "front_matter" && s.section_type !== "back_matter" && s.section_type !== "references");
     const flaggedCites = a.citations.filter((c) => c.status === "mismatch").length;
+    const cc = a.citation_counts || {};
+    const citeOrder = { mismatch: 0, unverified: 1, unchecked: 2, verified: 3 };
+    const cites = [...a.citations].sort((x, y) => (citeOrder[x.status] - citeOrder[y.status]) || (x.position - y.position));
+    const matchedLine = (m) => m && m.title ? `Record: “${esc(m.title)}” · ${esc((m.authors || []).slice(0, 3).join(", "))}${(m.authors || []).length > 3 ? " et al." : ""} · ${esc(m.year ?? "n.d.")}${m.doi ? ` · <a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener">${esc(m.doi)}</a>` : ""} (${esc(m.source)})` : "";
     $("result").innerHTML = `
       <div class="card">
         <h2>Analysis #${a.id} · ${esc(a.title || a.filename || "pasted text")}</h2>
@@ -205,7 +212,7 @@
           <div class="kpi"><div class="v">${num(a.overall_score)}</div><div class="l">Highest section score</div></div>
           <div class="kpi"><div class="v">${pct(a.high_share)}</div><div class="l">Text in Elevated chunks</div></div>
           <div class="kpi"><div class="v">${a.scored_word_count ?? "—"} / ${a.word_count ?? "—"}</div><div class="l">Scored / total words</div></div>
-          <div class="kpi"><div class="v">${a.reference_count ?? 0}</div><div class="l">References${flaggedCites ? ` · ${flaggedCites} mismatch` : ""}</div></div>
+          <div class="kpi"><div class="v">${a.citation_flag ? `<span class="pill b-elevated">Citation flag</span>` : (a.reference_count ?? 0)}</div><div class="l">References: ${cc.verified ?? 0} verified · ${cc.unverified ?? 0} unverified · ${flaggedCites} mismatch${cc.unchecked ? ` · ${cc.unchecked} unchecked` : ""}</div></div>
         </div>
         <div class="muted">Parser ${esc(a.parser)} · profile ${esc(a.profile)} · ${Object.entries(a.detector_versions || {}).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(", ")}</div>
         ${(a.warnings || []).map((w) => `<div class="banner warn">${esc(w)}</div>`).join("")}
@@ -231,8 +238,8 @@
       <div class="card">
         <h2>References (${a.citations.length})</h2>
         ${a.citations.length ? `<table><thead><tr><th>#</th><th>Status</th><th>DOI</th><th>Reference</th></tr></thead><tbody>
-          ${a.citations.map((c) => `<tr><td>${c.position + 1}</td><td>${esc(c.status)}</td><td>${c.doi ? `<a href="https://doi.org/${esc(c.doi)}" target="_blank" rel="noopener">${esc(c.doi)}</a>` : "—"}</td><td>${esc(c.raw_text)}</td></tr>`).join("")}
-        </tbody></table><div class="muted" style="margin-top:6px">Lookup against CrossRef / OpenAlex / Semantic Scholar arrives in milestone 3.</div>` : `<div class="muted">No reference list found.</div>`}
+          ${cites.map((c) => `<tr class="cite-${esc(c.status)}"><td>${c.position + 1}</td><td><span class="pill c-${esc(c.status)}">${esc(c.status)}</span></td><td>${c.doi ? `<a href="https://doi.org/${esc(c.doi)}" target="_blank" rel="noopener">${esc(c.doi)}</a>` : "—"}</td><td>${esc(c.raw_text)}${c.reason ? `<div class="cite-reason">${esc(c.reason)}</div>` : ""}${c.matched && c.status !== "verified" ? `<div class="cite-reason">${matchedLine(c.matched)}</div>` : ""}</td></tr>`).join("")}
+        </tbody></table><div class="muted" style="margin-top:6px">Checked against CrossRef, OpenAlex and Semantic Scholar. Unverified means not found or only partly matching; books, proceedings, websites and non-English sources are often not indexed. Mismatch means the DOI points to a different work, the DOI is not registered, or the title exists with different authors and year. The citation flag is separate from the writing-style score.</div>` : `<div class="muted">No reference list found.</div>`}
       </div>`;
     document.querySelectorAll(".cell").forEach((el) => el.addEventListener("click", () => $(el.dataset.target)?.scrollIntoView({ behavior: "smooth" })));
     const tip = $("tip");

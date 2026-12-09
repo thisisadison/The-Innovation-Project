@@ -1,7 +1,7 @@
 """Shared test setup.
 
 Unit tests must stay fast and model-free, so the AI detection engine runs with the stylometry detector only unless
-a test builds its own settings. Real-model tests are marked ``models`` and run only with AI_RUN_MODEL_TESTS=1.
+a test builds its own settings, and citation lookups are off (tests use recorded responses). Real-model tests are marked ``models`` and run only with AI_RUN_MODEL_TESTS=1.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import os
 import pytest
 
 os.environ.setdefault("AI_DETECTORS", "stylometry")
+os.environ.setdefault("AI_CITATION_LOOKUPS", "0")  # unit tests never touch the network
 
 
 def pytest_configure(config: pytest.Config) -> None:
