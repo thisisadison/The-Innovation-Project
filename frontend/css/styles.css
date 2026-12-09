@@ -445,6 +445,11 @@ html, body {
   flex-wrap: wrap;
 }
 
+.hero-copy {
+  flex: 1;
+  min-width: 300px;
+}
+
 /* Live Citation Sync & Full Refresh Widget (Row 1 Right) */
 .live-sync-widget {
   display: inline-flex;
@@ -1237,6 +1242,41 @@ html, body {
 .journal-badge.flagship {
   background: var(--blue-primary);
   color: #ffffff;
+}
+
+.journal-badge.cns-cell {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.journal-badge.cns-nature {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.journal-badge.cns-science {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.tag-signal-high_opportunity {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.tag-signal-opportunity {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.tag-signal-strong_presence {
+  background: var(--surface-blue);
+  color: var(--blue-primary);
+}
+
+.tag-signal-active {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
 }
 
 .mini-bar-cell {

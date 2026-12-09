@@ -22,6 +22,7 @@ def get_connection(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
 def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     """Initialize all database tables across dashboard domains."""
     from backend.services.citations.repository import init_citation_tables
+    from backend.services.cns.repository import init_cns_tables
     from backend.services.papers.repository import init_paper_tables
     from backend.services.publications.repository import init_publication_tables
 
@@ -29,3 +30,4 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
         init_paper_tables(conn)
         init_publication_tables(conn)
         init_citation_tables(conn)
+        init_cns_tables(conn)

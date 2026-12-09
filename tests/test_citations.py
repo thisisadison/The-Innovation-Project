@@ -1,4 +1,4 @@
-"""Unit and API tests for OpenAlex citation parsing, 2-year IF math, and endpoints."""
+"""Unit and API tests for exact OpenAlex citation parsing and analytics endpoints."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from backend.api.deps import get_db_path
 from backend.db.database import get_connection, init_db
 from backend.main import create_app
 from backend.services.citations.analytics import (
-    compute_two_year_if,
     get_citation_drivers,
     get_citation_geography,
     get_citation_overview,
@@ -128,20 +127,35 @@ def test_parse_openalex_work_normalizes_doi_and_geography() -> None:
     assert parsed["is_multi_country"] == 1
 
 
-def test_two_year_if_formula_counts_all_cites_over_citable_items(tmp_path: Path) -> None:
+def test_exact_citation_counts_and_scorecard(tmp_path: Path) -> None:
     db_path = tmp_path / "test_cit.db"
     _seed_sample_db(db_path)
 
     with get_connection(db_path) as conn:
         ov = get_citation_overview(conn, DashboardFilter())
-        # In 2025, citations to 2023-2024 items = 20 + 15 + 40 + 10 + 5 + 10 (commentary) = 100
-        # Citable items in 2023-2024 = 5 (Article x2, Review x1, Report x1, Letter x1; Commentary excluded)
-        # Est. 2025 IF = 100 / 5 = 20.00
-        assert ov["kpis"]["est_if_full"] == 20.0
-        assert ov["kpis"]["if_full_cites"] == 100
-        assert ov["kpis"]["if_full_citable"] == 5
+        assert ov["ref_years"] == {"full_year": 2025, "ytd_year": 2026}
+        assert "est_if_full" not in ov["kpis"]
+        assert "est_if_ytd" not in ov["kpis"]
         assert ov["kpis"]["total_citations"] == 130
+        assert ov["kpis"]["cites_prev_year"] == 100
+        assert ov["kpis"]["cites_ytd"] == 30
+        assert ov["kpis"]["cites_yoy_pct"] == -70.0
+        assert ov["kpis"]["highly_cited_50"] == 1
+        assert ov["kpis"]["highly_cited_100"] == 0
         assert ov["kpis"]["international_reach_pct"] == 66.7  # 4 of 6 papers have non-CN
+
+        by_yr = {row["year"]: row for row in ov["citations_by_year"]}
+        assert by_yr[2025]["citations"] == 100
+        assert by_yr[2025]["flagship"] == 100
+        assert by_yr[2025]["sister"] == 0
+        assert by_yr[2026]["citations"] == 30
+        assert by_yr[2026]["is_ytd"] is True
+
+        sc = ov["journals_scorecard"][0]
+        assert sc["total_citations"] == 130
+        assert sc["cites_ytd"] == 30
+        assert sc["median_citations"] == 17.5
+        assert sc["highly_cited_50"] == 1
 
         drivers = get_citation_drivers(conn, DashboardFilter())
         assert drivers["wechat_effect"]["summary"]["promoted_count"] == 4
@@ -152,6 +166,7 @@ def test_two_year_if_formula_counts_all_cites_over_citable_items(tmp_path: Path)
         top = get_top_cited_papers(conn, DashboardFilter(), international_only=True)
         assert top["total"] == 4
         assert top["items"][0]["cited_by_count"] == 50
+        assert "fwci" not in top["items"][0]
 
         geo = get_citation_geography(conn, DashboardFilter())
         assert geo["summary"]["international_papers"] == 4

@@ -1,0 +1,367 @@
+"""Read-only exact full-census analytical queries for isolated CNS (Cell, Nature, Science) benchmarks."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import defaultdict
+from typing import Any
+
+from backend.services.citations.analytics import _country_label
+from backend.services.cns.repository import get_cns_cache_stats, get_latest_cns_sync_run
+from backend.services.cns.sync import is_cns_sync_running
+
+
+def _safe_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(x) for x in parsed if x]
+    except (json.JSONDecodeError, TypeError, ValueError):
+        pass
+    return []
+
+
+def _pct(part: int, total: int) -> float:
+    return round((part / total) * 100.0, 1) if total else 0.0
+
+
+def get_cns_status(conn: sqlite3.Connection) -> dict[str, Any]:
+    cache = get_cns_cache_stats(conn)
+    latest_run = get_latest_cns_sync_run(conn)
+    running = is_cns_sync_running()
+    if latest_run and latest_run["status"] == "running" and not running:
+        latest_run = {**latest_run, "status": "interrupted"}
+    return {
+        "is_running": running,
+        "has_data": cache["journals_count"] > 0,
+        "latest_run": latest_run,
+        "cache": cache,
+    }
+
+
+def get_cns_head_to_head(
+    conn: sqlite3.Connection,
+    *,
+    year_from: int = 2020,
+    year_to: int = 2026,
+    competitors: tuple[str, ...] = ("CELL", "NATURE", "SCIENCE"),
+) -> dict[str, Any]:
+    status = get_cns_status(conn)
+    selected_codes = ["XINN", *[c for c in competitors if c in {"CELL", "NATURE", "SCIENCE"}]]
+    if len(selected_codes) == 1:
+        selected_codes = ["XINN", "CELL", "NATURE", "SCIENCE"]
+
+    placeholders = ",".join("?" for _ in selected_codes)
+    journals = [
+        dict(r)
+        for r in conn.execute(
+            f"SELECT * FROM cns_journals WHERE code IN ({placeholders}) ORDER BY display_order ASC",
+            selected_codes,
+        ).fetchall()
+    ]
+    annual_rows = [
+        dict(r)
+        for r in conn.execute(
+            f"""
+            SELECT * FROM cns_annual_metrics
+            WHERE journal_code IN ({placeholders}) AND year >= ? AND year <= ?
+            ORDER BY year ASC
+            """,
+            [*selected_codes, year_from, year_to],
+        ).fetchall()
+    ]
+
+    all_years = sorted({r["year"] for r in annual_rows})
+    ytd_year = max((r["year"] for r in annual_rows if r["is_ytd"] == 1), default=2026)
+    # Mature cohorts (excluding brand-new YTD year) for fair 50+/100+ milestone rates
+    mature_years = [y for y in all_years if y < ytd_year] or all_years
+
+    by_code_year: dict[tuple[str, int], dict[str, Any]] = {
+        (r["journal_code"], r["year"]): r for r in annual_rows
+    }
+    by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in annual_rows:
+        by_code[r["journal_code"]].append(r)
+
+    scorecard: list[dict[str, Any]] = []
+    cited50_series: list[dict[str, Any]] = []
+    cited100_series: list[dict[str, Any]] = []
+    volume_series: list[dict[str, Any]] = []
+    collab_series: list[dict[str, Any]] = []
+
+    for j in journals:
+        code = j["code"]
+        j_rows = by_code.get(code, [])
+        j_mature = [r for r in j_rows if r["year"] in mature_years]
+
+        tot_pr = sum(r["peer_reviewed_count"] for r in j_rows)
+        tot_mc = sum(r["multi_country_count"] for r in j_rows)
+        tot_oa = sum(r["oa_count"] for r in j_rows)
+
+        mat_pr = sum(r["peer_reviewed_count"] for r in j_mature)
+        mat_c50 = sum(r["cited_50_count"] for r in j_mature)
+        mat_c100 = sum(r["cited_100_count"] for r in j_mature)
+
+        scorecard.append(
+            {
+                "code": code,
+                "name": j["name"],
+                "is_innovation": bool(j["is_innovation"]),
+                "peer_reviewed_total": tot_pr,
+                "avg_annual_papers": round(tot_pr / max(len(j_rows), 1)),
+                "mature_peer_reviewed": mat_pr,
+                "cited_50_count": mat_c50,
+                "cited_50_pct": _pct(mat_c50, mat_pr),
+                "cited_100_count": mat_c100,
+                "cited_100_pct": _pct(mat_c100, mat_pr),
+                "multi_country_count": tot_mc,
+                "multi_country_pct": _pct(tot_mc, tot_pr),
+                "oa_count": tot_oa,
+                "oa_pct": _pct(tot_oa, tot_pr),
+                "h_index": j["h_index"],
+            }
+        )
+
+        cited50_series.append(
+            {
+                "code": code,
+                "name": j["name"],
+                "is_innovation": bool(j["is_innovation"]),
+                "values": [by_code_year.get((code, yr), {}).get("cited_50_pct", 0.0) for yr in mature_years],
+            }
+        )
+        cited100_series.append(
+            {
+                "code": code,
+                "name": j["name"],
+                "is_innovation": bool(j["is_innovation"]),
+                "values": [by_code_year.get((code, yr), {}).get("cited_100_pct", 0.0) for yr in mature_years],
+            }
+        )
+        volume_series.append(
+            {
+                "code": code,
+                "name": j["name"],
+                "is_innovation": bool(j["is_innovation"]),
+                "values": [by_code_year.get((code, yr), {}).get("peer_reviewed_count", 0) for yr in all_years],
+            }
+        )
+        collab_series.append(
+            {
+                "code": code,
+                "name": j["name"],
+                "is_innovation": bool(j["is_innovation"]),
+                "values": [by_code_year.get((code, yr), {}).get("multi_country_pct", 0.0) for yr in all_years],
+            }
+        )
+
+    # Exact weighted CNS pool averages (exact sum / exact total — zero unweighted approximations!)
+    xinn_sc = next((s for s in scorecard if s["code"] == "XINN"), None)
+    cns_scs = [s for s in scorecard if s["code"] != "XINN"]
+
+    cns_mat_pr = sum(s["mature_peer_reviewed"] for s in cns_scs)
+    cns_mat_c50 = sum(s["cited_50_count"] for s in cns_scs)
+    cns_mat_c100 = sum(s["cited_100_count"] for s in cns_scs)
+    cns_tot_pr = sum(s["peer_reviewed_total"] for s in cns_scs)
+    cns_tot_mc = sum(s["multi_country_count"] for s in cns_scs)
+    cns_tot_oa = sum(s["oa_count"] for s in cns_scs)
+
+    mature_span = f"{mature_years[0]}–{mature_years[-1]}" if len(mature_years) >= 2 else (str(mature_years[0]) if mature_years else "")
+
+    return {
+        "has_data": status["has_data"],
+        "status": status,
+        "years": all_years,
+        "mature_years": mature_years,
+        "mature_span": mature_span,
+        "kpis": {
+            "xinn_cited_50_pct": xinn_sc["cited_50_pct"] if xinn_sc else 0.0,
+            "xinn_cited_50_count": xinn_sc["cited_50_count"] if xinn_sc else 0,
+            "xinn_mature_total": xinn_sc["mature_peer_reviewed"] if xinn_sc else 0,
+            "cns_cited_50_pct": _pct(cns_mat_c50, cns_mat_pr),
+            "xinn_cited_100_pct": xinn_sc["cited_100_pct"] if xinn_sc else 0.0,
+            "xinn_cited_100_count": xinn_sc["cited_100_count"] if xinn_sc else 0,
+            "cns_cited_100_pct": _pct(cns_mat_c100, cns_mat_pr),
+            "xinn_multi_country_pct": xinn_sc["multi_country_pct"] if xinn_sc else 0.0,
+            "cns_multi_country_pct": _pct(cns_tot_mc, cns_tot_pr),
+            "xinn_oa_pct": xinn_sc["oa_pct"] if xinn_sc else 0.0,
+            "cns_oa_pct": _pct(cns_tot_oa, cns_tot_pr),
+        },
+        "scorecard": scorecard,
+        "cited50_series": cited50_series,
+        "cited100_series": cited100_series,
+        "volume_series": volume_series,
+        "collab_series": collab_series,
+    }
+
+
+def get_cns_frontiers(
+    conn: sqlite3.Connection,
+    *,
+    journal: str = "ALL",
+    field: str | None = None,
+    only_whitespace: bool = False,
+) -> dict[str, Any]:
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM cns_topics ORDER BY cns_recent_count DESC"
+        ).fetchall()
+    ]
+    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
+
+    j_key = (journal or "ALL").upper()
+    filtered: list[dict[str, Any]] = []
+    for r in rows:
+        if field and r["field_name"] != field:
+            continue
+        if j_key == "CELL":
+            j_cnt = r["cell_count"]
+        elif j_key == "NATURE":
+            j_cnt = r["nature_count"]
+        elif j_key == "SCIENCE":
+            j_cnt = r["science_count"]
+        else:
+            j_cnt = r["cns_recent_count"]
+        if j_cnt <= 0:
+            continue
+
+        x_cnt = r["xinn_count"]
+        g_pct = r["growth_pct"] or 0.0
+        if x_cnt == 0 and (j_cnt >= 50 or g_pct >= 25.0):
+            signal = "high_opportunity"
+        elif x_cnt <= 1 and j_cnt >= 60:
+            signal = "opportunity"
+        elif x_cnt >= 3:
+            signal = "strong_presence"
+        else:
+            signal = "active"
+
+        if only_whitespace and signal not in {"high_opportunity", "opportunity"}:
+            continue
+
+        filtered.append(
+            {
+                **r,
+                "active_cns_count": j_cnt,
+                "signal": signal,
+            }
+        )
+
+    if only_whitespace:
+        filtered.sort(key=lambda x: (x["opportunity_score"], x["active_cns_count"]), reverse=True)
+    else:
+        filtered.sort(key=lambda x: x["active_cns_count"], reverse=True)
+
+    high_opp_count = sum(1 for t in filtered if t["signal"] in {"high_opportunity", "opportunity"})
+    covered_count = sum(1 for t in filtered if t["xinn_count"] > 0)
+    fastest = sorted(
+        [t for t in filtered if t["growth_pct"] is not None],
+        key=lambda x: x["growth_pct"],
+        reverse=True,
+    )
+
+    return {
+        "fields": fields,
+        "summary": {
+            "total_topics": len(filtered),
+            "whitespace_count": high_opp_count,
+            "covered_count": covered_count,
+            "fastest_topic": fastest[0]["topic_name"] if fastest else None,
+            "fastest_growth_pct": fastest[0]["growth_pct"] if fastest else None,
+        },
+        "topics": filtered,
+    }
+
+
+def get_cns_top_papers(
+    conn: sqlite3.Connection,
+    *,
+    journal: str = "ALL",
+    year: int | None = None,
+    field: str | None = None,
+    q: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, Any]:
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    j_up = (journal or "ALL").upper()
+    if j_up in {"CELL", "NATURE", "SCIENCE"}:
+        clauses.append("journal_code = ?")
+        params.append(j_up)
+    if year is not None:
+        clauses.append("publication_year = ?")
+        params.append(year)
+    if field:
+        clauses.append("field_name = ?")
+        params.append(field)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        clauses.append("(title LIKE ? OR topic_name LIKE ? OR institutions_json LIKE ? OR doi LIKE ?)")
+        params.extend([like, like, like, like])
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    fields = [
+        r["field_name"]
+        for r in conn.execute(
+            "SELECT DISTINCT field_name FROM cns_top_papers WHERE field_name IS NOT NULL ORDER BY field_name ASC"
+        ).fetchall()
+    ]
+    years = [
+        r["publication_year"]
+        for r in conn.execute(
+            "SELECT DISTINCT publication_year FROM cns_top_papers WHERE publication_year IS NOT NULL ORDER BY publication_year DESC"
+        ).fetchall()
+    ]
+
+    total = conn.execute(f"SELECT COUNT(*) AS cnt FROM cns_top_papers {where_sql}", params).fetchone()["cnt"]
+    offset = (max(page, 1) - 1) * page_size
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cns_top_papers
+        {where_sql}
+        ORDER BY cited_by_count DESC, publication_date DESC
+        LIMIT ? OFFSET ?
+        """,
+        [*params, page_size, offset],
+    ).fetchall()
+
+    items = []
+    for idx, r in enumerate(rows, start=offset + 1):
+        items.append(
+            {
+                "rank": idx,
+                "openalex_id": r["openalex_id"],
+                "journal_code": r["journal_code"],
+                "journal_name": r["journal_name"],
+                "doi": r["doi"],
+                "doi_url": r["doi_url"],
+                "title": r["title"],
+                "publication_date": r["publication_date"],
+                "publication_year": r["publication_year"],
+                "cited_by_count": r["cited_by_count"],
+                "cites_ytd": r["cites_ytd"],
+                "topic_name": r["topic_name"],
+                "field_name": r["field_name"],
+                "countries": [_country_label(c) for c in _safe_list(r["countries_json"])],
+                "institutions": _safe_list(r["institutions_json"])[:3],
+                "is_multi_country": bool(r["is_multi_country"]),
+            }
+        )
+
+    pages = max(1, (total + page_size - 1) // page_size) if total else 1
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+        "fields": fields,
+        "years": years,
+        "items": items,
+    }

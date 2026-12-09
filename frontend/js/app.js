@@ -41,6 +41,9 @@
     "cit-papers",
     "cit-geography",
     "wechat",
+    "cns-h2h",
+    "cns-frontiers",
+    "cns-papers",
   ];
 
   const VIEW_TO_PILLAR = {
@@ -53,6 +56,18 @@
     "cit-papers": "citations",
     "cit-geography": "citations",
     wechat: "promotion",
+    "cns-h2h": "cns-h2h",
+    "cns-frontiers": "cns-frontiers",
+    "cns-papers": "cns-papers",
+  };
+
+  const CNS_VIEWS = new Set(["cns-h2h", "cns-frontiers", "cns-papers"]);
+
+  const CNS_COLORS = {
+    XINN: "#1E4FD8",
+    CELL: "#7C3AED",
+    NATURE: "#EA580C",
+    SCIENCE: "#0D9488",
   };
 
   const state = {
@@ -61,6 +76,9 @@
       innovation: "overview",
       citations: "cit-overview",
       promotion: "wechat",
+      "cns-h2h": "cns-h2h",
+      "cns-frontiers": "cns-frontiers",
+      "cns-papers": "cns-papers",
     },
     activeView: "overview",
     filterOptions: null,
@@ -83,6 +101,7 @@
     citStatus: null,
     citSyncPollTimer: null,
     citOverviewData: null,
+    citJournalMode: "ytd",
     citScorecardSort: { key: "total_citations", dir: "desc" },
     citDriversData: null,
     citDriverCatStat: "avg",
@@ -117,6 +136,30 @@
       mode: "single",
       citationRecord: null,
       batchItems: [],
+    },
+    // Isolated CNS Benchmarks state
+    cnsStatus: null,
+    cnsSyncPollTimer: null,
+    cnsH2hData: null,
+    cnsLeftMode: "cited50",
+    cnsRightMode: "collab",
+    cnsH2hFilters: {
+      yearFrom: "2020",
+      yearTo: "2026",
+      competitors: ["CELL", "NATURE", "SCIENCE"],
+    },
+    cnsFrontiersFilters: {
+      journal: "ALL",
+      field: "",
+      onlyWhitespace: false,
+    },
+    cnsPaperState: {
+      q: "",
+      journal: "ALL",
+      year: "",
+      field: "",
+      page: 1,
+      pageSize: 20,
     },
     charts: {},
     dirtyViews: new Set(ALL_VIEWS),
@@ -287,6 +330,15 @@
     } else if (v === "wechat") {
       titleEl.textContent = t("subtabWechat");
       subEl.textContent = t("promoSubtitle");
+    } else if (v === "cns-h2h") {
+      titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsH2h")}`;
+      subEl.textContent = t("cnsH2hSub");
+    } else if (v === "cns-frontiers") {
+      titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsFrontiers")}`;
+      subEl.textContent = t("cnsFrontiersSub");
+    } else if (v === "cns-papers") {
+      titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsPapers")}`;
+      subEl.textContent = t("cnsPapersSub");
     }
   }
 
@@ -307,6 +359,7 @@
     updateHeroHeader();
     updateJournalChartHeaders();
     if (state.citStatus) renderLiveSyncStatus(state.citStatus);
+    if (state.cnsStatus) renderCnsSyncStatus(state.cnsStatus);
     if (state.filterOptions) {
       renderFilterDropdowns(state.filterOptions);
       renderSidebarMeta(state.filterOptions);
@@ -324,7 +377,7 @@
     }
     bindUI();
     syncLanguageUI();
-    await Promise.all([loadFilterOptions(), loadCitationStatus()]);
+    await Promise.all([loadFilterOptions(), loadCitationStatus(), loadCnsStatus()]);
     await renderActiveView();
   }
 
@@ -546,6 +599,15 @@
     $("#btn-refresh-live").addEventListener("click", triggerFullLiveRefresh);
     $("#btn-sync-empty-cta").addEventListener("click", triggerFullLiveRefresh);
 
+    $$("#cit-journal-mode-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cit-journal-mode-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citJournalMode = btn.dataset.mode;
+        if (state.citOverviewData) renderCitByJournalChart(state.citOverviewData);
+      });
+    });
+
     $$("#table-cit-scorecard th[data-sort]").forEach((th) => {
       th.addEventListener("click", () => {
         const key = th.dataset.sort;
@@ -629,6 +691,7 @@
     bindJournalDrawer();
     bindExcelMenu();
     bindPaperEditorModal();
+    bindCnsControls();
     bindUploadModal();
 
     window.addEventListener("resize", () => {
@@ -645,7 +708,14 @@
 
   function switchPillar(pillar) {
     state.activePillar = pillar;
-    const defaults = { innovation: "overview", citations: "cit-overview", promotion: "wechat" };
+    const defaults = {
+      innovation: "overview",
+      citations: "cit-overview",
+      promotion: "wechat",
+      "cns-h2h": "cns-h2h",
+      "cns-frontiers": "cns-frontiers",
+      "cns-papers": "cns-papers",
+    };
     const sub = state.activeSubtab[pillar] || defaults[pillar] || "overview";
     switchView(sub);
   }
@@ -656,6 +726,8 @@
     state.activeSubtab[pillar] = view;
     state.activeView = view;
 
+    const isCns = CNS_VIEWS.has(view);
+
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
     $("#subtabs-innovation").hidden = pillar !== "innovation";
     $("#subtabs-citations").hidden = pillar !== "citations";
@@ -663,6 +735,17 @@
     const hasSubtabs = pillar === "innovation" || pillar === "citations";
     $("#toolbar-subtabs-slot").hidden = !hasSubtabs;
     $("#hero-toolbar-row").classList.toggle("no-subtabs", !hasSubtabs);
+
+    // Strictly separate Internal vs. CNS sync widgets & filter bars
+    $("#live-sync-widget").hidden = isCns;
+    $("#cns-sync-widget").hidden = !isCns;
+    if (isCns) $("#sync-progress-strip").hidden = true;
+    else $("#cns-progress-strip").hidden = true;
+
+    $("#global-filter-bar").hidden = isCns;
+    $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
+    $("#cns-frontiers-filter-bar").hidden = view !== "cns-frontiers";
+    $("#hero-toolbar-row").hidden = view === "cns-papers";
 
     $$(".subtab-pill-btn[data-subtab]").forEach((b) => b.classList.toggle("active", b.dataset.subtab === view));
 
@@ -1095,6 +1178,9 @@
       else if (v === "cit-papers") await loadCitTopPapers();
       else if (v === "cit-geography") await loadCitGeographyPanel();
       else if (v === "wechat") await loadWeChatPanel();
+      else if (v === "cns-h2h") await loadCnsH2hPanel();
+      else if (v === "cns-frontiers") await loadCnsFrontiersPanel();
+      else if (v === "cns-papers") await loadCnsTopPapersPanel();
     } catch (err) {
       console.error(err);
     }
@@ -1663,41 +1749,50 @@
     `;
     animateCounters(wcKpis);
 
+    const wcJournals = [...data.by_journal].sort(
+      (a, b) => (a.rate_pct - b.rate_pct) || (a.promoted - b.promoted)
+    );
     getChart("chart-wechat-journal").setOption({
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (items) => {
-          const j = data.by_journal[items[0].dataIndex];
+          const j = wcJournals[items[0].dataIndex];
           return `<strong>${esc(j.journal_name)} (${esc(j.journal_code)})</strong><br/>
             ${esc(t("tooltipCoverage"))}: <b>${fmtPct(j.rate_pct)}</b> (${j.promoted}/${j.total})`;
         },
       },
       toolbox: toolboxSave("wechat_by_journal"),
-      grid: { top: 36, left: 54, right: 24, bottom: 68 },
+      grid: { top: 18, left: 138, right: 54, bottom: 26 },
       xAxis: {
-        type: "category",
-        data: data.by_journal.map((j) => j.journal_code),
-        axisLabel: { rotate: 30, fontSize: 11, color: "#475874" },
-        axisLine: { lineStyle: { color: "#D6E2F5" } },
-      },
-      yAxis: {
         type: "value",
-        name: t("axisRatePct"),
-        nameGap: 14,
-        nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" },
         max: 100,
         splitLine: { lineStyle: { color: "#EEF3FA" } },
         axisLabel: { formatter: "{value}%", color: "#6C7D99" },
+      },
+      yAxis: {
+        type: "category",
+        data: wcJournals.map((j) =>
+          j.journal_code === "XINN"
+            ? t("flagshipStar")
+            : j.journal_name.replace("The Innovation ", "")
+        ),
+        axisLabel: { fontSize: 11.5, color: "#1A2332" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
       },
       series: [
         {
           name: t("seriesCoveragePct"),
           type: "bar",
-          barMaxWidth: 28,
-          label: { show: true, position: "top", fontSize: 10.5, color: "#0B2253", formatter: "{c}%" },
-          itemStyle: { color: PALETTE.teal, borderRadius: [6, 6, 0, 0] },
-          data: data.by_journal.map((j) => j.rate_pct),
+          barMaxWidth: 20,
+          label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: "#0B2253", formatter: "{c}%" },
+          data: wcJournals.map((j) => ({
+            value: j.rate_pct,
+            itemStyle: {
+              color: j.journal_code === "XINN" ? PALETTE.navy : PALETTE.teal,
+              borderRadius: [0, 6, 6, 0],
+            },
+          })),
         },
       ],
     }, true);
@@ -1735,14 +1830,14 @@
     const items = isPendingTab ? data.pending_queue : data.recent_unpromoted;
     const tbody = $("#table-wechat-queue tbody");
     if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:22px;">${esc(t("emptyQueue"))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:22px;">${esc(t("emptyQueue"))}</td></tr>`;
       return;
     }
     tbody.innerHTML = items
       .map(
         (r) => `
         <tr data-wc-pub-id="${r.id}">
-          <td><span class="journal-badge">${esc(r.journal_code)}</span></td>
+          <td><span class="journal-badge ${r.journal_code === "XINN" ? "flagship" : ""}">${esc(r.journal_code)}</span></td>
           <td style="white-space:nowrap">Vol ${r.volume} Iss ${r.issue}</td>
           <td style="white-space:nowrap">${esc(r.issue_date || "—")}</td>
           <td><span class="tag">${esc(r.category)}</span></td>
@@ -1753,53 +1848,10 @@
             ${r.chinese_title ? `<div class="pub-zh">${esc(r.chinese_title)}</div>` : ""}
           </td>
           <td><span class="tag tag-${esc(r.wechat_status)}">${esc(r.wechat_raw || r.wechat_status)}</span></td>
-          <td class="num">
-            <div class="inline-wc-actions" data-wc-cell="${r.id}">
-              <button type="button" class="btn btn-secondary btn-xs btn-wc-promote" data-pub-id="${r.id}">${esc(t("btnQuickPromote"))}</button>
-              ${!isPendingTab ? `<button type="button" class="btn btn-ghost btn-xs btn-wc-pending" data-pub-id="${r.id}">${esc(t("btnQuickPending"))}</button>` : ""}
-            </div>
-          </td>
         </tr>
       `
       )
       .join("");
-
-    tbody.querySelectorAll(".btn-wc-promote").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const pubId = Number(btn.dataset.pubId);
-        const cell = tbody.querySelector(`[data-wc-cell="${pubId}"]`);
-        const todayIso = new Date().toISOString().slice(0, 10);
-        cell.innerHTML = `
-          <input type="date" class="inline-date-input" value="${todayIso}" />
-          <button type="button" class="btn btn-primary btn-xs btn-wc-confirm">${esc(t("btnQuickSave"))}</button>
-          <button type="button" class="btn btn-ghost btn-xs btn-wc-cancel">✕</button>
-        `;
-        cell.querySelector(".btn-wc-cancel").addEventListener("click", () => renderWeChatQueueTable(data));
-        cell.querySelector(".btn-wc-confirm").addEventListener("click", async () => {
-          const picked = cell.querySelector(".inline-date-input").value || todayIso;
-          await quickPatchWeChat(pubId, "promoted", picked);
-        });
-      });
-    });
-
-    tbody.querySelectorAll(".btn-wc-pending").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        await quickPatchWeChat(Number(btn.dataset.pubId), "pending", null);
-      });
-    });
-  }
-
-  async function quickPatchWeChat(pubId, wechatStatus, wechatDate) {
-    const resp = await fetch(`/api/dashboard/publications/${pubId}/wechat`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wechat_status: wechatStatus, wechat_date: wechatDate }),
-    });
-    if (!resp.ok) {
-      console.error("Quick WeChat update failed:", await resp.text());
-      return;
-    }
-    invalidateAllAndRender();
   }
 
   // ==================== VIEW 4: CATALOG (EXPLORER + HYGIENE) ====================
@@ -2059,63 +2111,39 @@
     $("#cit-empty-banner").hidden = data.has_citations;
 
     const k = data.kpis;
-    const fullYr = data.if_years.full_year;
-    const ytdYr = data.if_years.ytd_year;
+    const fullYr = data.ref_years.full_year;
+    const ytdYr = data.ref_years.ytd_year;
 
-    const scopeLabel = data.if_scope_is_flagship ? t("scopeFlagshipBadge") : data.if_scope_label;
-    $("#cit-if-scope-badge").textContent = scopeLabel;
-    $("#th-cit-if-full").textContent = t("thEstIfFull", fullYr);
-    $("#th-cit-if-ytd").textContent = t("thEstIfYtd", ytdYr);
+    $("#th-cit-ytd").textContent = t("thYtdCitesCol", ytdYr);
+    const ytdToggleBtn = $("#cit-journal-mode-toggle [data-mode='ytd']");
+    if (ytdToggleBtn) ytdToggleBtn.textContent = `${ytdYr}${t("ytdSuffix")}`;
 
-    // Lead Card 1 with the active live YTD IF pace vs. last year's closed final benchmark
-    const hasYtd = k.est_if_ytd !== null;
-    const hasFull = k.est_if_full !== null;
-    const primaryIfVal = hasYtd ? k.est_if_ytd : k.est_if_full;
-    const primaryIfLabel = hasYtd ? t("kpiLiveIfLabel", ytdYr) : t("kpiEstIfLabel", fullYr);
-
-    let ifChipText = t("kpiOpenAlexEstTag");
-    if (hasYtd && hasFull && k.est_if_full > 0) {
-      const pctOfPrev = Math.round((k.est_if_ytd / k.est_if_full) * 100);
-      ifChipText =
-        k.est_if_ytd >= k.est_if_full
-          ? t("kpiIfPaceAhead", Math.round(((k.est_if_ytd - k.est_if_full) / k.est_if_full) * 100))
-          : t("kpiIfPaceBehind", pctOfPrev);
-    }
-
-    const ifValHtml =
-      primaryIfVal !== null
-        ? `<div class="kpi-value" data-count-to="${primaryIfVal}" data-count-decimals="2">${primaryIfVal.toFixed(2)}</div>`
-        : `<div class="kpi-value">—</div>`;
-
-    let ifSubHtml = t("kpiEstIfNoData");
-    if (hasYtd && hasFull) {
-      const gap = k.est_if_full - k.est_if_ytd;
-      ifSubHtml = t("kpiLiveIfSubCompare", fullYr, k.est_if_full.toFixed(2), gap);
-    } else if (hasYtd) {
-      ifSubHtml = t("kpiLiveIfSubOnly", fmtNum(k.if_ytd_cites), fmtNum(k.if_ytd_citable));
-    } else if (hasFull) {
-      ifSubHtml = t("kpiLiveIfSubOnly", fmtNum(k.if_full_cites), fmtNum(k.if_full_citable));
-    }
-
-    const ytdAccruedEntry = (data.citations_by_year || []).find((d) => d.year === ytdYr);
-    const ytdCitesAdded = ytdAccruedEntry ? ytdAccruedEntry.citations : 0;
     const citedMaturePct = Number((100 - (k.uncited_mature_pct || 0)).toFixed(1));
+    const yoyChip =
+      k.cites_yoy_pct !== null && k.cites_yoy_pct !== undefined
+        ? `<span class="kpi-chip ${k.cites_yoy_pct >= 0 ? "chip-blue" : "chip-amber"}">${k.cites_yoy_pct >= 0 ? "↗ +" : ""}${k.cites_yoy_pct}%</span>`
+        : `<span class="kpi-chip chip-blue">${ytdYr}</span>`;
 
-    const sparkIf = data.if_trend.map((d) => d.est_if).filter((v) => v !== null);
-    const sparkAnnual = data.citations_by_year.map((d) => d.citations);
+    const annual = data.citations_by_year || [];
+    let runningTotal = 0;
+    const sparkCumulative = annual.map((d) => {
+      runningTotal += d.citations;
+      return runningTotal;
+    });
+    const sparkAnnual = annual.map((d) => d.citations);
 
     const kpiContainer = $("#cit-overview-kpis");
     kpiContainer.innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipCitEstIf"))}">
-        <div class="kpi-label"><span>${esc(primaryIfLabel)}<i class="info-dot">i</i></span><span class="kpi-chip">${esc(ifChipText)}</span></div>
-        ${ifValHtml}
-        <div class="kpi-sub">${esc(ifSubHtml)}</div>
-        ${buildSparklineSvg(sparkIf, { stroke: "#93C5FD", fill: "rgba(147, 197, 253, 0.22)" })}
-      </div>
-      <div class="kpi-card" data-tip="${esc(t("tipCitTotal"))}">
-        <div class="kpi-label"><span>${esc(t("kpiTotalCites"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-blue">${esc(t("kpiIndexedTag", k.coverage_pct))}</span></div>
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipCitTotal"))}">
+        <div class="kpi-label"><span>${esc(t("kpiTotalCites"))}<i class="info-dot">i</i></span><span class="kpi-chip">${esc(t("kpiIndexedTag", k.coverage_pct))}</span></div>
         <div class="kpi-value" data-count-to="${k.total_citations}" data-count-decimals="0">${fmtNum(k.total_citations)}</div>
-        <div class="kpi-sub">${esc(t("kpiTotalCitesSub", ytdYr, fmtNum(ytdCitesAdded), fmtNum(k.matched_papers)))}</div>
+        <div class="kpi-sub">${esc(t("kpiTotalCitesSub", fmtNum(k.matched_papers), fmtNum(k.filtered_papers)))}</div>
+        ${buildSparklineSvg(sparkCumulative, { stroke: "#93C5FD", fill: "rgba(147, 197, 253, 0.22)" })}
+      </div>
+      <div class="kpi-card" data-tip="${esc(t("tipCitYtd"))}">
+        <div class="kpi-label"><span>${esc(t("kpiYtdCitesLabel", ytdYr))}<i class="info-dot">i</i></span>${yoyChip}</div>
+        <div class="kpi-value" data-count-to="${k.cites_ytd}" data-count-decimals="0">${fmtNum(k.cites_ytd)}</div>
+        <div class="kpi-sub">${esc(t("kpiYtdCitesSub", fullYr, fmtNum(k.cites_prev_year)))}</div>
         ${buildSparklineSvg(sparkAnnual, { stroke: "#1E4FD8", fill: "rgba(30, 79, 216, 0.12)" })}
       </div>
       <div class="kpi-card" data-tip="${esc(t("tipCitAvg"))}">
@@ -2136,87 +2164,23 @@
     `;
     animateCounters(kpiContainer);
 
-    // Chart 1: Live 2-Year IF Trend
-    const trend = data.if_trend || [];
-    const trendLabels = trend.map((d) => (d.is_ytd ? `${d.year}${t("ytdSuffix")}` : String(d.year)));
-    getChart("chart-cit-if-trend").setOption({
-      tooltip: {
-        trigger: "axis",
-        formatter: (items) => {
-          const row = trend[items[0].dataIndex];
-          if (!row) return "";
-          return `<strong>${row.year}${row.is_ytd ? t("ytdSuffix") : ""} · ${esc(scopeLabel)}</strong><br/>
-            ${esc(t("seriesEstIf"))}: <b>${row.est_if !== null ? row.est_if.toFixed(2) : "—"}</b><br/>
-            ${esc(t("seriesWindowCites"))}: <b>${fmtNum(row.cites_in_year)}</b> (${row.year - 2}–${row.year - 1} papers)<br/>
-            Citable Items (${row.year - 2}–${row.year - 1}): <b>${fmtNum(row.citable_items)}</b>`;
-        },
-      },
-      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
-      toolbox: toolboxSave("innovation_estimated_if_trend"),
-      grid: { top: 48, left: 60, right: 56, bottom: 56 },
-      xAxis: { type: "category", data: trendLabels, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
-      yAxis: [
-        {
-          type: "value",
-          name: t("axisCitations"),
-          nameGap: 14,
-          nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" },
-          splitLine: { lineStyle: { color: "#EEF3FA" } },
-          axisLabel: { color: "#6C7D99" },
-        },
-        {
-          type: "value",
-          name: t("axisIf"),
-          nameGap: 14,
-          nameTextStyle: { align: "right", padding: [0, -20, 0, 0], color: "#6C7D99" },
-          max: (v) => Math.ceil((v.max || 10) * 1.15),
-          splitLine: { show: false },
-          axisLabel: { color: "#6C7D99" },
-        },
-      ],
-      series: [
-        {
-          name: t("seriesWindowCites"),
-          type: "bar",
-          barMaxWidth: 38,
-          data: trend.map((d) => ({
-            value: d.cites_in_year,
-            itemStyle: {
-              color: d.is_ytd ? "#BFDBFE" : PALETTE.mutedBar,
-              borderRadius: [6, 6, 0, 0],
-            },
-          })),
-        },
-        {
-          name: t("seriesEstIf"),
-          type: "line",
-          yAxisIndex: 1,
-          smooth: false,
-          symbolSize: 9,
-          itemStyle: { color: PALETTE.primary, borderColor: "#FFFFFF", borderWidth: 2 },
-          lineStyle: { width: 3, color: PALETTE.primary },
-          label: {
-            show: true,
-            position: "top",
-            fontWeight: 800,
-            color: PALETTE.navy,
-            formatter: (p) => (p.value !== null && p.value !== undefined ? Number(p.value).toFixed(1) : ""),
-          },
-          data: trend.map((d) => d.est_if),
-        },
-      ],
-    }, true);
-
-    // Chart 2: Annual Citations Accrued
-    const annual = data.citations_by_year || [];
+    // Chart 1: Exact Annual OpenAlex Citations (Flagship vs. Sister Journals)
     getChart("chart-cit-annual").setOption({
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
-        valueFormatter: (v) => fmtNum(v),
+        formatter: (items) => {
+          const row = annual[items[0].dataIndex];
+          if (!row) return "";
+          return `<strong>${row.year}${row.is_ytd ? t("ytdSuffix") : ""}</strong><br/>
+            ${esc(t("seriesAnnualCites"))}: <b>${fmtNum(row.citations)}</b><br/>
+            ${esc(t("seriesFlagship"))}: <b>${fmtNum(row.flagship)}</b><br/>
+            ${esc(t("seriesSisters"))}: <b>${fmtNum(row.sister)}</b>`;
+        },
       },
+      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_annual_citations"),
-      grid: { top: 44, left: 62, right: 24, bottom: 44 },
+      grid: { top: 44, left: 62, right: 24, bottom: 56 },
       xAxis: {
         type: "category",
         data: annual.map((d) => (d.is_ytd ? `${d.year}${t("ytdSuffix")}` : String(d.year))),
@@ -2233,8 +2197,17 @@
       },
       series: [
         {
-          name: t("seriesAnnualCites"),
+          name: t("seriesFlagship"),
           type: "bar",
+          stack: "cites",
+          barMaxWidth: 40,
+          itemStyle: { color: PALETTE.navy },
+          data: annual.map((d) => d.flagship),
+        },
+        {
+          name: t("seriesSisters"),
+          type: "bar",
+          stack: "cites",
           barMaxWidth: 40,
           label: {
             show: true,
@@ -2242,10 +2215,13 @@
             fontSize: 11,
             fontWeight: 700,
             color: PALETTE.navy,
-            formatter: (p) => (p.value > 0 ? fmtNum(p.value) : ""),
+            formatter: (p) => {
+              const tot = annual[p.dataIndex]?.citations || 0;
+              return tot > 0 ? fmtNum(tot) : "";
+            },
           },
           data: annual.map((d) => ({
-            value: d.citations,
+            value: d.sister,
             itemStyle: {
               color: d.is_ytd ? PALETTE.sky : PALETTE.electric,
               borderRadius: [6, 6, 0, 0],
@@ -2255,7 +2231,66 @@
       ],
     }, true);
 
+    // Chart 2: Exact Citations by Journal (2026 YTD vs. All-Time)
+    renderCitByJournalChart(data);
+
     renderCitScorecardTable(data);
+  }
+
+  function renderCitByJournalChart(data) {
+    const isYtd = state.citJournalMode === "ytd";
+    const field = isYtd ? "cites_ytd" : "total_citations";
+    const ytdYr = data.ref_years?.ytd_year || 2026;
+    const rows = [...(data.journals_scorecard || [])].sort((a, b) => (a[field] || 0) - (b[field] || 0));
+
+    getChart("chart-cit-by-journal").setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const j = rows[items[0].dataIndex];
+          if (!j) return "";
+          return `<strong>${esc(j.name)} (${esc(j.short_code)})</strong><br/>
+            ${esc(t("thYtdCitesCol", ytdYr))}: <b>${fmtNum(j.cites_ytd)}</b><br/>
+            ${esc(t("thTotalCites"))}: <b>${fmtNum(j.total_citations)}</b><br/>
+            ${esc(t("thAvgCites"))}: <b>${j.avg_citations.toFixed(1)}</b> · ${esc(t("thMedianCites"))}: <b>${j.median_citations.toFixed(1)}</b>`;
+        },
+      },
+      toolbox: toolboxSave(`citations_by_journal_${state.citJournalMode}`),
+      grid: { top: 18, left: 142, right: 64, bottom: 26 },
+      xAxis: {
+        type: "value",
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { color: "#6C7D99" },
+      },
+      yAxis: {
+        type: "category",
+        data: rows.map((j) => (j.is_flagship ? t("flagshipStar") : j.short_name)),
+        axisLabel: { fontSize: 11.5, color: "#1A2332" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 20,
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 11,
+            fontWeight: 700,
+            color: PALETTE.navy,
+            formatter: (p) => fmtNum(p.value),
+          },
+          data: rows.map((j) => ({
+            value: j[field] || 0,
+            itemStyle: {
+              color: j.is_flagship ? PALETTE.navy : PALETTE.electric,
+              borderRadius: [0, 6, 6, 0],
+            },
+          })),
+        },
+      ],
+    }, true);
   }
 
   function renderCitScorecardTable(data) {
@@ -2272,14 +2307,10 @@
     const tbody = $("#table-cit-scorecard tbody");
     tbody.innerHTML = rows
       .map((j) => {
-        const ifYtdHtml =
-          j.est_if_ytd !== null
-            ? `<span class="cite-count-pill ${j.est_if_ytd >= 15 ? "high" : ""}" title="${fmtNum(j.if_ytd_cites)} / ${fmtNum(j.if_ytd_citable)}">${j.est_if_ytd.toFixed(2)}</span>`
-            : `<span style="color:#94a3b8">—</span>`;
-        const ifFullHtml =
-          j.est_if_full !== null
-            ? `<span title="${fmtNum(j.if_full_cites)} / ${fmtNum(j.if_full_citable)}"><strong>${j.est_if_full.toFixed(2)}</strong></span>`
-            : `<span style="color:#94a3b8">—</span>`;
+        const uncitedHtml =
+          j.uncited_mature_pct !== null
+            ? fmtPct(j.uncited_mature_pct)
+            : `<span class="tag">${esc(t("badgeNewJournal", j.launch_year || 2026))}</span>`;
         const intlHtml =
           j.international_reach_pct !== null
             ? `<div class="mini-bar-cell"><span>${fmtPct(j.international_reach_pct)}</span><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${j.international_reach_pct}%;background:#0D9488"></span></span></div>`
@@ -2293,10 +2324,11 @@
             </td>
             <td class="num">${fmtNum(j.matched_papers)} <span style="color:#6c7d99;font-size:11.5px;">/ ${fmtNum(j.publications)}</span></td>
             <td class="num"><strong>${fmtNum(j.total_citations)}</strong></td>
+            <td class="num"><span class="cite-count-pill ${j.cites_ytd >= 1000 ? "high" : ""}">${fmtNum(j.cites_ytd)}</span></td>
             <td class="num">${j.avg_citations.toFixed(1)}</td>
-            <td class="num">${ifYtdHtml}</td>
-            <td class="num">${ifFullHtml}</td>
-            <td class="num">${j.uncited_mature_pct !== null ? fmtPct(j.uncited_mature_pct) : `<span style="color:#94a3b8">—</span>`}</td>
+            <td class="num">${j.median_citations.toFixed(1)}</td>
+            <td class="num">${fmtNum(j.highly_cited_50)}</td>
+            <td class="num">${uncitedHtml}</td>
             <td class="num">${intlHtml}</td>
           </tr>
         `;
@@ -3130,6 +3162,612 @@
     const btn = $("#btn-save-batch");
     btn.disabled = checked === 0;
     btn.textContent = checked > 0 ? t("btnSaveBatchCount", checked) : t("btnSaveBatch");
+  }
+
+  // ==================== ISOLATED CNS BENCHMARKS MODULE ====================
+  function cnsBadgeClass(code) {
+    if (code === "XINN") return "flagship";
+    if (code === "CELL") return "cns-cell";
+    if (code === "NATURE") return "cns-nature";
+    if (code === "SCIENCE") return "cns-science";
+    return "";
+  }
+
+  function cnsSignalLabel(sig) {
+    if (sig === "high_opportunity") return t("sigHighOpportunity");
+    if (sig === "opportunity") return t("sigOpportunity");
+    if (sig === "strong_presence") return t("sigStrongPresence");
+    return t("sigActive");
+  }
+
+  function bindCnsControls() {
+    $("#btn-refresh-cns").addEventListener("click", triggerCnsRefresh);
+    $("#btn-sync-cns-empty").addEventListener("click", triggerCnsRefresh);
+
+    // Head-to-Head filters
+    $("#cns-year-from").addEventListener("change", (e) => {
+      state.cnsH2hFilters.yearFrom = e.target.value;
+      if (Number(state.cnsH2hFilters.yearFrom) > Number(state.cnsH2hFilters.yearTo)) {
+        state.cnsH2hFilters.yearTo = state.cnsH2hFilters.yearFrom;
+        $("#cns-year-to").value = state.cnsH2hFilters.yearTo;
+      }
+      state.dirtyViews.add("cns-h2h");
+      loadCnsH2hPanel();
+    });
+    $("#cns-year-to").addEventListener("change", (e) => {
+      state.cnsH2hFilters.yearTo = e.target.value;
+      if (Number(state.cnsH2hFilters.yearTo) < Number(state.cnsH2hFilters.yearFrom)) {
+        state.cnsH2hFilters.yearFrom = state.cnsH2hFilters.yearTo;
+        $("#cns-year-from").value = state.cnsH2hFilters.yearFrom;
+      }
+      state.dirtyViews.add("cns-h2h");
+      loadCnsH2hPanel();
+    });
+    $$(".cns-comp-check").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const checked = $$(".cns-comp-check:checked").map((el) => el.value);
+        if (!checked.length) {
+          cb.checked = true;
+          return;
+        }
+        state.cnsH2hFilters.competitors = checked;
+        state.dirtyViews.add("cns-h2h");
+        loadCnsH2hPanel();
+      });
+    });
+
+    $$("#cns-left-mode-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-left-mode-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsLeftMode = btn.dataset.mode;
+        if (state.cnsH2hData) renderCnsLeftChart(state.cnsH2hData);
+      });
+    });
+
+    $$("#cns-right-mode-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-right-mode-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsRightMode = btn.dataset.mode;
+        if (state.cnsH2hData) renderCnsRightChart(state.cnsH2hData);
+      });
+    });
+
+    // Frontiers filters
+    $("#cns-fr-journal").addEventListener("change", (e) => {
+      state.cnsFrontiersFilters.journal = e.target.value;
+      loadCnsFrontiersPanel();
+    });
+    $("#cns-fr-field").addEventListener("change", (e) => {
+      state.cnsFrontiersFilters.field = e.target.value;
+      loadCnsFrontiersPanel();
+    });
+    $("#cns-fr-whitespace").addEventListener("change", (e) => {
+      state.cnsFrontiersFilters.onlyWhitespace = e.target.checked;
+      loadCnsFrontiersPanel();
+    });
+
+    // CNS Top Papers filters
+    let cnsSearchTimer = null;
+    $("#cns-paper-search").addEventListener("input", (e) => {
+      clearTimeout(cnsSearchTimer);
+      cnsSearchTimer = setTimeout(() => {
+        state.cnsPaperState.q = e.target.value;
+        state.cnsPaperState.page = 1;
+        loadCnsTopPapersPanel();
+      }, 240);
+    });
+    $("#cns-paper-journal").addEventListener("change", (e) => {
+      state.cnsPaperState.journal = e.target.value;
+      state.cnsPaperState.page = 1;
+      loadCnsTopPapersPanel();
+    });
+    $("#cns-paper-year").addEventListener("change", (e) => {
+      state.cnsPaperState.year = e.target.value;
+      state.cnsPaperState.page = 1;
+      loadCnsTopPapersPanel();
+    });
+    $("#cns-paper-field").addEventListener("change", (e) => {
+      state.cnsPaperState.field = e.target.value;
+      state.cnsPaperState.page = 1;
+      loadCnsTopPapersPanel();
+    });
+    $("#cns-paper-prev").addEventListener("click", () => {
+      if (state.cnsPaperState.page > 1) {
+        state.cnsPaperState.page -= 1;
+        loadCnsTopPapersPanel();
+      }
+    });
+    $("#cns-paper-next").addEventListener("click", () => {
+      state.cnsPaperState.page += 1;
+      loadCnsTopPapersPanel();
+    });
+  }
+
+  function renderCnsSyncStatus(st) {
+    state.cnsStatus = st;
+    const dot = $("#cns-sync-dot");
+    const statusText = $("#cns-sync-status-text");
+    const btn = $("#btn-refresh-cns");
+    const btnLbl = $("#btn-refresh-cns-label");
+    const strip = $("#cns-progress-strip");
+    const run = st.latest_run;
+    const cache = st.cache || {};
+    const inCns = CNS_VIEWS.has(state.activeView);
+
+    if (st.is_running) {
+      const pct = run?.progress_pct ?? 10;
+      dot.className = "live-dot syncing";
+      statusText.textContent = t("cnsSyncRunning", run?.step_label);
+      btn.disabled = true;
+      btn.classList.add("is-syncing");
+      btnLbl.textContent = t("btnRefreshingCns");
+      strip.hidden = !inCns;
+      $("#cns-progress-label").textContent = t("cnsSyncRunning", run?.step_label);
+      $("#cns-progress-pct").textContent = `${pct}%`;
+      $("#cns-progress-fill").style.width = `${pct}%`;
+      return;
+    }
+
+    btn.disabled = false;
+    btn.classList.remove("is-syncing");
+    btnLbl.textContent = t("btnRefreshCns");
+    strip.hidden = true;
+
+    if (run && run.status === "failed" && !cache.journals_count) {
+      dot.className = "live-dot idle";
+      statusText.textContent = t("cnsSyncFailed");
+    } else if (cache.last_synced_at && cache.journals_count > 0) {
+      dot.className = "live-dot";
+      statusText.textContent = t(
+        "cnsSyncSynced",
+        formatLocalSyncTime(cache.last_synced_at),
+        cache.topics_count,
+        cache.top_papers_count
+      );
+    } else {
+      dot.className = "live-dot idle";
+      statusText.textContent = t("cnsSyncNever");
+    }
+  }
+
+  async function loadCnsStatus() {
+    try {
+      const st = await apiGet("/api/cns/status");
+      renderCnsSyncStatus(st);
+      if (st.is_running && !state.cnsSyncPollTimer) startCnsPolling();
+    } catch (err) {
+      console.error("Failed to fetch CNS status:", err);
+    }
+  }
+
+  function startCnsPolling() {
+    if (state.cnsSyncPollTimer) clearInterval(state.cnsSyncPollTimer);
+    state.cnsSyncPollTimer = setInterval(async () => {
+      try {
+        const st = await apiGet("/api/cns/status");
+        renderCnsSyncStatus(st);
+        if (!st.is_running) {
+          clearInterval(state.cnsSyncPollTimer);
+          state.cnsSyncPollTimer = null;
+          CNS_VIEWS.forEach((v) => state.dirtyViews.add(v));
+          if (CNS_VIEWS.has(state.activeView)) renderActiveView();
+        }
+      } catch (err) {
+        console.error("CNS polling error:", err);
+      }
+    }, 1000);
+  }
+
+  async function triggerCnsRefresh() {
+    const btn = $("#btn-refresh-cns");
+    btn.disabled = true;
+    btn.classList.add("is-syncing");
+    $("#btn-refresh-cns-label").textContent = t("btnRefreshingCns");
+    $("#cns-sync-dot").className = "live-dot syncing";
+    if (CNS_VIEWS.has(state.activeView)) $("#cns-progress-strip").hidden = false;
+
+    try {
+      const resp = await fetch("/api/cns/sync", { method: "POST" });
+      if (!resp.ok) throw new Error(`CNS sync failed (${resp.status})`);
+      await loadCnsStatus();
+      startCnsPolling();
+    } catch (err) {
+      console.error(err);
+      btn.disabled = false;
+      btn.classList.remove("is-syncing");
+      $("#btn-refresh-cns-label").textContent = t("btnRefreshCns");
+      $("#cns-progress-strip").hidden = true;
+      $("#cns-sync-dot").className = "live-dot idle";
+      $("#cns-sync-status-text").textContent = t("cnsSyncFailed");
+    }
+  }
+
+  // ==================== VIEW 10: CNS -> HEAD-TO-HEAD ====================
+  async function loadCnsH2hPanel() {
+    const p = new URLSearchParams({
+      year_from: state.cnsH2hFilters.yearFrom,
+      year_to: state.cnsH2hFilters.yearTo,
+      competitors: state.cnsH2hFilters.competitors.join(","),
+    });
+    const data = await apiGet("/api/cns/head-to-head", p);
+    state.cnsH2hData = data;
+    if (data.status) renderCnsSyncStatus(data.status);
+
+    $("#cns-empty-banner").hidden = data.has_data;
+    const k = data.kpis;
+    const span = data.mature_span || "";
+
+    $("#th-cns-c50").textContent = t("thCnsHigh50", span);
+    $("#th-cns-c100").textContent = t("thCnsHigh100", span);
+
+    const kpiBox = $("#cns-h2h-kpis");
+    kpiBox.innerHTML = `
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipCnsHigh50"))}">
+        <div class="kpi-label"><span>${esc(t("kpiCnsCited50", span))}<i class="info-dot">i</i></span><span class="kpi-chip">${esc(t("kpiCnsChip", k.cns_cited_50_pct))}</span></div>
+        <div class="kpi-value" data-count-to="${k.xinn_cited_50_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(k.xinn_cited_50_pct)}</div>
+        <div class="kpi-sub">${esc(t("kpiCnsCited50Sub", fmtNum(k.xinn_cited_50_count), fmtNum(k.xinn_mature_total)))}</div>
+      </div>
+      <div class="kpi-card" data-tip="${esc(t("tipCnsHigh100"))}">
+        <div class="kpi-label"><span>${esc(t("kpiCnsCited100", span))}<i class="info-dot">i</i></span><span class="kpi-chip chip-navy">${esc(t("kpiCnsChip", k.cns_cited_100_pct))}</span></div>
+        <div class="kpi-value" data-count-to="${k.xinn_cited_100_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(k.xinn_cited_100_pct)}</div>
+        <div class="kpi-sub">${esc(t("kpiCnsCited100Sub", fmtNum(k.xinn_cited_100_count), fmtNum(k.xinn_mature_total)))}</div>
+      </div>
+      <div class="kpi-card" data-tip="${esc(t("tipCnsCollab"))}">
+        <div class="kpi-label"><span>${esc(t("kpiCnsCollab"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-sky">${esc(t("kpiCnsCollabChip", k.cns_multi_country_pct))}</span></div>
+        <div class="kpi-value" data-count-to="${k.xinn_multi_country_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(k.xinn_multi_country_pct)}</div>
+        <div class="kpi-sub">${esc(t("kpiCnsCollabSub"))}</div>
+      </div>
+      <div class="kpi-card" data-tip="${esc(t("tipCnsOa"))}">
+        <div class="kpi-label"><span>${esc(t("kpiCnsOa"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-blue">${esc(t("kpiCnsOaChip", k.cns_oa_pct))}</span></div>
+        <div class="kpi-value" data-count-to="${k.xinn_oa_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(k.xinn_oa_pct)}</div>
+        <div class="kpi-sub">${esc(t("kpiCnsOaSub"))}</div>
+      </div>
+    `;
+    animateCounters(kpiBox);
+
+    renderCnsLeftChart(data);
+    renderCnsRightChart(data);
+
+    // Exact Full-Census Scorecard Table
+    const tbody = $("#table-cns-scorecard tbody");
+    tbody.innerHTML = (data.scorecard || [])
+      .map(
+        (s) => `
+        <tr class="${s.is_innovation ? "row-selected" : ""}">
+          <td style="white-space:nowrap">
+            <span class="journal-badge ${cnsBadgeClass(s.code)}">${esc(s.code)}</span>
+            <strong>${esc(s.name)}</strong>
+          </td>
+          <td class="num">${fmtNum(s.avg_annual_papers)}</td>
+          <td class="num">${fmtNum(s.peer_reviewed_total)}</td>
+          <td class="num" title="${fmtNum(s.cited_50_count)} / ${fmtNum(s.mature_peer_reviewed)}">
+            <span class="cite-count-pill ${s.is_innovation ? "high" : ""}">${fmtPct(s.cited_50_pct)}</span>
+            <span style="color:#6c7d99;font-size:11px;">(${fmtNum(s.cited_50_count)})</span>
+          </td>
+          <td class="num" title="${fmtNum(s.cited_100_count)} / ${fmtNum(s.mature_peer_reviewed)}">
+            <strong>${fmtPct(s.cited_100_pct)}</strong>
+            <span style="color:#6c7d99;font-size:11px;">(${fmtNum(s.cited_100_count)})</span>
+          </td>
+          <td class="num">
+            <div class="mini-bar-cell">
+              <span>${fmtPct(s.multi_country_pct)}</span>
+              <span class="mini-bar-track"><span class="mini-bar-fill" style="width:${s.multi_country_pct}%;background:${CNS_COLORS[s.code] || "#1E4FD8"}"></span></span>
+            </div>
+          </td>
+          <td class="num">${fmtPct(s.oa_pct)}</td>
+          <td class="num">${s.h_index !== null && s.h_index !== undefined ? fmtNum(s.h_index) : "—"}</td>
+        </tr>
+      `
+      )
+      .join("");
+  }
+
+  function renderCnsLeftChart(data) {
+    const is100 = state.cnsLeftMode === "cited100";
+    $("#cns-left-chart-title").textContent = is100 ? t("cardCnsHigh100Title") : t("cardCnsHighImpactTitle");
+    $("#cns-left-chart-desc").textContent = is100 ? t("cardCnsHigh100Desc") : t("cardCnsHighImpactDesc");
+
+    const years = (data.mature_years || []).map(String);
+    const seriesList = is100 ? data.cited100_series || [] : data.cited50_series || [];
+
+    getChart("chart-cns-if-trend").setOption({
+      tooltip: { trigger: "axis", valueFormatter: (v) => `${v}%` },
+      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
+      toolbox: toolboxSave(is100 ? "cns_100plus_cited_share" : "cns_50plus_cited_share"),
+      grid: { top: 44, left: 52, right: 28, bottom: 56 },
+      xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+      yAxis: {
+        type: "value",
+        max: 100,
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { formatter: "{value}%", color: "#6C7D99" },
+      },
+      series: seriesList.map((s) => ({
+        name: s.name,
+        type: "line",
+        smooth: false,
+        symbolSize: s.is_innovation ? 9 : 7,
+        itemStyle: { color: CNS_COLORS[s.code] || PALETTE.primary, borderColor: "#FFFFFF", borderWidth: 2 },
+        lineStyle: { width: s.is_innovation ? 3.5 : 2.5, color: CNS_COLORS[s.code] || PALETTE.primary },
+        data: s.values,
+      })),
+    }, true);
+  }
+
+  function renderCnsRightChart(data) {
+    const isCollab = state.cnsRightMode === "collab";
+    $("#cns-right-chart-title").textContent = isCollab ? t("cardCnsCollabTitle") : t("cardCnsVolTitle");
+    $("#cns-right-chart-desc").textContent = isCollab ? t("cardCnsCollabDesc") : t("cardCnsVolDesc");
+
+    const years = (data.years || []).map(String);
+    const ch = getChart("chart-cns-right");
+    if (isCollab) {
+      ch.setOption({
+        tooltip: { trigger: "axis", valueFormatter: (v) => `${v}%` },
+        legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
+        toolbox: toolboxSave("cns_multi_country_collab"),
+        grid: { top: 44, left: 52, right: 24, bottom: 56 },
+        xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+        yAxis: {
+          type: "value",
+          max: 100,
+          splitLine: { lineStyle: { color: "#EEF3FA" } },
+          axisLabel: { formatter: "{value}%", color: "#6C7D99" },
+        },
+        series: (data.collab_series || []).map((s) => ({
+          name: s.name,
+          type: "line",
+          smooth: true,
+          symbolSize: s.is_innovation ? 9 : 7,
+          itemStyle: { color: CNS_COLORS[s.code] || PALETTE.primary },
+          lineStyle: { width: s.is_innovation ? 3.5 : 2.3, color: CNS_COLORS[s.code] || PALETTE.primary },
+          data: s.values,
+        })),
+      }, true);
+    } else {
+      ch.setOption({
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+        legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
+        toolbox: toolboxSave("cns_annual_volume"),
+        grid: { top: 44, left: 56, right: 24, bottom: 56 },
+        xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+        yAxis: {
+          type: "value",
+          name: t("axisPapers"),
+          nameGap: 14,
+          nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
+          splitLine: { lineStyle: { color: "#EEF3FA" } },
+          axisLabel: { color: "#6C7D99" },
+        },
+        series: (data.volume_series || []).map((s) => ({
+          name: s.name,
+          type: "bar",
+          barMaxWidth: 18,
+          itemStyle: { color: CNS_COLORS[s.code] || PALETTE.primary, borderRadius: [4, 4, 0, 0] },
+          data: s.values,
+        })),
+      }, true);
+    }
+  }
+
+  // ==================== VIEW 11: CNS -> RESEARCH FRONTIERS ====================
+  async function loadCnsFrontiersPanel() {
+    const p = new URLSearchParams({
+      journal: state.cnsFrontiersFilters.journal,
+      only_whitespace: String(state.cnsFrontiersFilters.onlyWhitespace),
+    });
+    if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
+
+    const data = await apiGet("/api/cns/frontiers", p);
+
+    // Populate Field filter dropdown preserving selection
+    const fSel = $("#cns-fr-field");
+    const curF = state.cnsFrontiersFilters.field;
+    fSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+    fSel.value = curF;
+
+    const s = data.summary;
+    const kpiBox = $("#cns-frontiers-kpis");
+    kpiBox.innerHTML = `
+      <div class="kpi-card kpi-card-featured">
+        <div class="kpi-label"><span>${esc(t("kpiFrWhitespace"))}</span><span class="kpi-chip">${esc(t("kpiFrWhitespaceTag"))}</span></div>
+        <div class="kpi-value" data-count-to="${s.whitespace_count}" data-count-decimals="0">${fmtNum(s.whitespace_count)}</div>
+        <div class="kpi-sub">${esc(t("kpiFrWhitespaceSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiFrTotal"))}</span><span class="kpi-chip chip-blue">2024–2026</span></div>
+        <div class="kpi-value" data-count-to="${s.total_topics}" data-count-decimals="0">${fmtNum(s.total_topics)}</div>
+        <div class="kpi-sub">${esc(t("kpiFrTotalSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiFrFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_growth_pct !== null ? `+${s.fastest_growth_pct}%` : "—"}</span></div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;">${esc(s.fastest_topic || "—")}</div>
+        <div class="kpi-sub">${esc(t("kpiFrFastestSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiFrCovered"))}</span><span class="kpi-chip chip-sky">XINN</span></div>
+        <div class="kpi-value">${s.covered_count} / ${s.total_topics}</div>
+        <div class="kpi-sub">${esc(t("kpiFrCoveredSub"))}</div>
+      </div>
+    `;
+    animateCounters(kpiBox);
+
+    // Chart 1: Top 15 Hottest CNS Research Frontiers (stacked Cell / Nature / Science)
+    const top15 = (data.topics || []).slice(0, 15).reverse();
+    getChart("chart-cns-topics").setOption({
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
+      toolbox: toolboxSave("cns_top_research_frontiers"),
+      grid: { top: 18, left: 215, right: 32, bottom: 52 },
+      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      yAxis: {
+        type: "category",
+        data: top15.map((r) => r.topic_name),
+        axisLabel: { fontSize: 11, color: "#1A2332", width: 200, overflow: "truncate" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+      },
+      series: [
+        { name: "Cell", type: "bar", stack: "cns", barMaxWidth: 18, itemStyle: { color: CNS_COLORS.CELL }, data: top15.map((r) => r.cell_count) },
+        { name: "Nature", type: "bar", stack: "cns", barMaxWidth: 18, itemStyle: { color: CNS_COLORS.NATURE }, data: top15.map((r) => r.nature_count) },
+        { name: "Science", type: "bar", stack: "cns", barMaxWidth: 18, itemStyle: { color: CNS_COLORS.SCIENCE, borderRadius: [0, 5, 5, 0] }, data: top15.map((r) => r.science_count) },
+      ],
+    }, true);
+
+    // Chart 2: Commissioning White-Space Radar Scatter
+    const withGrowth = (data.topics || []).filter((r) => r.growth_pct !== null);
+    const whitePts = withGrowth
+      .filter((r) => r.xinn_count <= 2)
+      .map((r) => ({ value: [r.active_cns_count, r.growth_pct], raw: r }));
+    const covPts = withGrowth
+      .filter((r) => r.xinn_count >= 3)
+      .map((r) => ({ value: [r.active_cns_count, r.growth_pct], raw: r }));
+
+    getChart("chart-cns-radar").setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: (pt) => {
+          const r = pt.data.raw;
+          return `<strong>${esc(r.topic_name)}</strong><br/>
+            ${esc(r.field_name)}<br/>
+            CNS (2024–26): <b>${r.cns_recent_count}</b> (Cell ${r.cell_count} · Nature ${r.nature_count} · Science ${r.science_count})<br/>
+            3-Yr Growth: <b>${r.growth_pct > 0 ? "+" : ""}${r.growth_pct}%</b><br/>
+            The Innovation: <b>${r.xinn_count}</b> ${esc(t("papersUnit"))}`;
+        },
+      },
+      legend: { bottom: 0, itemWidth: 12, itemHeight: 12, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
+      toolbox: toolboxSave("cns_whitespace_radar"),
+      grid: { top: 36, left: 56, right: 28, bottom: 64 },
+      xAxis: {
+        type: "value",
+        name: t("axisCnsRecent"),
+        nameLocation: "middle",
+        nameGap: 26,
+        nameTextStyle: { fontSize: 11.5, color: "#6C7D99" },
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { color: "#6C7D99" },
+      },
+      yAxis: {
+        type: "value",
+        name: t("axisGrowthPct"),
+        nameGap: 14,
+        nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { formatter: "{value}%", color: "#6C7D99" },
+      },
+      series: [
+        {
+          name: t("legendWhiteSpace"),
+          type: "scatter",
+          symbolSize: (val) => Math.max(10, Math.min(26, Math.sqrt(val[0]) * 1.9)),
+          itemStyle: { color: "rgba(217, 119, 6, 0.82)", borderColor: "#FFFFFF", borderWidth: 1.5 },
+          data: whitePts,
+        },
+        {
+          name: t("legendCovered"),
+          type: "scatter",
+          symbolSize: (val) => Math.max(10, Math.min(26, Math.sqrt(val[0]) * 1.9)),
+          itemStyle: { color: "rgba(30, 79, 216, 0.85)", borderColor: "#FFFFFF", borderWidth: 1.5 },
+          data: covPts,
+        },
+      ],
+    }, true);
+
+    // Table
+    const tbody = $("#table-cns-frontiers tbody");
+    tbody.innerHTML = (data.topics || [])
+      .map((r) => {
+        const gHtml =
+          r.growth_pct === null
+            ? `<span style="color:#94a3b8">—</span>`
+            : `<span class="kpi-chip ${r.growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${r.growth_pct >= 0 ? "+" : ""}${r.growth_pct}%</span>`;
+        return `
+          <tr>
+            <td><strong>${esc(r.topic_name)}</strong></td>
+            <td><span class="tag">${esc(r.field_name)}</span></td>
+            <td class="num"><strong>${fmtNum(r.active_cns_count)}</strong></td>
+            <td class="num">${gHtml}</td>
+            <td class="num" style="color:#475874;font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
+            <td class="num"><strong>${r.xinn_count}</strong></td>
+            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  // ==================== VIEW 12: CNS -> TOP PAPERS WATCHLIST ====================
+  async function loadCnsTopPapersPanel() {
+    const p = new URLSearchParams({
+      journal: state.cnsPaperState.journal,
+      page: String(state.cnsPaperState.page),
+      page_size: String(state.cnsPaperState.pageSize),
+    });
+    if (state.cnsPaperState.q) p.set("q", state.cnsPaperState.q);
+    if (state.cnsPaperState.year) p.set("year", state.cnsPaperState.year);
+    if (state.cnsPaperState.field) p.set("field", state.cnsPaperState.field);
+
+    const data = await apiGet("/api/cns/top-papers", p);
+
+    const yrSel = $("#cns-paper-year");
+    const curYr = state.cnsPaperState.year;
+    yrSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllYears"))}</option>` +
+      (data.years || []).map((y) => `<option value="${y}">${y}</option>`).join("");
+    yrSel.value = curYr;
+
+    const fSel = $("#cns-paper-field");
+    const curF = state.cnsPaperState.field;
+    fSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+    fSel.value = curF;
+
+    $("#th-cns-paper-ytd").textContent = t("thYtdCites", 2026);
+    $("#cns-paper-count-label").textContent = t("cnsShowing", data.items.length, fmtNum(data.total));
+    $("#cns-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
+    $("#cns-paper-prev").disabled = data.page <= 1;
+    $("#cns-paper-next").disabled = data.page >= data.pages;
+
+    const tbody = $("#table-cns-papers tbody");
+    if (!data.items.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsPapers"))}</td></tr>`;
+      return;
+    }
+
+    const isZh = window.I18N.lang === "zh";
+    tbody.innerHTML = data.items
+      .map((r) => {
+        const regTags = (r.countries || [])
+          .slice(0, 3)
+          .map((c) => `<span class="tag">${esc(isZh ? c.name_zh : c.code)}</span>`)
+          .join("");
+        const extra = (r.countries || []).length > 3 ? `<span class="tag">+${r.countries.length - 3}</span>` : "";
+        const insts = (r.institutions || []).slice(0, 2).join(" · ");
+        return `
+          <tr>
+            <td class="num" style="color:#6c7d99;font-weight:700;">${r.rank}</td>
+            <td style="white-space:nowrap"><span class="journal-badge ${cnsBadgeClass(r.journal_code)}">${esc(r.journal_name)}</span></td>
+            <td style="white-space:nowrap">${esc(r.publication_date || r.publication_year || "—")}</td>
+            <td>
+              <div class="pub-title">
+                ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
+              </div>
+              <div class="pub-zh">
+                ${r.topic_name ? `<span class="tag tag-info">${esc(r.topic_name)}</span>` : ""}
+                ${insts ? ` <span class="pub-inst" style="display:inline;margin-left:6px;">${esc(insts)}</span>` : ""}
+              </div>
+            </td>
+            <td><div class="tag-list">${regTags}${extra || (!regTags ? "—" : "")}</div></td>
+            <td class="num">${fmtNum(r.cites_ytd)}</td>
+            <td class="num"><span class="cite-count-pill ${r.cited_by_count >= 500 ? "high" : ""}">${fmtNum(r.cited_by_count)}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
   }
 
   document.addEventListener("DOMContentLoaded", init);

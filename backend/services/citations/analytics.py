@@ -1,4 +1,4 @@
-"""Citation analytics, 2-year Impact Factor estimation, impact drivers, and global reach."""
+"""Exact OpenAlex citation analytics, impact drivers, and global reach (zero estimated IFs)."""
 
 from __future__ import annotations
 
@@ -144,48 +144,6 @@ def _detect_reference_years(rows: list[sqlite3.Row]) -> tuple[int, int]:
     return full_year, ytd_year
 
 
-def compute_two_year_if(
-    rows: list[sqlite3.Row],
-    target_year: int,
-    *,
-    min_citable_items: int = 5,
-) -> dict[str, Any]:
-    """Clarivate-style 2-Year IF estimate on OpenAlex yearly citation counts.
-
-    Formula for target year Y:
-        numerator   = citations received in year Y by ALL published items from Y-2 and Y-1
-        denominator = count of citable items (Original Research + Review & Synthesis) published in Y-2 and Y-1
-    """
-    window_years = {target_year - 2, target_year - 1}
-    window_rows = [
-        r
-        for r in rows
-        if r["issue_year"] in window_years and not r["is_planned"]
-    ]
-    citable_items = sum(1 for r in window_rows if r["macro_category"] in CITABLE_MACROS)
-    matched_items = sum(1 for r in window_rows if r["matched"] == 1)
-
-    yr_key = str(target_year)
-    cites_in_year = 0
-    for r in window_rows:
-        if r["matched"] == 1:
-            cby = _safe_json_dict(r["counts_by_year_json"])
-            cites_in_year += cby.get(yr_key, 0)
-
-    eligible = citable_items >= min_citable_items and matched_items > 0
-    est_if = round(cites_in_year / citable_items, 2) if eligible else None
-
-    return {
-        "year": target_year,
-        "est_if": est_if,
-        "cites_in_year": cites_in_year,
-        "citable_items": citable_items,
-        "total_items_window": len(window_rows),
-        "matched_items_window": matched_items,
-        "eligible": eligible,
-    }
-
-
 def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
     cache = get_citation_cache_stats(conn)
     latest_run = get_latest_sync_run(conn)
@@ -231,33 +189,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         params,
     ).fetchall()
 
-    # For 2-year IF calculations we need full multi-year history of the selected journal scope
-    if_filter = DashboardFilter(
-        year_from=None,
-        year_to=None,
-        journals=f.journals,
-        macro_category=None,
-        include_planned=False,
-    )
-    if_where, if_params = _build_where(if_filter, "p")
-    history_rows = conn.execute(
-        f"""
-        SELECT p.id, p.journal_id, p.journal_name, p.journal_code,
-               j.display_order, j.is_flagship, j.launch_year,
-               p.issue_year, p.is_planned, p.macro_category,
-               COALESCE(pc.matched, 0) AS matched,
-               COALESCE(pc.cited_by_count, 0) AS cited_by_count,
-               pc.counts_by_year_json
-        FROM publications p
-        JOIN journals j ON j.id = p.journal_id
-        LEFT JOIN publication_citations pc ON pc.doi = p.doi
-        {if_where}
-        ORDER BY j.display_order ASC
-        """,
-        if_params,
-    ).fetchall()
-
-    full_year, ytd_year = _detect_reference_years(history_rows)
+    full_year, ytd_year = _detect_reference_years(filtered_rows)
 
     matched_rows = [r for r in filtered_rows if r["matched"] == 1]
     total_papers = len(filtered_rows)
@@ -278,39 +210,10 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
     affiliated_rows = [r for r in matched_rows if len(_safe_json_list(r["countries_json"])) > 0]
     intl_count = sum(1 for r in affiliated_rows if r["is_international"] == 1)
 
-    # Determine primary scope for the headline 2-Yr IF card & trend chart:
-    # When viewing "All 15 Journals", highlight the Flagship so newer sister journals don't dilute its headline IF.
-    # When filtering to a specific journal, show that journal's own IF!
-    distinct_journals = sorted({(r["display_order"], r["journal_id"], r["journal_name"], r["is_flagship"]) for r in history_rows})
-    if len(distinct_journals) == 1:
-        _, target_jid, target_jname, _ = distinct_journals[0]
-        if_scope_rows = [r for r in history_rows if r["journal_id"] == target_jid]
-        if_scope_label = target_jname
-        if_scope_is_flagship = bool(distinct_journals[0][3])
-    else:
-        flagship_rows = [r for r in history_rows if r["is_flagship"] == 1]
-        if flagship_rows:
-            if_scope_rows = flagship_rows
-            if_scope_label = "The Innovation (Flagship)"
-            if_scope_is_flagship = True
-        else:
-            if_scope_rows = history_rows
-            if_scope_label = "Selected Journals"
-            if_scope_is_flagship = False
-
-    min_pub_yr = min((r["issue_year"] for r in if_scope_rows if r["issue_year"]), default=2020)
-    trend_start = max(2022, min_pub_yr + 2)
-    if_trend = []
-    for yr in range(trend_start, ytd_year + 1):
-        res = compute_two_year_if(if_scope_rows, yr)
-        res["is_ytd"] = yr == ytd_year
-        if_trend.append(res)
-
-    if_full = compute_two_year_if(if_scope_rows, full_year)
-    if_ytd = compute_two_year_if(if_scope_rows, ytd_year)
-
-    # Calendar-year citations received across filtered papers (for sparklines & growth view)
+    # Calendar-year exact citations accrued across filtered papers (Flagship vs. Sister Journals)
     cites_by_cal_year: Counter[int] = Counter()
+    flag_cites_by_year: Counter[int] = Counter()
+    sis_cites_by_year: Counter[int] = Counter()
     for r in matched_rows:
         cby = _safe_json_dict(r["counts_by_year_json"])
         for yr_s, cnt in cby.items():
@@ -318,32 +221,51 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
                 y = int(yr_s)
                 if 2020 <= y <= ytd_year:
                     cites_by_cal_year[y] += cnt
+                    if r["is_flagship"] == 1:
+                        flag_cites_by_year[y] += cnt
+                    else:
+                        sis_cites_by_year[y] += cnt
 
     citations_by_year = [
-        {"year": y, "citations": cites_by_cal_year.get(y, 0), "is_ytd": y == ytd_year}
+        {
+            "year": y,
+            "citations": cites_by_cal_year.get(y, 0),
+            "flagship": flag_cites_by_year.get(y, 0),
+            "sister": sis_cites_by_year.get(y, 0),
+            "is_ytd": y == ytd_year,
+        }
         for y in range(2020, ytd_year + 1)
     ]
 
-    # Per-journal citation & IF scorecard
+    cites_ytd_total = cites_by_cal_year.get(ytd_year, 0)
+    cites_prev_total = cites_by_cal_year.get(full_year, 0)
+    cites_yoy_pct = (
+        round(((cites_ytd_total - cites_prev_total) / cites_prev_total) * 100.0, 1)
+        if cites_prev_total > 0
+        else None
+    )
+
+    # Per-journal exact citation scorecard (100% verifiable OpenAlex counts — zero IF estimation)
     by_j_filtered: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for r in filtered_rows:
         by_j_filtered[r["journal_id"]].append(r)
-
-    by_j_history: dict[int, list[sqlite3.Row]] = defaultdict(list)
-    for r in history_rows:
-        by_j_history[r["journal_id"]].append(r)
 
     journals_meta = conn.execute(
         "SELECT id, name, short_code, display_order, is_flagship, launch_year FROM journals ORDER BY display_order ASC"
     ).fetchall()
 
     journals_scorecard: list[dict[str, Any]] = []
+    ytd_key = str(ytd_year)
+    full_key = str(full_year)
     for j in journals_meta:
         j_rows = by_j_filtered.get(j["id"], [])
         if not j_rows:
             continue
         j_matched = [r for r in j_rows if r["matched"] == 1]
         j_cites = [r["cited_by_count"] for r in j_matched]
+        j_cites_ytd = sum(_safe_json_dict(r["counts_by_year_json"]).get(ytd_key, 0) for r in j_matched)
+        j_cites_prev = sum(_safe_json_dict(r["counts_by_year_json"]).get(full_key, 0) for r in j_matched)
+        j_high50 = sum(1 for c in j_cites if c >= 50)
         j_mature = [
             r for r in j_matched
             if r["issue_year"] is not None and r["issue_year"] <= full_year and not r["is_planned"]
@@ -351,10 +273,6 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         j_uncited_mature = sum(1 for r in j_mature if r["cited_by_count"] == 0)
         j_affil = [r for r in j_matched if len(_safe_json_list(r["countries_json"])) > 0]
         j_intl = sum(1 for r in j_affil if r["is_international"] == 1)
-
-        j_hist = by_j_history.get(j["id"], [])
-        j_if_full = compute_two_year_if(j_hist, full_year)
-        j_if_ytd = compute_two_year_if(j_hist, ytd_year)
 
         journals_scorecard.append(
             {
@@ -368,15 +286,12 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
                 "matched_papers": len(j_matched),
                 "coverage_pct": _pct(len(j_matched), len(j_rows)),
                 "total_citations": sum(j_cites),
+                "cites_ytd": j_cites_ytd,
+                "cites_prev_year": j_cites_prev,
                 "avg_citations": _mean_or_zero(j_cites),
                 "median_citations": _median_or_zero(j_cites),
+                "highly_cited_50": j_high50,
                 "max_citations": max(j_cites) if j_cites else 0,
-                "est_if_full": j_if_full["est_if"],
-                "if_full_cites": j_if_full["cites_in_year"],
-                "if_full_citable": j_if_full["citable_items"],
-                "est_if_ytd": j_if_ytd["est_if"],
-                "if_ytd_cites": j_if_ytd["cites_in_year"],
-                "if_ytd_citable": j_if_ytd["citable_items"],
                 "mature_count": len(j_mature),
                 "uncited_mature_pct": _pct(j_uncited_mature, len(j_mature)) if j_mature else None,
                 "international_reach_pct": _pct(j_intl, len(j_affil)) if j_affil else None,
@@ -386,22 +301,17 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
     return {
         "has_citations": has_citations,
         "status": status,
-        "if_scope_label": if_scope_label,
-        "if_scope_is_flagship": if_scope_is_flagship,
-        "if_years": {"full_year": full_year, "ytd_year": ytd_year},
+        "ref_years": {"full_year": full_year, "ytd_year": ytd_year},
         "kpis": {
             "total_citations": total_citations,
+            "cites_ytd": cites_ytd_total,
+            "cites_prev_year": cites_prev_total,
+            "cites_yoy_pct": cites_yoy_pct,
             "filtered_papers": total_papers,
             "matched_papers": matched_count,
             "coverage_pct": _pct(matched_count, total_papers),
             "avg_citations_per_paper": _mean_or_zero(cite_values),
             "median_citations": _median_or_zero(cite_values),
-            "est_if_full": if_full["est_if"],
-            "if_full_cites": if_full["cites_in_year"],
-            "if_full_citable": if_full["citable_items"],
-            "est_if_ytd": if_ytd["est_if"],
-            "if_ytd_cites": if_ytd["cites_in_year"],
-            "if_ytd_citable": if_ytd["citable_items"],
             "highly_cited_50": highly_cited_50,
             "highly_cited_100": highly_cited_100,
             "uncited_mature_count": uncited_mature,
@@ -411,7 +321,6 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
             "affiliated_papers_count": len(affiliated_rows),
             "international_reach_pct": _pct(intl_count, len(affiliated_rows)) if affiliated_rows else 0.0,
         },
-        "if_trend": if_trend,
         "citations_by_year": citations_by_year,
         "journals_scorecard": journals_scorecard,
     }
@@ -655,7 +564,6 @@ def get_top_cited_papers(
                 "cited_by_count": r["cited_by_count"],
                 "cites_full_year": cby.get(str(full_year), 0),
                 "cites_ytd_year": cby.get(str(ytd_year), 0),
-                "fwci": r["fwci"],
                 "countries": countries,
                 "institutions": insts,
                 "is_international": bool(r["is_international"]),
