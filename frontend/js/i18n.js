@@ -545,6 +545,23 @@
       insAttentionTitle: (pend, missing) => `${pend} Pending WeChat`,
       insAttentionDesc: (missing) => `${missing} published papers currently have no WeChat date recorded`,
       insActionInspect: "Explore →",
+
+      // Settings Drawer (EN)
+      settingsBtnTip: "Settings (Theme & Language)",
+      settingsTitle: "Settings",
+      settingsSub: "Appearance, language, and workspace preferences",
+      settingsAppearance: "Appearance",
+      settingsAppearanceDesc: "Switch between White & Blue Light mode and Black & Blue Dark mode (all charts adapt automatically)",
+      themeLight: "☀ Light",
+      themeDark: "☾ Dark",
+      themeSystem: "Auto",
+      settingsLanguage: "Language & Translation",
+      settingsLanguageDesc: "Curated editorial glossary + cached deterministic NMT for dynamic CNS topics & titles",
+      settingsI18nLoading: "Checking translation cache...",
+      settingsI18nStatus: (prov, cached) => `Engine: ${prov} · ${cached} dynamic strings cached in SQLite`,
+      settingsLayout: "Workspace Layout",
+      settingsLayoutDesc: "Keep the navigation panel collapsed to maximize chart width",
+      settingsCompactSidebar: "Compact left sidebar",
     },
 
     zh: {
@@ -1088,6 +1105,23 @@
       insAttentionTitle: (pend) => `${pend} 篇待推送稿件`,
       insAttentionDesc: (missing) => `另有 ${missing} 篇已出版文献尚未填写微信推送日期`,
       insActionInspect: "立即查看 →",
+
+      // Settings Drawer (ZH)
+      settingsBtnTip: "设置（深浅主题与语言）",
+      settingsTitle: "系统设置",
+      settingsSub: "外观主题、语言翻译与界面布局偏好",
+      settingsAppearance: "外观主题",
+      settingsAppearanceDesc: "在白蓝浅色与黑蓝深色模式间切换（全部图表自动适配配色）",
+      themeLight: "☀ 浅色",
+      themeDark: "☾ 深色",
+      themeSystem: "跟随系统",
+      settingsLanguage: "语言与动态翻译",
+      settingsLanguageDesc: "学术出版标准词表 + SQLite 持久缓存的确定性神经机器翻译",
+      settingsI18nLoading: "正在检查翻译缓存...",
+      settingsI18nStatus: (prov, cached) => `翻译引擎：${prov} · SQLite 已缓存 ${cached} 条动态译文`,
+      settingsLayout: "界面布局",
+      settingsLayoutDesc: "收起左侧导航栏，为图表与数据表留出更大展示空间",
+      settingsCompactSidebar: "收起左侧导航栏",
     },
   };
 

@@ -188,11 +188,86 @@
     return `${Number(n).toFixed(1)}%`;
   }
 
+  function isDarkTheme() {
+    return document.documentElement.dataset.theme === "dark";
+  }
+
+  function adaptChartOptionForTheme(opt) {
+    if (!opt || typeof opt !== "object") return opt;
+    const dark = isDarkTheme();
+    const saveBg = dark ? "#121418" : "#FFFFFF";
+
+    // Clone shallowly along paths we mutate (preserving formatter functions intact)
+    const walk = (node, parentKey = "") => {
+      if (Array.isArray(node)) return node.map((item) => walk(item, parentKey));
+      if (!node || typeof node !== "object") return node;
+      const out = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (dark && typeof v === "string") {
+          const up = v.toUpperCase();
+          if (k === "color" && parentKey === "itemStyle") {
+            if (up === "#0B2253") out[k] = "#1E40AF";
+            else if (up === "#2563EB") out[k] = "#3B82F6";
+            else if (up === "#C7D8F4") out[k] = "#282C36";
+            else out[k] = v;
+          } else if (k === "borderColor" && up === "#FFFFFF") {
+            out[k] = "#121418";
+          } else if (k === "borderColor" && up === "#6C7D99") {
+            out[k] = "#8A92A3";
+          } else if (k === "color") {
+            if (up === "#1A2332" || up === "#0B2253") out[k] = "#F3F4F6";
+            else if (up === "#475874") out[k] = "#A1A8B6";
+            else if (up === "#6C7D99") out[k] = "#788090";
+            else if (up === "#D6E2F5") out[k] = "#2C303A";
+            else if (up === "#EEF3FA") out[k] = "#1F222A";
+            else out[k] = v;
+          } else {
+            out[k] = v;
+          }
+        } else if (dark && k === "inRange" && v && Array.isArray(v.color) && v.color[0] === "#F8FBFF") {
+          out[k] = { ...v, color: ["#14161B", "#172554", "#1E3A8A", "#1D4ED8", "#3B82F6", "#93C5FD"] };
+        } else {
+          out[k] = walk(v, k);
+        }
+      }
+      return out;
+    };
+
+    const adapted = walk(opt);
+    if (adapted.toolbox?.feature?.saveAsImage) {
+      adapted.toolbox.feature.saveAsImage = {
+        ...adapted.toolbox.feature.saveAsImage,
+        backgroundColor: saveBg,
+      };
+    }
+    if (dark) {
+      if (adapted.tooltip) {
+        adapted.tooltip = {
+          backgroundColor: "#0B0C0F",
+          borderColor: "#2E3340",
+          borderWidth: 1,
+          textStyle: { color: "#F4F5F7", fontSize: 12.5 },
+          ...adapted.tooltip,
+        };
+      }
+      if (adapted.visualMap) {
+        adapted.visualMap = {
+          ...adapted.visualMap,
+          textStyle: { color: "#A1A8B6" },
+        };
+      }
+    }
+    return adapted;
+  }
+
   function getChart(id) {
     const el = document.getElementById(id);
     if (!el) return null;
     if (!state.charts[id]) {
-      state.charts[id] = window.echarts.init(el);
+      const ch = window.echarts.init(el);
+      const rawSetOption = ch.setOption.bind(ch);
+      ch.setOption = (option, ...rest) => rawSetOption(adaptChartOptionForTheme(option), ...rest);
+      state.charts[id] = ch;
     }
     return state.charts[id];
   }
@@ -352,6 +427,31 @@
     $("#right-journal-chart-desc").textContent = isCat ? t("cardRightCatsDesc") : t("cardRightMixDesc");
   }
 
+  function getThemePref() {
+    const saved = window.localStorage.getItem("innovation_theme");
+    return saved === "dark" || saved === "light" || saved === "system" ? saved : "light";
+  }
+
+  function resolveDarkFromPref(pref) {
+    if (pref === "dark") return true;
+    if (pref === "system") {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    }
+    return false;
+  }
+
+  function applyTheme(pref, { rerender = true } = {}) {
+    const mode = pref === "dark" || pref === "light" || pref === "system" ? pref : "light";
+    window.localStorage.setItem("innovation_theme", mode);
+    const dark = resolveDarkFromPref(mode);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    $$("#theme-toggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.themePref === mode));
+    if (rerender) {
+      ALL_VIEWS.forEach((v) => state.dirtyViews.add(v));
+      renderActiveView();
+    }
+  }
+
   function syncLanguageUI() {
     const lang = window.I18N.lang;
     $$("#lang-toggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
@@ -368,13 +468,63 @@
       renderJournalDrawerHeader(state.drawer.journal);
       loadDrawerPublications();
     }
+    if (!$("#settings-drawer").hidden) {
+      loadSettingsI18nStatus();
+    }
+  }
+
+  function setSidebarCollapsed(collapsed) {
+    const shell = $("#app-shell");
+    shell.classList.toggle("sidebar-collapsed", collapsed);
+    window.localStorage.setItem("innovation_sidebar_collapsed", collapsed ? "1" : "0");
+    const chk = $("#chk-compact-sidebar");
+    if (chk) chk.checked = collapsed;
+    setTimeout(() => Object.values(state.charts).forEach((c) => c && c.resize()), 240);
+  }
+
+  async function loadSettingsI18nStatus() {
+    const el = $("#settings-i18n-status");
+    if (!el) return;
+    try {
+      const st = await apiGet("/api/i18n/status");
+      const labels = {
+        azure: "Azure AI Translator F0",
+        deepl: "DeepL API Free",
+        mymemory: "MyMemory NMT (Free)",
+        disabled: "Glossary Only",
+      };
+      const prov = labels[st.provider] || st.provider;
+      el.textContent = t("settingsI18nStatus", prov, fmtNum(st.cache?.cached_count ?? 0));
+    } catch (_err) {
+      el.textContent = t("settingsI18nLoading");
+    }
+  }
+
+  function openSettingsDrawer() {
+    $("#settings-drawer").hidden = false;
+    loadSettingsI18nStatus();
+  }
+
+  function closeSettingsDrawer() {
+    $("#settings-drawer").hidden = true;
   }
 
   async function init() {
-    // Restore collapsed sidebar state
-    if (window.localStorage.getItem("innovation_sidebar_collapsed") === "1") {
-      $("#app-shell").classList.add("sidebar-collapsed");
+    // Restore theme preference before rendering charts
+    const themePref = getThemePref();
+    applyTheme(themePref, { rerender: false });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if (getThemePref() === "system") applyTheme("system", { rerender: true });
+      });
     }
+
+    // Restore collapsed sidebar state
+    const isCollapsed = window.localStorage.getItem("innovation_sidebar_collapsed") === "1";
+    if (isCollapsed) $("#app-shell").classList.add("sidebar-collapsed");
+    const chkCompact = $("#chk-compact-sidebar");
+    if (chkCompact) chkCompact.checked = isCollapsed;
+
     bindUI();
     syncLanguageUI();
     await Promise.all([loadFilterOptions(), loadCitationStatus(), loadCnsStatus()]);
@@ -384,13 +534,26 @@
   function bindUI() {
     // Collapsible sidebar
     $("#btn-collapse-sidebar").addEventListener("click", () => {
-      const shell = $("#app-shell");
-      shell.classList.toggle("sidebar-collapsed");
-      window.localStorage.setItem(
-        "innovation_sidebar_collapsed",
-        shell.classList.contains("sidebar-collapsed") ? "1" : "0"
-      );
-      setTimeout(() => Object.values(state.charts).forEach((c) => c && c.resize()), 240);
+      setSidebarCollapsed(!$("#app-shell").classList.contains("sidebar-collapsed"));
+    });
+
+    // Settings Slide-Over Drawer (top-right gear icon)
+    $("#btn-open-settings").addEventListener("click", openSettingsDrawer);
+    $("#btn-close-settings").addEventListener("click", closeSettingsDrawer);
+    $("#settings-drawer").addEventListener("click", (e) => {
+      if (e.target === $("#settings-drawer")) closeSettingsDrawer();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("#settings-drawer").hidden) closeSettingsDrawer();
+    });
+
+    // Theme segmented control inside Settings
+    $$("#theme-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applyTheme(btn.dataset.themePref));
+    });
+
+    $("#chk-compact-sidebar").addEventListener("change", (e) => {
+      setSidebarCollapsed(e.target.checked);
     });
 
     // Sidebar top-level pillar navigation
@@ -425,7 +588,7 @@
       }
     });
 
-    // Language toggle
+    // Language toggle (inside Settings)
     $$("#lang-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (btn.dataset.lang === window.I18N.lang) return;
@@ -3734,7 +3897,7 @@
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
             <td class="num"><strong>${fmtNum(r.active_cns_count)}</strong></td>
             <td class="num">${gHtml}</td>
-            <td class="num" style="color:#475874;font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
+            <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
             <td class="num"><strong>${r.xinn_count}</strong></td>
             <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
           </tr>
@@ -3810,7 +3973,7 @@
               <div class="pub-title">
                 ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
               </div>
-              ${zhTitle ? `<div class="pub-zh" style="margin-bottom:3px;color:#334155;">${esc(zhTitle)}</div>` : ""}
+              ${zhTitle ? `<div class="pub-zh" style="margin-bottom:3px;color:var(--text-secondary);">${esc(zhTitle)}</div>` : ""}
               <div class="pub-zh">
                 ${topicLabel ? `<span class="tag tag-info">${esc(topicLabel)}</span>` : ""}
                 ${insts ? ` <span class="pub-inst" style="display:inline;margin-left:6px;">${esc(insts)}</span>` : ""}

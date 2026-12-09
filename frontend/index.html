@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The Innovation — Editorial Analytics</title>
+  <script>
+    (function () {
+      var pref = localStorage.getItem("innovation_theme") || "light";
+      var dark = pref === "dark" || (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
+  </script>
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/vendor/echarts.min.js" defer></script>
   <script src="/js/i18n.js" defer></script>
@@ -134,11 +141,6 @@
         </div>
 
         <div class="topbar-right">
-          <div class="segmented lang-toggle" id="lang-toggle" role="group" aria-label="Language">
-            <button class="seg-btn active" data-lang="en">EN</button>
-            <button class="seg-btn" data-lang="zh">中文</button>
-          </div>
-
           <div class="dropdown-wrap" id="excel-menu-wrap">
             <button class="btn btn-secondary btn-pill" id="btn-excel-menu" aria-haspopup="true" aria-expanded="false">
               <span data-i18n="btnExcelMenu">Excel ▾</span>
@@ -157,6 +159,13 @@
 
           <button class="btn btn-primary btn-pill" id="btn-open-editor">
             <span data-i18n="btnAddPaper">+ Add Paper</span>
+          </button>
+
+          <button class="btn btn-secondary btn-icon-sq" id="btn-open-settings" data-i18n-title="settingsBtnTip" title="Settings (Theme &amp; Language)" aria-label="Settings">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
           </button>
         </div>
       </header>
@@ -1190,6 +1199,59 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Settings Slide-Over Drawer (Appearance, Language, Layout) -->
+  <div class="drawer-backdrop" id="settings-drawer" hidden>
+    <aside class="drawer drawer-narrow" role="dialog" aria-modal="true" aria-labelledby="settings-drawer-title">
+      <div class="drawer-header">
+        <div>
+          <h3 id="settings-drawer-title" data-i18n="settingsTitle">Settings</h3>
+          <p class="drawer-sub" data-i18n="settingsSub">Appearance, language, and workspace preferences</p>
+        </div>
+        <button class="icon-btn" id="btn-close-settings" aria-label="Close">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <!-- Appearance -->
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <div class="settings-section-title" data-i18n="settingsAppearance">Appearance</div>
+            <div class="settings-section-desc" data-i18n="settingsAppearanceDesc">Switch between White &amp; Blue Light mode and Black &amp; Blue Dark mode (all charts adapt automatically)</div>
+          </div>
+          <div class="segmented settings-seg-full" id="theme-toggle" role="group" aria-label="Theme">
+            <button type="button" class="seg-btn active" data-theme-pref="light" data-i18n="themeLight">☀ Light</button>
+            <button type="button" class="seg-btn" data-theme-pref="dark" data-i18n="themeDark">☾ Dark</button>
+            <button type="button" class="seg-btn" data-theme-pref="system" data-i18n="themeSystem">Auto</button>
+          </div>
+        </div>
+
+        <!-- Language & Dynamic Translation -->
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <div class="settings-section-title" data-i18n="settingsLanguage">Language &amp; Translation</div>
+            <div class="settings-section-desc" data-i18n="settingsLanguageDesc">Curated editorial glossary + cached deterministic NMT for dynamic CNS topics &amp; titles</div>
+          </div>
+          <div class="segmented settings-seg-full lang-toggle" id="lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="seg-btn active" data-lang="en">English</button>
+            <button type="button" class="seg-btn" data-lang="zh">简体中文</button>
+          </div>
+          <div class="settings-info-box" id="settings-i18n-status" data-i18n="settingsI18nLoading">Checking translation cache...</div>
+        </div>
+
+        <!-- Workspace Layout -->
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <div class="settings-section-title" data-i18n="settingsLayout">Workspace Layout</div>
+            <div class="settings-section-desc" data-i18n="settingsLayoutDesc">Keep the navigation panel collapsed to maximize chart width</div>
+          </div>
+          <label class="settings-toggle-row">
+            <span data-i18n="settingsCompactSidebar">Compact left sidebar</span>
+            <input type="checkbox" class="toggle-switch" id="chk-compact-sidebar" />
+          </label>
+        </div>
+      </div>
+    </aside>
   </div>
 
   <!-- Excel Upload Modal -->
