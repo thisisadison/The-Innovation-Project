@@ -329,23 +329,30 @@
       citEmptyTitle: "Live citation data has not been synced yet",
       citEmptyDesc: "Pull live citation counts, yearly citation trajectories, and international co-author affiliations for all DOIs via OpenAlex.",
       btnSyncNow: "↻ Sync Live Citations",
+      kpiLiveIfLabel: (yr) => `${yr} Live IF`,
       kpiEstIfLabel: (yr) => `Est. ${yr} IF`,
       kpiOpenAlexEstTag: "OpenAlex",
-      kpiEstIfSub: (ytdYr, ytdVal, cites, citable) =>
-        `${ytdYr} YTD: ${ytdVal} · ${cites} / ${citable} citable`,
+      kpiIfPaceAhead: (pct) => `+${pct}% vs prev`,
+      kpiIfPaceBehind: (pct) => `${pct}% of prev`,
+      kpiLiveIfSubCompare: (prevYr, prevVal, gap) =>
+        gap > 0
+          ? `${prevYr} Final: ${prevVal} · ${gap.toFixed(2)} pts to beat`
+          : `${prevYr} Final: ${prevVal} · +${Math.abs(gap).toFixed(2)} ahead`,
+      kpiLiveIfSubOnly: (cites, citable) => `${cites} cites / ${citable} citable (OpenAlex Est.)`,
       kpiEstIfNoData: "Needs 2+ full publication years (5+ citable papers)",
       kpiTotalCites: "Total Citations",
       kpiIndexedTag: (pct) => `${pct}%`,
-      kpiTotalCitesSub: (matched, total) => `${matched} of ${total} papers matched in OpenAlex`,
+      kpiTotalCitesSub: (ytdYr, ytdCites, matched) =>
+        `+${ytdCites} in ${ytdYr} · ${matched} matched papers`,
       kpiAvgCites: "Avg / Paper",
-      kpiMedianTag: (m) => `Med ${m}`,
-      kpiUncitedSub: (pct, cnt, mature) => `Uncited (>1 yr): ${pct} (${cnt} / ${mature})`,
-      kpiHighlyCited: "Highly Cited",
+      kpiUncitedChip: (pct) => `${pct}% uncited`,
+      kpiAvgCitesSub: (med, citedPct) => `Median ${med} · ${citedPct}% of >1yr papers cited`,
+      kpiHighlyCited: "Breakout (50+)",
       kpiHighlyCited100Tag: (n) => `${n} ≥ 100`,
-      kpiHighlyCitedSub: "Papers earning 50 or more live citations",
+      kpiHighlyCitedSub: "Papers with 50+ cites driving top-end impact",
       kpiIntlReach: "Intl. Reach",
       kpiNonCnTag: "Global",
-      kpiIntlReachSub: (intl, aff) => `${intl} of ${aff} affiliated papers`,
+      kpiIntlReachSub: (intl, aff) => `${intl} of ${aff} papers w/ global co-authors`,
 
       cardIfTrendTitle: "Estimated 2-Year Impact Factor Trend",
       cardIfTrendDesc: "OpenAlex 2-year estimate (citations in year Y ÷ citable items from Y-2 & Y-1)",
@@ -356,8 +363,8 @@
       thIndexedPapers: "Indexed",
       thTotalCites: "Total Citations",
       thAvgCites: "Avg / Paper",
-      thEstIfFull: (yr) => `${yr} Est. IF`,
-      thEstIfYtd: (yr) => `${yr} YTD IF`,
+      thEstIfFull: (yr) => `${yr} Final IF`,
+      thEstIfYtd: (yr) => `${yr} Live IF`,
       thUncitedPct: "Uncited %",
       thIntlReachPct: "Intl. Reach %",
       seriesEstIf: "Est. 2-Yr IF",
@@ -408,11 +415,15 @@
 
       // Citation Tooltips (EN)
       tipCitEstIf:
-        "Clarivate-style 2-year Impact Factor estimated using OpenAlex data: citations received in year Y by ALL papers published in Y-2 and Y-1, divided by citable items (Original Research + Reviews) from Y-2 and Y-1. OpenAlex typically tracks ~10–20% higher than official Web of Science JIF.",
-      tipCitTotal: "Sum of live OpenAlex citations across all matched papers in your current filter scope.",
-      tipCitAvg: "Mean live citations per matched paper. Uncited % counts mature papers (>1 year old) with 0 citations so brand-new 2026 articles are not penalized.",
-      tipCitHighly: "Number of matched papers in the current scope that have accumulated 50 or more live citations.",
-      tipCitIntl: "Percentage of affiliated papers with at least one co-author institution located outside Mainland China.",
+        "Live 2-year Impact Factor pace (OpenAlex estimate): citations received so far this year by papers from the prior 2 years ÷ citable items (Original Research + Reviews). Track this live pace against last year's closed benchmark to gauge year-end prestige and submission momentum.",
+      tipCitTotal:
+        "Cumulative legacy impact across all years in scope. Unlike IF (which only counts the last 2 years), this proves whether older flagship papers keep getting cited long-term.",
+      tipCitAvg:
+        "Catalog consistency (the 'floor'). Comparing Avg vs. Median exposes skew, while a low Uncited % (>1yr papers) confirms strong editorial selection across the whole catalog rather than relying on 1–2 viral hits.",
+      tipCitHighly:
+        "Blockbuster impact (the 'ceiling'). Counts breakout papers with 50+ citations (and 100+ in the badge) — use Top Cited & Impact Drivers to see which themes produce them.",
+      tipCitIntl:
+        "Global footprint: share of affiliated papers with co-authors outside Mainland China. International collaborations earn higher citations on average and are a core criterion for Web of Science (SCIE) & Scopus indexing.",
       tipThIndexed: "Papers matched in OpenAlex out of total papers in the current filter.",
       tipThAvgCites: "Average live citations per OpenAlex-indexed paper.",
       tipThEstIfFull: "Estimated full-year 2-year Impact Factor from OpenAlex (citations in year Y ÷ citable items in Y-2 & Y-1).",
@@ -766,23 +777,30 @@
       citEmptyTitle: "尚未同步实时引文数据",
       citEmptyDesc: "一键通过 OpenAlex 接口拉取全部 DOI 的最新被引频次、年度引用轨迹及作者机构/国家信息。",
       btnSyncNow: "↻ 立即同步引文数据",
+      kpiLiveIfLabel: (yr) => `${yr} 实时 IF`,
       kpiEstIfLabel: (yr) => `${yr} 估算 IF`,
       kpiOpenAlexEstTag: "OpenAlex",
-      kpiEstIfSub: (ytdYr, ytdVal, cites, citable) =>
-        `${ytdYr} 至今：${ytdVal} · ${cites} / ${citable} 篇可引`,
+      kpiIfPaceAhead: (pct) => `超去年 +${pct}%`,
+      kpiIfPaceBehind: (pct) => `达去年 ${pct}%`,
+      kpiLiveIfSubCompare: (prevYr, prevVal, gap) =>
+        gap > 0
+          ? `${prevYr} 终值：${prevVal} · 距超越差 ${gap.toFixed(2)}`
+          : `${prevYr} 终值：${prevVal} · 已领先 +${Math.abs(gap).toFixed(2)}`,
+      kpiLiveIfSubOnly: (cites, citable) => `${cites} 次引用 / ${citable} 篇可引（OpenAlex 估算）`,
       kpiEstIfNoData: "需满 2 个完整出版年（至少 5 篇可引文献）",
       kpiTotalCites: "累计总被引",
       kpiIndexedTag: (pct) => `${pct}%`,
-      kpiTotalCitesSub: (matched, total) => `OpenAlex 已匹配 ${matched} / ${total} 篇文献`,
+      kpiTotalCitesSub: (ytdYr, ytdCites, matched) =>
+        `${ytdYr} 新增 +${ytdCites} · 已匹配 ${matched} 篇`,
       kpiAvgCites: "篇均被引",
-      kpiMedianTag: (m) => `中位 ${m}`,
-      kpiUncitedSub: (pct, cnt, mature) => `零被引率 (>1年)：${pct} (${cnt}/${mature})`,
+      kpiUncitedChip: (pct) => `零引 ${pct}%`,
+      kpiAvgCitesSub: (med, citedPct) => `中位数 ${med} · 满1年文献 ${citedPct}% 已获引`,
       kpiHighlyCited: "高被引 (50+)",
       kpiHighlyCited100Tag: (n) => `${n} 篇百引`,
-      kpiHighlyCitedSub: "当前范围内实时被引 50 次及以上的论文",
+      kpiHighlyCitedSub: "被引 ≥50 次的头部高影响力论文",
       kpiIntlReach: "国际合作占比",
       kpiNonCnTag: "海外合作",
-      kpiIntlReachSub: (intl, aff) => `${intl} / ${aff} 篇含机构信息文献`,
+      kpiIntlReachSub: (intl, aff) => `${intl} / ${aff} 篇含中国大陆以外合作机构`,
 
       cardIfTrendTitle: "2 年影响因子实时估算趋势",
       cardIfTrendDesc: "基于 OpenAlex 2 年窗口公式（第 Y 年总被引 ÷ 前两年 Y-2 与 Y-1 可引文献数）",
@@ -793,7 +811,7 @@
       thIndexedPapers: "已匹配",
       thTotalCites: "总被引",
       thAvgCites: "篇均被引",
-      thEstIfFull: (yr) => `${yr} 估算 IF`,
+      thEstIfFull: (yr) => `${yr} 终值 IF`,
       thEstIfYtd: (yr) => `${yr} 实时 IF`,
       thUncitedPct: "零被引%",
       thIntlReachPct: "国际占比%",
@@ -845,11 +863,15 @@
 
       // Citation Tooltips (ZH)
       tipCitEstIf:
-        "仿照科睿唯安 2 年影响因子公式，基于 OpenAlex 实时引文估算：第 Y 年对 Y-2 与 Y-1 年全部已发表文章的引用总数 ÷ Y-2 与 Y-1 年的可引文献数（原创研究 + 综述）。由于 OpenAlex 收录范围更广，估算值通常比官方 WoS JIF 高约 10%–20%。",
-      tipCitTotal: "当前筛选范围内，所有在 OpenAlex 匹配成功的文献实时被引总数之和。",
-      tipCitAvg: "匹配文献的平均被引次数；零被引率仅统计出版满 1 年以上的成熟文献，不将今年新刊计入分母。",
-      tipCitHighly: "当前筛选范围内实时被引频次达到 50 次及以上的论文篇数。",
-      tipCitIntl: "含作者机构信息的已匹配文献中，至少包含 1 个中国大陆以外机构的文献比例。",
+        "当年实时 2 年影响因子进度（OpenAlex 估算）：今年迄今对前两年全部文章的引用数 ÷ 前两年可引文献数（原创研究 + 综述）。实时对照去年终值，帮助编辑部追踪年底目标达成进度。",
+      tipCitTotal:
+        "全目录累计学术影响力。不同于仅看近 2 年的影响因子，总被引衡量往期文章的长期生命力与持续引用价值。",
+      tipCitAvg:
+        "衡量刊群质量“底线”。对比篇均与中位数可识别长尾分布，较低的满 1 年零被引率说明整体选稿质量扎实，而非仅靠个别爆款支撑。",
+      tipCitHighly:
+        "衡量刊群影响力“天花板”。统计被引 ≥50 次（标签中为 ≥100 次）的头部代表作，可结合高被引榜分析爆款选题方向。",
+      tipCitIntl:
+        "衡量全球化广度：含中国大陆以外合作机构作者的论文占比。国际合著通常带来更高引用，也是 SCIE / Scopus 国际数据库收录评估的核心指标。",
       tipThIndexed: "该刊在 OpenAlex 中成功匹配的文献数 / 当前筛选范围内的总文献数。",
       tipThAvgCites: "该刊每篇已匹配文献的平均实时被引次数。",
       tipThEstIfFull: "基于 OpenAlex 的上一完整年度 2 年影响因子估算值（分子为年度总被引，分母为前两年可引文献数）。",

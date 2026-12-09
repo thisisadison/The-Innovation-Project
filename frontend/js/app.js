@@ -372,13 +372,6 @@
       }
     });
 
-    // Hygiene Bell -> jumps straight to Catalog -> Workbook Hygiene
-    $("#btn-hygiene-bell").addEventListener("click", () => {
-      setCatalogMode("hygiene");
-      state.dirtyViews.add("catalog");
-      switchView("catalog");
-    });
-
     // Language toggle
     $$("#lang-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2074,20 +2067,39 @@
     $("#th-cit-if-full").textContent = t("thEstIfFull", fullYr);
     $("#th-cit-if-ytd").textContent = t("thEstIfYtd", ytdYr);
 
+    // Lead Card 1 with the active live YTD IF pace vs. last year's closed final benchmark
+    const hasYtd = k.est_if_ytd !== null;
+    const hasFull = k.est_if_full !== null;
+    const primaryIfVal = hasYtd ? k.est_if_ytd : k.est_if_full;
+    const primaryIfLabel = hasYtd ? t("kpiLiveIfLabel", ytdYr) : t("kpiEstIfLabel", fullYr);
+
+    let ifChipText = t("kpiOpenAlexEstTag");
+    if (hasYtd && hasFull && k.est_if_full > 0) {
+      const pctOfPrev = Math.round((k.est_if_ytd / k.est_if_full) * 100);
+      ifChipText =
+        k.est_if_ytd >= k.est_if_full
+          ? t("kpiIfPaceAhead", Math.round(((k.est_if_ytd - k.est_if_full) / k.est_if_full) * 100))
+          : t("kpiIfPaceBehind", pctOfPrev);
+    }
+
     const ifValHtml =
-      k.est_if_full !== null
-        ? `<div class="kpi-value" data-count-to="${k.est_if_full}" data-count-decimals="2">${k.est_if_full.toFixed(2)}</div>`
+      primaryIfVal !== null
+        ? `<div class="kpi-value" data-count-to="${primaryIfVal}" data-count-decimals="2">${primaryIfVal.toFixed(2)}</div>`
         : `<div class="kpi-value">—</div>`;
-    const ifSubHtml =
-      k.est_if_full !== null
-        ? t(
-            "kpiEstIfSub",
-            ytdYr,
-            k.est_if_ytd !== null ? k.est_if_ytd.toFixed(2) : "—",
-            fmtNum(k.if_full_cites),
-            fmtNum(k.if_full_citable)
-          )
-        : t("kpiEstIfNoData");
+
+    let ifSubHtml = t("kpiEstIfNoData");
+    if (hasYtd && hasFull) {
+      const gap = k.est_if_full - k.est_if_ytd;
+      ifSubHtml = t("kpiLiveIfSubCompare", fullYr, k.est_if_full.toFixed(2), gap);
+    } else if (hasYtd) {
+      ifSubHtml = t("kpiLiveIfSubOnly", fmtNum(k.if_ytd_cites), fmtNum(k.if_ytd_citable));
+    } else if (hasFull) {
+      ifSubHtml = t("kpiLiveIfSubOnly", fmtNum(k.if_full_cites), fmtNum(k.if_full_citable));
+    }
+
+    const ytdAccruedEntry = (data.citations_by_year || []).find((d) => d.year === ytdYr);
+    const ytdCitesAdded = ytdAccruedEntry ? ytdAccruedEntry.citations : 0;
+    const citedMaturePct = Number((100 - (k.uncited_mature_pct || 0)).toFixed(1));
 
     const sparkIf = data.if_trend.map((d) => d.est_if).filter((v) => v !== null);
     const sparkAnnual = data.citations_by_year.map((d) => d.citations);
@@ -2095,7 +2107,7 @@
     const kpiContainer = $("#cit-overview-kpis");
     kpiContainer.innerHTML = `
       <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipCitEstIf"))}">
-        <div class="kpi-label"><span>${esc(t("kpiEstIfLabel", fullYr))}<i class="info-dot">i</i></span><span class="kpi-chip">${esc(t("kpiOpenAlexEstTag"))}</span></div>
+        <div class="kpi-label"><span>${esc(primaryIfLabel)}<i class="info-dot">i</i></span><span class="kpi-chip">${esc(ifChipText)}</span></div>
         ${ifValHtml}
         <div class="kpi-sub">${esc(ifSubHtml)}</div>
         ${buildSparklineSvg(sparkIf, { stroke: "#93C5FD", fill: "rgba(147, 197, 253, 0.22)" })}
@@ -2103,16 +2115,16 @@
       <div class="kpi-card" data-tip="${esc(t("tipCitTotal"))}">
         <div class="kpi-label"><span>${esc(t("kpiTotalCites"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-blue">${esc(t("kpiIndexedTag", k.coverage_pct))}</span></div>
         <div class="kpi-value" data-count-to="${k.total_citations}" data-count-decimals="0">${fmtNum(k.total_citations)}</div>
-        <div class="kpi-sub">${esc(t("kpiTotalCitesSub", fmtNum(k.matched_papers), fmtNum(k.filtered_papers)))}</div>
+        <div class="kpi-sub">${esc(t("kpiTotalCitesSub", ytdYr, fmtNum(ytdCitesAdded), fmtNum(k.matched_papers)))}</div>
         ${buildSparklineSvg(sparkAnnual, { stroke: "#1E4FD8", fill: "rgba(30, 79, 216, 0.12)" })}
       </div>
       <div class="kpi-card" data-tip="${esc(t("tipCitAvg"))}">
-        <div class="kpi-label"><span>${esc(t("kpiAvgCites"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-navy">${esc(t("kpiMedianTag", k.median_citations))}</span></div>
+        <div class="kpi-label"><span>${esc(t("kpiAvgCites"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-sky">${esc(t("kpiUncitedChip", Number(k.uncited_mature_pct || 0).toFixed(1)))}</span></div>
         <div class="kpi-value" data-count-to="${k.avg_citations_per_paper}" data-count-decimals="1">${k.avg_citations_per_paper.toFixed(1)}</div>
-        <div class="kpi-sub">${esc(t("kpiUncitedSub", fmtPct(k.uncited_mature_pct), fmtNum(k.uncited_mature_count), fmtNum(k.mature_papers_count)))}</div>
+        <div class="kpi-sub">${esc(t("kpiAvgCitesSub", k.median_citations, citedMaturePct))}</div>
       </div>
       <div class="kpi-card" data-tip="${esc(t("tipCitHighly"))}">
-        <div class="kpi-label"><span>${esc(t("kpiHighlyCited"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-sky">${esc(t("kpiHighlyCited100Tag", fmtNum(k.highly_cited_100)))}</span></div>
+        <div class="kpi-label"><span>${esc(t("kpiHighlyCited"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-navy">${esc(t("kpiHighlyCited100Tag", fmtNum(k.highly_cited_100)))}</span></div>
         <div class="kpi-value" data-count-to="${k.highly_cited_50}" data-count-decimals="0">${fmtNum(k.highly_cited_50)}</div>
         <div class="kpi-sub">${esc(t("kpiHighlyCitedSub"))}</div>
       </div>
@@ -2260,13 +2272,13 @@
     const tbody = $("#table-cit-scorecard tbody");
     tbody.innerHTML = rows
       .map((j) => {
-        const ifFullHtml =
-          j.est_if_full !== null
-            ? `<span class="cite-count-pill ${j.est_if_full >= 15 ? "high" : ""}" title="${fmtNum(j.if_full_cites)} / ${fmtNum(j.if_full_citable)}">${j.est_if_full.toFixed(2)}</span>`
-            : `<span style="color:#94a3b8">—</span>`;
         const ifYtdHtml =
           j.est_if_ytd !== null
-            ? `<span title="${fmtNum(j.if_ytd_cites)} / ${fmtNum(j.if_ytd_citable)}"><strong>${j.est_if_ytd.toFixed(2)}</strong></span>`
+            ? `<span class="cite-count-pill ${j.est_if_ytd >= 15 ? "high" : ""}" title="${fmtNum(j.if_ytd_cites)} / ${fmtNum(j.if_ytd_citable)}">${j.est_if_ytd.toFixed(2)}</span>`
+            : `<span style="color:#94a3b8">—</span>`;
+        const ifFullHtml =
+          j.est_if_full !== null
+            ? `<span title="${fmtNum(j.if_full_cites)} / ${fmtNum(j.if_full_citable)}"><strong>${j.est_if_full.toFixed(2)}</strong></span>`
             : `<span style="color:#94a3b8">—</span>`;
         const intlHtml =
           j.international_reach_pct !== null
@@ -2282,8 +2294,8 @@
             <td class="num">${fmtNum(j.matched_papers)} <span style="color:#6c7d99;font-size:11.5px;">/ ${fmtNum(j.publications)}</span></td>
             <td class="num"><strong>${fmtNum(j.total_citations)}</strong></td>
             <td class="num">${j.avg_citations.toFixed(1)}</td>
-            <td class="num">${ifFullHtml}</td>
             <td class="num">${ifYtdHtml}</td>
+            <td class="num">${ifFullHtml}</td>
             <td class="num">${j.uncited_mature_pct !== null ? fmtPct(j.uncited_mature_pct) : `<span style="color:#94a3b8">—</span>`}</td>
             <td class="num">${intlHtml}</td>
           </tr>
