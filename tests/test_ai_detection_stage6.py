@@ -1,0 +1,138 @@
+"""Regression tests for parsing problems found by the stage 6 whole-system test on real PMC / arXiv files."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from backend.services.ai_detection.citations.extract import split_references
+from backend.services.ai_detection.pipeline import analyze_document
+from backend.services.ai_detection.sections import classify_heading, split_sections
+from backend.services.ai_detection.textutils import english_share, normalize_whitespace
+
+
+def test_numbered_references_split_mid_line() -> None:
+    # Two-column PDF: blocks break inside an entry and the next entry starts mid-line.
+    paras = [
+        "[1] R. C. Petersen, G. E. Smith, and E. Kokmen, “Mild cognitive impairment: clinical characterization",
+        "and outcome,” Archives of Neurology, vol. 56, no. 3, pp. 303–308, 1999. [2] S. Gauthier, B. Reisberg,",
+        "“Mild cognitive impairment,” Lancet, vol. 367, no. 9518, pp. 1262–1270, 2006. [3] W. P. Goldman and",
+        "J. C. Morris, “Evidence that age-associated memory impairment is not a normal variant of aging,”",
+        "Alzheimer Disease and Associated Disorders, vol. 15, no. 2, pp. 72–79, 2001. [4] C. DeCarli, “Mild",
+        "cognitive impairment: prevalence, prognosis,” Lancet Neurology, vol. 2, no. 1, pp. 15–21, 2003.",
+    ]
+    refs = split_references(paras)
+    assert len(refs) == 4
+    assert refs[2].raw_text.startswith("W. P. Goldman") and refs[2].years == [2001]
+
+
+def test_numbered_sequence_survives_lowercase_particle_and_a_missed_marker() -> None:
+    entries = [f"{i}. Author{chr(64 + i)} AB, Other CD. A study of thing {i}. J Test. 201{i % 10};{i}:1–9."
+               for i in range(1, 8)]
+    entries[3] = "4. de Simoni Gouveia JJ, da Silva MV. Selection signatures in livestock. Genet Mol Biol. 2014;37:330–42."
+    refs = split_references([" ".join(entries)])
+    assert len(refs) == 7
+    assert refs[3].raw_text.startswith("de Simoni")
+
+
+def test_author_year_entries_split_mid_line_and_running_header_dropped() -> None:
+    paras = [
+        "Abdelhady, D., El-Abasy, M., Abou-Asa, S., & El-Magd, M. (2017). The ameliorative effect of Aspergillus",
+        "awamori on hepatic damage in rabbits. Animals, 8, 168. https://doi.org/10.3390/ani8100168 Apel, K., &",
+        "Hirt, H. (2004). Reactive oxygen species: Metabolism, oxidative stress, and signal transduction. Annual",
+        "Review of Plant Biology, 55, 373–399. Barton, M. D. (2000). Antibiotic use in animal feed and its impact",
+        "234 | EL-DEEP et al.",
+        "on human health. Nutrition Research Reviews, 13, 279–299. Bhatt, R., Agrawal, A., & Sahoo, A. (2017).",
+        "Effect of probiotic supplementation on growth performance of rabbits. Journal of Applied Animal Research,",
+        "45, 304–309. Chen, X., & Li, Y. (2019). Selenium and gut health in rabbits. Animals, 9, 12. Diaz, P. (2018).",
+        "Feed additives for rabbits. World Rabbit Science, 26, 1–10.",
+    ]
+    refs = split_references(paras)
+    assert [r.raw_text.split(",")[0] for r in refs] == ["Abdelhady", "Apel", "Barton", "Bhatt", "Chen", "Diaz"]
+    assert not any("EL-DEEP" in r.raw_text for r in refs)
+    assert refs[0].doi == "10.3390/ani8100168"
+
+
+def test_wiley_bar_numbered_headings() -> None:
+    assert classify_heading("1 | INTRODUCTION") == "introduction"
+    assert classify_heading("2 | MATERIALS AND METHODS") == "methods"
+
+
+def test_zero_width_characters_and_typographic_spaces_removed() -> None:
+    assert normalize_whitespace("https://​doi.​org/10.​1136/x y z") == "https://doi.org/10.1136/x y z"
+
+
+PROSE = ("This paragraph describes the topic in ordinary prose for several sentences. It mentions earlier work and "
+         "explains why the question matters to readers in the field. It then sets out the argument that follows. ")
+
+
+def test_abstract_does_not_swallow_body_under_unknown_headings() -> None:
+    blocks = ["A Review Title", "Abstract", PROSE, "Gut microbiota and ageing", PROSE * 3, "Mechanisms in older adults", PROSE * 2]
+    secs = split_sections(blocks)
+    types = [s.section_type for s in secs]
+    assert types[:3] == ["front_matter", "abstract", "body"]
+    assert secs[1].word_count < 60
+    body = next(s for s in secs if s.section_type == "body")
+    assert body.word_count == 170 and "not recognised" in body.warnings[0]
+
+
+def test_body_rescued_from_early_keywords_block() -> None:
+    blocks = ["Journal 2016", "Abstract", PROSE, "Keywords", "glucose; pregnancy", PROSE * 3, PROSE * 3, "References",
+              "1. Smith J. A paper. J Test. 2001;1:1-2."]
+    secs = split_sections(blocks)
+    body = next(s for s in secs if s.section_type == "body")
+    assert body.word_count > 150 and "not recognised" in body.warnings[0]
+
+
+def test_english_share_separates_languages() -> None:
+    en = ("The results of this study show that the levels of fructosamine were correlated with the glycated "
+          "haemoglobin in pregnant women, and this is consistent with earlier reports from other groups.")
+    pt = ("Os resultados deste estudo mostram que os níveis de frutosamina foram correlacionados com a hemoglobina "
+          "glicada em gestantes, e isso é consistente com relatos anteriores de outros grupos de pesquisa.")
+    assert english_share(en) > 0.2
+    assert english_share(pt) < 0.05
+    assert english_share("too short") is None
+
+
+def test_non_english_section_is_not_scored(tmp_path: Path) -> None:
+    pt = ("O diabetes mellitus na gravidez está associado a maiores taxas de complicações maternas e perinatais. "
+          "A melhor forma de se prevenir as complicações é evitar a hiperglicemia durante toda a gestação. ") * 6
+    en = ("Diabetes in pregnancy is associated with higher rates of maternal and perinatal complications. The best way "
+          "to prevent these complications is to avoid hyperglycaemia throughout the pregnancy, as shown before. ") * 4
+    f = tmp_path / "paper.txt"
+    f.write_text(f"Abstract\n\n{en}\n\nIntroduction\n\n{pt}\n\nMethods\n\n{en}", encoding="utf-8")
+    out = analyze_document(f, "text")
+    intro = next(s for s in out.sections if s["section_type"] == "introduction")
+    assert not intro["scored"] and any("not appear to be in English" in w for w in intro["warnings"])
+    assert next(s for s in out.sections if s["section_type"] == "methods")["scored"]
+    assert any("not appear to be in English" in w for w in out.summary["warnings"])
+
+
+def test_letter_spaced_and_non_english_reference_headings() -> None:
+    assert classify_heading("R E F E R E N C E S") == "references"
+    assert classify_heading("AC K N OW L E D G M E N T S") == "back_matter"
+    assert classify_heading("Referências") == "references"
+    assert classify_heading("Referencias bibliográficas") == "references"
+    assert classify_heading("O RC I D") is None
+
+
+def test_bare_numbered_references_at_paragraph_starts() -> None:
+    paras = [
+        "1 Pedersen LM, Pedersen J. Causes of perinatal death in diabetic pregnancy. Acta Med Scand 1967;476:175–181",
+        "2 Agarwal MM, Hughes PF. Gestational diabetes screening using glycated proteins. Diabetes Care 2001;24:1–5",
+        "3 Delgado M R, Novik A V. Utilidad de la medición de fructosamina como indicador de control en",
+        "pacientes con diabetes gestacional. Rev Med Chil 2011;139(11):1444–1450",
+        "4 Watson WJ, Herbert WN. Glycosylated hemoglobin and fructosamine. Am J Perinatol 1991;8:1–4",
+    ]
+    refs = split_references(paras)
+    assert len(refs) == 4
+    assert refs[2].raw_text.endswith("1444–1450") and refs[2].years == [2011]
+
+
+def test_ethics_subheading_stays_in_methods_and_keyword_box_returns_text() -> None:
+    blocks = ["Abstract", PROSE, "Introduction", "Short opening line of the introduction here.", "Keywords",
+              "glucose; pregnancy; fructosamine", PROSE * 2, "Materials and methods", "Ethics statement", PROSE * 2,
+              "Results", PROSE, "Highlights", "References", "1. Smith J. A paper. J Test. 2001;1:1-2."]
+    secs = {s.section_type: s for s in split_sections(blocks)}
+    assert secs["introduction"].word_count > 60       # text after the keyword box went back to the introduction
+    assert secs["methods"].word_count > 60            # "Ethics statement" did not end the methods
+    assert [s.section_type for s in split_sections(blocks)].count("abstract") == 1  # bare "Highlights" dropped

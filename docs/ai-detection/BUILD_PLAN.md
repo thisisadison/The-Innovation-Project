@@ -192,8 +192,9 @@ Build in this order, testing each step before the next:
     passages without section labels.
   - [x] No significant FPR gap on the non-native-author subset. Non-native 5.7% vs native-English 3.7% at Moderate,
     Fisher p = 0.59 (only 82 native-English test papers, so the test has little power).
-  - [x] Every analysis records its baseline version and fusion version (`baseline_version`, `fusion`,
-    `calibrated`). A baseline fitted on other detector versions is refused, and the analysis says so.
+  - [x] Every analysis records its baseline version (`baseline_version`; the fitted fusion carries the same
+    version, and null means provisional thresholds). A baseline fitted on other detector versions is refused, and
+    the analysis says so.
 
 ### What was built
 | Data | Source | Use |
@@ -289,9 +290,25 @@ Build in this order, testing each step before the next:
 - **Queue soak:** 100 papers through the laptop worker. Check there are no crashes or memory growth, and record
   throughput.
 - **Gate:**
-  - [ ] No unhandled failures; every failure gives a clear message
-  - [ ] Snapshot suite green
-  - [ ] Throughput and RAM within budget over the full soak
+  - [ ] No unhandled failures; every failure gives a clear message. 50-file run: 48 analysed, 2 rejected with
+    clear messages (empty file; file over 50 MB), 0 crashes. Open gaps: the scanned PDF was rejected for size, so
+    the scanned-PDF warning is untested; a truncated PDF only says "nothing could be scored"; a LaTeX file whose
+    chapters are in separate `\input` files gives no warning; a 220-word supplement got Moderate from one passage.
+  - [x] Snapshot suite green (10 fixed PMC papers, `tests/test_ai_detection_snapshots.py`)
+  - [ ] Throughput and RAM within budget over the full soak. Not run yet. In the 50-file run RSS stayed flat at
+    about 1.1 GB (peak 1.17 GB); scoring takes seconds per paper, total 1–7 min mostly from reference lookups.
+  - [ ] **Added: false-positive rate on real PDFs matches calibration. Failed.** 3 of 30 human full texts were
+    Elevated (calibrated rate about 1%). Bands from PDF text and from the same papers' clean XML text agree on only
+    24 of 28. Cause: the encoder's score swings between about 0.1 and 1.0 when a passage is cut slightly
+    differently (for example, dropping the last three words of a passage moved it from 0.45 to 1.0), and PDF
+    extraction splits paragraphs at column and page breaks. A spot check against GPTZero agreed: it called all
+    three test papers human and an AI-written plain-style text AI, which we scored Low.
+
+### Next: stabilise the encoder (step A)
+Re-join paragraphs split at PDF column/page breaks; score each passage over several sentence-aligned views and
+average; refit the stage 5 calibration on the new scoring; re-run stage 6. Target: PDF and XML bands agree on at
+least 95% of papers and the Elevated rate on human papers is back near 1%. Steps B (current AI text: RAID plus
+local rewrites) and C (fine-tune our own classifier) follow.
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor

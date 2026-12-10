@@ -1,0 +1,87 @@
+{
+ "name": "hindawi_bracket_refs",
+ "why": "Hindawi: [n] references across column breaks",
+ "tolerance": {
+  "score": 0.02,
+  "words": 0.02
+ },
+ "source": {
+  "pmc_version": "PMC8635943.1",
+  "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC8635943.1/PMC8635943.1.pdf",
+  "md5": "dab5fb20b996d250d3d8be71dc0f1c45",
+  "licence": "PMC Open Access subset; PDF not stored in the repo"
+ },
+ "overall_band": "low",
+ "reference_count": 22,
+ "baseline_version": "pmc-20261210",
+ "detector_versions": {
+  "stylometry": "stylometry-v1",
+  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+ },
+ "sections": [
+  {
+   "type": "front_matter",
+   "words": 169,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "abstract",
+   "words": 182,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0931,
+   "band": "low"
+  },
+  {
+   "type": "introduction",
+   "words": 290,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0293,
+   "band": "low"
+  },
+  {
+   "type": "methods",
+   "words": 452,
+   "scored": true,
+   "chunks": 2,
+   "score": 0.0368,
+   "band": "low"
+  },
+  {
+   "type": "results",
+   "words": 348,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0138,
+   "band": "low"
+  },
+  {
+   "type": "discussion",
+   "words": 825,
+   "scored": true,
+   "chunks": 3,
+   "score": 0.6137,
+   "band": "low"
+  },
+  {
+   "type": "back_matter",
+   "words": 157,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "references",
+   "words": 596,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  }
+ ]
+}

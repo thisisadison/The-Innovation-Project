@@ -30,7 +30,9 @@ _HEADING_PATTERNS: list[tuple[str, str]] = [
     ("discussion", r"discussions?|general discussion|discussion and conclusions?"),
     ("conclusion", r"conclusions?|concluding remarks|summary and conclusions?|conclusions? and (?:outlook|perspectives?"
                    r"|future (?:work|directions))|outlook|perspectives?|future (?:directions|perspectives|work)"),
-    ("references", r"references|bibliography|literature cited|works cited|references and notes|cited literature"),
+    ("references", r"references|bibliography|literature cited|works cited|references and notes|cited literature"
+                   r"|refer[eê]ncias(?: bibliogr[aá]ficas)?|referencias(?: bibliogr[aá]ficas)?|bibliograf[ií]a"
+                   r"|r[eé]f[eé]rences(?: bibliographiques)?|literatur(?:verzeichnis)?"),
     ("back_matter", r"acknowledge?ments?|funding(?: information| sources)?|author contributions?|contributions"
                     r"|declaration of (?:interests?|competing interests?)|declarations?|competing interests?"
                     r"|conflicts? of interests?|data availability(?: statement)?|code availability"
@@ -40,12 +42,16 @@ _HEADING_PATTERNS: list[tuple[str, str]] = [
                     r"|additional information|inclusion and diversity|declaration of generative ai.*"),
 ]
 _HEADING_RES = [(t, re.compile(rf"^(?:{p})$")) for t, p in _HEADING_PATTERNS]
+# The same patterns without spaces, for letter-spaced headings ("R E F E R E N C E S", "AC K N OW L E D G M E N T S").
+_SPACED_HEADING_RES = [(t, re.compile(rf"^(?:{p.replace(' ', '')})$")) for t, p in _HEADING_PATTERNS]
+_LETTER_SPACED_RE = re.compile(r"^(?:[^\W\d_]{1,2} ){3,}[^\W\d_]{1,2}$")
 
-_NUMBERING_RE = re.compile(r"^(?:(?:\d+(?:\.\d+)*|[ivxlc]+|[a-h])[.)]?\s+)", re.IGNORECASE)
+# "2.", "2.1", "II)", "b." and the "1 | INTRODUCTION" style of some publishers (Wiley)
+_NUMBERING_RE = re.compile(r"^(?:(?:\d+(?:\.\d+)*|[ivxlc]+|[a-h])(?:[.)]|\s*\|)?\s+)", re.IGNORECASE)
 _INLINE_LEAD_RE = re.compile(r"^(abstract|summary|keywords?|key words)\s*[:.\-—–]\s*(.+)$", re.IGNORECASE | re.DOTALL)
 
 _CAPTION_RE = re.compile(
-    r"^(?:fig(?:ure)?s?|table|scheme|chart|box|video|movie|(?:supplementary|extended data) (?:fig(?:ure)?|table))"
+    r"^(?:fig(?:ure)?s?|table|figura|tabla|tabela|f ?i ?g ?u ?r ?e|t ?a ?b ?l ?e|scheme|chart|box|video|movie|(?:supplementary|extended data) (?:fig(?:ure)?|table))"
     r"\.?\s*S?\d+", re.IGNORECASE,
 )
 _BOILERPLATE_RE = re.compile(
@@ -80,10 +86,15 @@ class Section:
 def classify_heading(line: str) -> str | None:
     """Return the section type if ``line`` looks like a top-level section heading."""
     s = line.strip()
-    if not s or len(s) > 90 or len(s.split()) > 10 or s.endswith((",", ";")):
+    if not s or len(s) > 90 or s.endswith((",", ";")):
         return None
     norm = _NUMBERING_RE.sub("", s).strip().strip(":.").strip().lower()
     norm = re.sub(r"\s+", " ", norm)
+    if _LETTER_SPACED_RE.match(norm):
+        squeezed = norm.replace(" ", "")
+        return next((t for t, rx in _SPACED_HEADING_RES if rx.match(squeezed)), None)
+    if len(s.split()) > 10:
+        return None
     for section_type, rx in _HEADING_RES:
         if rx.match(norm):
             return section_type
@@ -115,8 +126,35 @@ def _join_lines(block: str) -> str:
     return re.sub(r"\s*\n\s*", " ", block).strip()
 
 
+ABSTRACT_MAX_WORDS = 500
+_BODY_WARNING = "Section headings after the abstract were not recognised; this text is scored as body text."
+_NUMBERED_HEADING_RE = re.compile(r"^\d{1,2}(?:\.\d{1,2})*\.?\s+\S")
+
+
+def _looks_like_heading(lines: list[str]) -> bool:
+    """A short title-like first line: alone in its block, or numbered ("2. Gut microbiota and ageing")."""
+    first = lines[0].strip()
+    words = first.split()
+    if not words or len(words) > 12 or len(first) > 90 or first.endswith((".", ",", ";")):
+        return False
+    if not (first[0].isupper() or first[0].isdigit()) or _alpha_ratio(first) < 0.6:
+        return False
+    return len(lines) == 1 or bool(_NUMBERED_HEADING_RE.match(first))
+
+
+_ETHICS_RE = re.compile(r"^(?:\d+(?:\.\d+)*\.?\s+)?ethic", re.IGNORECASE)
+_KEYWORDS_HEADING_RE = re.compile(r"^(?:keywords?|key words)\b", re.IGNORECASE)
+
+
+def _is_keyword_box(section: Section) -> bool:
+    return (section.section_type == "back_matter" and bool(section.heading)
+            and bool(_KEYWORDS_HEADING_RE.match(_NUMBERING_RE.sub("", section.heading.strip())))
+            and len(section.paragraphs) >= 1)
+
+
 def split_sections(blocks: list[str]) -> list[Section]:
     sections: list[Section] = [Section(0, "front_matter", None)]
+    aside: list[Section] = []  # keyword boxes moved out of the reading order
     found_heading = False
 
     def start(section_type: str, heading: str | None) -> None:
@@ -128,9 +166,18 @@ def split_sections(blocks: list[str]) -> list[Section]:
         lines = [ln for ln in block.split("\n") if ln.strip()]
         if not lines:
             continue
+        current = sections[-1]
         # A heading alone in its block, or on the first line of a block.
         heading_type = classify_heading(lines[0])
-        if heading_type:
+        if heading_type == "back_matter" and current.section_type in _BODY_TYPES and current.heading is not None and (
+            not current.paragraphs or _ETHICS_RE.match(lines[0].strip())
+        ):
+            # "Materials and methods" / "Ethics statement" (PLOS): a subsection, not the end of the body.
+            heading_type = None
+            block = "\n".join(lines[1:])
+            if not block.strip():
+                continue
+        elif heading_type:
             start(heading_type, lines[0].strip())
             rest = "\n".join(lines[1:])
             if not rest.strip():
@@ -142,8 +189,27 @@ def split_sections(blocks: list[str]) -> list[Section]:
                 kind = classify_heading(lead.group(1)) or "abstract"
                 start(kind, lead.group(1).strip())
                 block = lead.group(2)
+            elif _is_keyword_box(current) and is_prose(block) and word_count(_join_lines(block)) >= 20:
+                # A first-page keyword box holds one short list; prose after it belongs to the text it interrupted.
+                aside.append(sections.pop())
+                if sections[-1].section_type == "abstract":
+                    start("body", None)
+                    sections[-1].warnings.append(_BODY_WARNING)
 
         current = sections[-1]
+        if current.section_type == "abstract" and current.paragraphs and not heading_type:
+            # An abstract does not run on: an unrecognised heading, or more than ABSTRACT_MAX_WORDS of prose, means
+            # the body has started under headings we do not know (reviews, editorials, other languages).
+            if _looks_like_heading(lines):
+                start("body", lines[0].strip())
+                sections[-1].warnings.append(_BODY_WARNING)
+                block = "\n".join(lines[1:])
+                if not block.strip():
+                    continue
+            elif is_prose(block) and current.word_count + word_count(_join_lines(block)) > ABSTRACT_MAX_WORDS:
+                start("body", None)
+                sections[-1].warnings.append(_BODY_WARNING)
+            current = sections[-1]
         if current.section_type in ("references",):
             current.paragraphs.append(_join_lines(block))  # keep reference entries verbatim
         elif current.section_type in ("back_matter",):
@@ -158,9 +224,42 @@ def split_sections(blocks: list[str]) -> list[Section]:
         body = [p for p in sections[0].paragraphs if is_prose(p)]
         return [Section(0, "body", None, body, ["No section headings found; scored as one block."])]
 
+    sections.extend(aside)
     _infer_abstract(sections)
+    _rescue_body(sections)
     merged = _merge_adjacent(sections)
-    return [s for s in merged if s.paragraphs or s.section_type in SCORED_TYPES]
+    # Keep empty named sections (shown as 'too little prose'); an inferred body under 50 words is only a stray
+    # label between the abstract and the first heading, too short to score anyway.
+    # An empty duplicate (a bare "Highlights" heading after the abstract) is dropped too.
+    filled = {s.section_type for s in merged if s.paragraphs}
+    return [s for s in merged
+            if (s.word_count >= 50 if s.section_type == "body"
+                else s.paragraphs or (s.section_type in SCORED_TYPES and s.section_type not in filled))]
+
+
+_BODY_TYPES = ("introduction", "literature_review", "methods", "results", "discussion", "conclusion", "body")
+_RESCUE_SKIP_RE = re.compile(
+    r"\b(?:funding|funded by|grant(?:s| no)|conflicts? of interest|competing interests?|the authors? declares?"
+    r"|publisher'?s note|remains neutral|creative commons|open access|permits (?:unrestricted )?use|ethics committee"
+    r"|data availability|author contributions?|acknowledg)", re.IGNORECASE,
+)
+_RESCUE_WARNING = "No recognised body headings; prose outside the abstract is scored as one body section."
+
+
+def _rescue_body(sections: list[Section]) -> None:
+    """Papers without IMRaD headings (editorials, reviews, other languages): their body would otherwise sit unscored
+    in the front matter or in an early back-matter block (e.g. a first-page "Keywords" or "Funding" box)."""
+    if any(s.section_type in _BODY_TYPES and s.paragraphs for s in sections):
+        return
+    end = next((i for i, s in enumerate(sections) if s.section_type == "references"), len(sections))
+    picks = [(s, p) for s in sections[:end] if s.section_type in ("front_matter", "back_matter")
+             for p in s.paragraphs if is_prose(p) and word_count(p) >= 40 and not _RESCUE_SKIP_RE.search(p)]
+    if sum(word_count(p) for _, p in picks) < 150:
+        return
+    for s, p in picks:
+        s.paragraphs.remove(p)
+    at = next((i + 1 for i, s in enumerate(sections) if s.section_type == "abstract"), 1)
+    sections.insert(at, Section(0, "body", None, [p for _, p in picks], [_RESCUE_WARNING]))
 
 
 def _infer_abstract(sections: list[Section]) -> None:

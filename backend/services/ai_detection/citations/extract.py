@@ -135,7 +135,119 @@ def _starts_entry(piece: str) -> bool:
     return bool(_AUTHOR_START_RE.match(piece) or _ORG_START_RE.match(piece) or _INITIALS_FIRST_RE.match(piece))
 
 
+_SEQ_RES = (
+    re.compile(r"\[(\d{1,3})\]\s*"),                                # [1] [2] [3]
+    re.compile(r"(?:^|(?<=[\s.]))(\d{1,3})\.\s+(?=[A-ZÀ-ɏ]|(?:de|da|di|do|dos|du|del|der|van|von|le|la)\s)"),  # 1. Smith
+)
+# Running headers/footers inside a reference list, e.g. "234 | EL-DEEP et al." or "Smith et al. | 12"
+_RUNNING_HEAD_RE = re.compile(r"^(?:\d{1,4}\s*\|.{0,60}|.{0,60}\|\s*\d{1,4})$")
+# Start of an author-year entry: "Surname, I." / "Surname-Name, I. I.," / "van Surname, I."
+_APA_START_RE = re.compile(
+    r"(?:(?:van|von|de|da|del|der|di|le|la)\s)?[A-ZÀ-ɏ][^\s,().;:]{1,30}(?:[\s-][A-ZÀ-ɏ][^\s,().;:]{1,30})?,\s(?:[A-ZÀ-ɏ]\.[\s-]?){1,4}"
+)
+_YEAR_PAREN_RE = re.compile(r"\((?:19|20)\d\d[a-z]?[),]")
+
+
+def _join_stream(paragraphs: list[str]) -> str:
+    out = ""
+    for p in (p.strip() for p in paragraphs):
+        if not p or _RUNNING_HEAD_RE.match(p):
+            continue
+        if out:
+            hyphen_break = out.endswith("-") and p[:1].islower() and not DOI_RE.search(out.split()[-1])
+            out += ("" if hyphen_break else " ") + p
+        else:
+            out = p
+    return out
+
+
+def _split_sequential(paragraphs: list[str]) -> list[str] | None:
+    """Split a numbered list wherever its markers fall, even mid-line.
+
+    Two-column PDFs often break blocks inside an entry and start the next entry mid-line ("...2006. [3] W. P.
+    Goldman"), which defeats paragraph-based splitting. Markers only count when they run 1, 2, 3, ... in order, so a
+    stray "[12]" or "3. " inside an entry is not mistaken for a new one.
+    """
+    stream = _join_stream(paragraphs)
+    for rx in _SEQ_RES:
+        cuts: list[tuple[int, int]] = []
+        expected: int | None = None
+        for m in rx.finditer(stream):
+            n = int(m.group(1))
+            if expected is None:
+                if n not in (0, 1):
+                    continue
+                expected = n
+            if expected <= n <= expected + 2:  # tolerate up to two missed markers
+                cuts.append((m.start(), m.end()))
+                expected = n + 1
+        if len(cuts) >= 3:
+            head = stream[: cuts[0][0]].strip()
+            ends = [c[0] for c in cuts[1:]] + [len(stream)]
+            entries = [stream[c[1]: e].strip() for c, e in zip(cuts, ends)]
+            return ([head] if head else []) + [e for e in entries if e]
+    return None
+
+
+def _split_author_year(paragraphs: list[str]) -> list[str]:
+    """Author-year list whose entries start mid-line: cut before "Surname, I." where a full stop or a DOI ends the
+    previous entry and a bracketed year follows within 300 characters."""
+    stream = _join_stream(paragraphs)
+    cuts = [0]
+    for m in _APA_START_RE.finditer(stream):
+        i = m.start()
+        if i == 0 or i - cuts[-1] < 40:
+            continue
+        before = stream[:i].rstrip()
+        prev_word = before.split()[-1] if before.split() else ""
+        if not (before.endswith(".") or DOI_RE.search(prev_word) or re.search(r"\d$", before)):
+            continue
+        if not _YEAR_PAREN_RE.search(stream, m.end(), m.end() + 300):
+            continue
+        cuts.append(i)
+    return [stream[a:b].strip() for a, b in zip(cuts, cuts[1:] + [len(stream)]) if stream[a:b].strip()]
+
+
+_BARE_NUMBER_RE = re.compile(r"^(\d{1,3})\s+(?=[A-ZÀ-ɏ])")
+
+
+def _split_bare_numbered(paragraphs: list[str]) -> list[str] | None:
+    """Lists numbered "1 Smith J, ..." (no dot or bracket): a paragraph starting with the next number in sequence
+    starts an entry; any other paragraph continues the previous one. Only at paragraph starts, where a bare number
+    cannot be a volume or page number."""
+    entries: list[str] = []
+    expected: int | None = None
+    starts = 0
+    for para in (p.strip() for p in paragraphs):
+        if not para or _RUNNING_HEAD_RE.match(para):
+            continue
+        m = _BARE_NUMBER_RE.match(para)
+        n = int(m.group(1)) if m else None
+        if n is not None and (n in (0, 1) if expected is None else expected <= n <= expected + 2):
+            entries.append(para[m.end():])
+            expected = n + 1
+            starts += 1
+        elif entries:
+            entries[-1] = _join_stream([entries[-1], para])
+        else:
+            entries.append(para)
+    return entries if starts >= 3 else None
+
+
 def merge_entries(paragraphs: list[str]) -> list[str]:
+    seq = _split_sequential(paragraphs) or _split_bare_numbered(paragraphs)
+    if seq is not None:
+        return seq
+    entries = _merge_by_paragraph(paragraphs)
+    years = len(_YEAR_PAREN_RE.findall(_join_stream(paragraphs)))
+    if years >= 5 and len(entries) < 0.6 * years:
+        alt = _split_author_year(paragraphs)
+        if len(alt) > len(entries):
+            return alt
+    return entries
+
+
+def _merge_by_paragraph(paragraphs: list[str]) -> list[str]:
     pieces: list[tuple[str, bool]] = []
     for para in paragraphs:
         pieces.extend(_split_paragraph(para.strip()))

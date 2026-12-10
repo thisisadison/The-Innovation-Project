@@ -1,0 +1,95 @@
+{
+ "name": "research_b",
+ "why": "research article, 90 DOI references",
+ "tolerance": {
+  "score": 0.02,
+  "words": 0.02
+ },
+ "source": {
+  "pmc_version": "PMC8668096.1",
+  "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC8668096.1/PMC8668096.1.pdf",
+  "md5": "1df73d9ca48969e3dac178c394bdc343",
+  "licence": "PMC Open Access subset; PDF not stored in the repo"
+ },
+ "overall_band": "low",
+ "reference_count": 90,
+ "baseline_version": "pmc-20261210",
+ "detector_versions": {
+  "stylometry": "stylometry-v1",
+  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+ },
+ "sections": [
+  {
+   "type": "front_matter",
+   "words": 136,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "abstract",
+   "words": 288,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.2403,
+   "band": "low"
+  },
+  {
+   "type": "body",
+   "words": 74,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0187,
+   "band": "low"
+  },
+  {
+   "type": "introduction",
+   "words": 899,
+   "scored": true,
+   "chunks": 3,
+   "score": 0.5426,
+   "band": "low"
+  },
+  {
+   "type": "methods",
+   "words": 1625,
+   "scored": true,
+   "chunks": 6,
+   "score": 0.009,
+   "band": "low"
+  },
+  {
+   "type": "results",
+   "words": 1933,
+   "scored": true,
+   "chunks": 6,
+   "score": 0.116,
+   "band": "low"
+  },
+  {
+   "type": "discussion",
+   "words": 2176,
+   "scored": true,
+   "chunks": 7,
+   "score": 0.1423,
+   "band": "low"
+  },
+  {
+   "type": "back_matter",
+   "words": 104,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "references",
+   "words": 2907,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  }
+ ]
+}

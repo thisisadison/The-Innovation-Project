@@ -1,0 +1,63 @@
+{
+ "name": "portuguese",
+ "why": "Portuguese article with an English abstract (body not scored)",
+ "tolerance": {
+  "score": 0.02,
+  "words": 0.02
+ },
+ "source": {
+  "pmc_version": "PMC10316955.1",
+  "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC10316955.1/PMC10316955.1.pdf",
+  "md5": "c8f08d5ee5ca43beb7d55cdb7d62df8e",
+  "licence": "PMC Open Access subset; PDF not stored in the repo"
+ },
+ "overall_band": "low",
+ "reference_count": 17,
+ "baseline_version": "pmc-20261210",
+ "detector_versions": {
+  "stylometry": "stylometry-v1",
+  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+ },
+ "sections": [
+  {
+   "type": "front_matter",
+   "words": 502,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "abstract",
+   "words": 296,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0079,
+   "band": "low"
+  },
+  {
+   "type": "body",
+   "words": 3231,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "references",
+   "words": 455,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "back_matter",
+   "words": 13,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  }
+ ]
+}

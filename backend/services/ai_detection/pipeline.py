@@ -31,7 +31,7 @@ from backend.services.ai_detection.scoring.aggregate import (
 from backend.services.ai_detection.scoring.fusion import FusionModel
 from backend.services.ai_detection.sections import split_sections
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
-from backend.services.ai_detection.textutils import word_count
+from backend.services.ai_detection.textutils import ENGLISH_MIN_SHARE, english_share, word_count
 
 log = logging.getLogger(__name__)
 
@@ -126,6 +126,7 @@ def analyze_document(
     all_weights: list[float] = []
     high_words = 0
     total_words = 0
+    non_english = 0
 
     for sec in sections:
         text = sec.text
@@ -146,6 +147,13 @@ def analyze_document(
                 r.position = len(references)
                 references.append(r)
         if not sec.scored_type:
+            out_sections.append(record)
+            continue
+        share = english_share(text)
+        if share is not None and share < ENGLISH_MIN_SHARE:
+            # The detectors and the baseline are English-only: a score here would be meaningless.
+            record["warnings"].append("Not scored: this section does not appear to be in English.")
+            non_english += 1
             out_sections.append(record)
             continue
 
@@ -246,6 +254,9 @@ def analyze_document(
             log.warning("GROBID reference extraction failed: %s", exc)
             warnings.append(f"GROBID unavailable ({type(exc).__name__}); references parsed from text instead.")
     citations, citation_summary = _check_citations(references, settings, db_path, http_get, warnings)
+    if non_english:
+        warnings.append(f"{non_english} section(s) not scored because they do not appear to be in English; "
+                        "the detectors are trained on English text only.")
     scored_sections = [s for s in out_sections if s["scored"]]
     scored_words_total = int(sum(all_weights))
     if not scored_sections:
@@ -278,6 +289,7 @@ def _check_citations(
     references: list[Reference], settings: AIDetectionSettings, db_path, http_get, warnings: list[str]
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Signal C. Kept apart from the style score: a citation problem never changes a section's band."""
+    reason = "Not checked: citation lookups are switched off on this server"
     if references and settings.citation_lookups:
         try:
             results = check_references(references, settings, db_path=db_path, http_get=http_get)
@@ -285,9 +297,10 @@ def _check_citations(
         except Exception as exc:  # lookups must never sink the analysis
             log.exception("citation check failed")
             warnings.append(f"Citation check failed: {str(exc)[:120]}")
+            reason = "Not checked: the citation check failed for this analysis (see warnings); re-run to retry"
     elif references:
         warnings.append("Citation lookups are off (AI_CITATION_LOOKUPS=0): references were extracted but not checked.")
-    results = [{"position": r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked", "reason": None,
+    results = [{"position": r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked", "reason": reason,
                 "matched": None} for r in references]
     return results, summarise(results, settings.citation_mismatch_flag) | {"citation_flag": False}
 
