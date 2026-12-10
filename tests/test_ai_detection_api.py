@@ -138,3 +138,27 @@ def test_retention_purges_old_text(env: tuple[TestClient, Path, Path]) -> None:
     assert detail["text_purged"] is True
     assert all(s["text"] is None for s in detail["sections"])
     assert detail["overall_score"] is not None  # scores are kept
+
+
+def test_queue_orders_by_band_before_raw_score(env: tuple[TestClient, Path, Path]) -> None:
+    # Thresholds differ by section type, so a Low paper can have a higher raw score than a Moderate one.
+    import sqlite3
+
+    client, db_path, _ = env
+    ids = [client.post("/api/ai-detection/analyses", files={"file": (f"h{i}.txt", (FIXTURES / "human_style.txt").read_bytes(),
+                                                                     "text/plain")}).json()["id"] for i in range(3)]
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE aid_analyses SET overall_band='low', overall_score=0.95 WHERE id=?", (ids[0],))
+        conn.execute("UPDATE aid_analyses SET overall_band='moderate', overall_score=0.50 WHERE id=?", (ids[1],))
+        conn.execute("UPDATE aid_analyses SET overall_band='low', overall_score=0.20, citation_flag=1 WHERE id=?", (ids[2],))
+    page = client.get("/api/ai-detection/analyses").json()
+    assert [i["id"] for i in page["items"]] == [ids[1], ids[2], ids[0]]
+
+
+def test_models_health_reports_packaged_baseline(env: tuple[TestClient, Path, Path]) -> None:
+    # No baseline installed in the database: analyses use the packaged one, so health must report it too. Its fusion
+    # was fitted on stylometry + encoder, so with stylometry alone it is not usable (calibrated False).
+    client, _, _ = env
+    health = client.get("/api/ai-detection/health/models").json()
+    assert health["baseline_version"] == "pmc-20261210"
+    assert health["calibrated"] is False

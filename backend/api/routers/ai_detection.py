@@ -24,6 +24,7 @@ from backend.services.ai_detection import storage
 from backend.services.ai_detection.detectors.registry import get_detectors
 from backend.services.ai_detection.ingest import source_type_for
 from backend.services.ai_detection.jobs import JobQueue, ThreadJobQueue, get_default_queue
+from backend.services.ai_detection.pipeline import load_baseline
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
 from backend.services.papers.repository import fetch_batch_rows
 
@@ -190,16 +191,22 @@ def models_health(
     jobs: JobQueue = Depends(get_job_queue),
 ) -> ModelsHealth:
     detectors = []
+    running: dict[str, str] = {}
     for d in get_detectors(settings):
         ok, reason = d.availability()
         detectors.append(DetectorStatus(name=d.name, version=d.version, available=ok, reason=reason))
-    baseline = repo.get_active_baseline(db_path)
+        if ok:
+            running[d.name] = d.version
+    # The same baseline an analysis would use: the one installed in the database, else the packaged one; it counts as
+    # calibrated only if its fusion was fitted on the detectors that are running now.
+    baseline = load_baseline(db_path)
+    calibrated = bool(baseline.rows) and (baseline.fusion is None or baseline.fusion.compatible(running)[0])
     return ModelsHealth(
         profile=settings.profile,
         device=settings.device,
         torch_threads=settings.torch_threads,
         detectors=detectors,
-        baseline_version=baseline[0]["version"] if baseline else None,
-        calibrated=bool(baseline),
+        baseline_version=baseline.version if baseline.rows else None,
+        calibrated=calibrated,
         queue_pending=jobs.pending() if isinstance(jobs, ThreadJobQueue) else None,
     )

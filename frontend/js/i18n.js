@@ -1243,6 +1243,12 @@
     get lang() {
       return currentLang;
     },
+    // Lets a feature module ship its own strings (e.g. js/ai-detection.js) without editing DICT: { en: {...}, zh: {...} }
+    extend(entries) {
+      for (const [lang, strings] of Object.entries(entries || {})) {
+        DICT[lang] = Object.assign(DICT[lang] || {}, strings);
+      }
+    },
     setLang(lang) {
       currentLang = lang === "zh" ? "zh" : "en";
       window.localStorage.setItem("innovation_lang", currentLang);

@@ -12,8 +12,10 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/ai-detection.css" />
   <script src="/vendor/echarts.min.js" defer></script>
   <script src="/js/i18n.js" defer></script>
+  <script src="/js/ai-detection.js" defer></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -108,6 +110,20 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarCnsPapers">CNS Top Papers</span>
+        </button>
+      </nav>
+
+      <nav class="nav-group">
+        <div class="nav-label" data-i18n="navSectionIntegrity">EDITORIAL INTEGRITY</div>
+
+        <button class="nav-item" data-pillar="ai-detection">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarAiDetection">AI Detection</span>
         </button>
       </nav>
 
@@ -1041,6 +1057,111 @@
               <span id="cns-paper-page-info">—</span>
               <button class="btn btn-ghost btn-sm" id="cns-paper-next" data-i18n="btnNext">Next →</button>
             </div>
+          </div>
+        </section>
+
+        <!-- ==================== EDITORIAL INTEGRITY: AI DETECTION (js/ai-detection.js) ==================== -->
+        <section class="tab-panel" id="panel-ai-detection">
+          <div id="aid-home">
+            <div class="kpi-grid kpi-grid-4" id="aid-kpis"></div>
+
+            <div class="aid-grid">
+              <div class="card card-elevated">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" data-i18n="aidNewTitle">New Analysis</h2>
+                    <p class="card-desc" data-i18n="aidNewDesc">Upload a manuscript (PDF, LaTeX or plain text) or paste its text</p>
+                  </div>
+                  <div class="segmented" id="aid-mode-toggle" role="group">
+                    <button type="button" class="seg-btn active" data-mode="file" data-i18n="aidModeFile">Upload File</button>
+                    <button type="button" class="seg-btn" data-mode="text" data-i18n="aidModeText">Paste Text</button>
+                  </div>
+                </div>
+                <form class="aid-form" id="aid-form">
+                  <label class="aid-drop" id="aid-drop">
+                    <input type="file" id="aid-file" accept=".pdf,.tex,.txt" />
+                    <svg class="aid-drop-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                      <polyline points="14 2 14 8 20 8"></polyline>
+                      <line x1="12" y1="18" x2="12" y2="12"></line>
+                      <polyline points="9 15 12 12 15 15"></polyline>
+                    </svg>
+                    <span class="aid-drop-title" data-i18n="aidDropTitle">Drop a manuscript here or click to browse</span>
+                    <span class="aid-drop-hint" data-i18n="aidDropHint">.pdf · .tex · .txt</span>
+                    <span class="aid-drop-file" id="aid-drop-file" hidden></span>
+                  </label>
+                  <textarea class="form-textarea aid-textarea" id="aid-text" data-i18n-placeholder="aidPastePlaceholder" placeholder="Paste the manuscript text here..." hidden></textarea>
+                  <div class="aid-form-row">
+                    <label class="aid-field">
+                      <span class="form-label" data-i18n="aidDiscipline">Discipline (optional)</span>
+                      <input class="form-input" type="text" id="aid-discipline" data-i18n-placeholder="aidDisciplinePh" placeholder="e.g. ecology" />
+                    </label>
+                    <label class="aid-field">
+                      <span class="form-label" data-i18n="aidDoi">DOI (optional)</span>
+                      <input class="form-input" type="text" id="aid-doi" placeholder="10.xxxx/xxxxx" />
+                    </label>
+                  </div>
+                  <div class="aid-form-foot">
+                    <button type="submit" class="btn btn-primary btn-pill" id="aid-submit" data-i18n="aidAnalyse">Analyse Manuscript</button>
+                    <span class="aid-form-msg" id="aid-form-msg"></span>
+                  </div>
+                </form>
+              </div>
+
+              <div class="card card-elevated">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" data-i18n="aidHealthTitle">Detection Engine</h2>
+                    <p class="card-desc" data-i18n="aidHealthDesc">Detectors loaded on this server and the calibration in use</p>
+                  </div>
+                </div>
+                <div id="aid-health" class="aid-muted">…</div>
+              </div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="aidQueueTitle">Triage Queue</h2>
+                  <p class="card-desc" data-i18n="aidQueueDesc">Highest-risk manuscripts first. Click a row to open its report.</p>
+                </div>
+                <div class="segmented" id="aid-queue-filter" role="group">
+                  <button type="button" class="seg-btn active" data-filter="" data-i18n="aidFilterAll">All</button>
+                  <button type="button" class="seg-btn" data-filter="elevated" data-i18n="aidFilterElevated">Elevated</button>
+                  <button type="button" class="seg-btn" data-filter="moderate" data-i18n="aidFilterModerate">Moderate</button>
+                  <button type="button" class="seg-btn" data-filter="low" data-i18n="aidFilterLow">Low</button>
+                  <button type="button" class="seg-btn" data-filter="citation" data-i18n="aidFilterCitation">Citation Flag</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="aid-queue-table">
+                  <thead>
+                    <tr>
+                      <th class="num">#</th>
+                      <th data-i18n="thAidManuscript">Manuscript</th>
+                      <th data-i18n="thAidSubmitted">Submitted</th>
+                      <th data-i18n="thAidBand">Band</th>
+                      <th class="num" data-i18n="thAidScore">Highest Score</th>
+                      <th class="num" data-i18n="thAidHighShare">Elevated Text</th>
+                      <th class="num" data-i18n="thAidRefs">References</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="pagination-bar">
+                <button class="btn btn-ghost btn-sm" id="aid-prev" data-i18n="btnPrev">← Prev</button>
+                <span id="aid-page-info">—</span>
+                <button class="btn btn-ghost btn-sm" id="aid-next" data-i18n="btnNext">Next →</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="aid-detail" hidden>
+            <div class="aid-back-row">
+              <button type="button" class="btn btn-secondary btn-sm btn-pill" id="aid-back" data-i18n="aidBack">← Back to queue</button>
+            </div>
+            <div id="aid-detail-body"></div>
           </div>
         </section>
       </main>

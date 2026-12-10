@@ -312,7 +312,9 @@ def list_analyses(
         rows = conn.execute(
             f"""
             SELECT * FROM aid_analyses {clause}
-            ORDER BY COALESCE(overall_score, -1) DESC, id DESC
+            ORDER BY CASE WHEN status IN ('queued', 'running') THEN 0 ELSE 1 END,
+                     CASE overall_band WHEN 'elevated' THEN 0 WHEN 'moderate' THEN 1 WHEN 'low' THEN 2 ELSE 3 END,
+                     citation_flag DESC, COALESCE(overall_score, -1) DESC, id DESC
             LIMIT ? OFFSET ?
             """,
             [*params, page_size, (page - 1) * page_size],
