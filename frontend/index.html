@@ -307,6 +307,11 @@
 
           <!-- Isolated CNS Filter Bar (Research Frontiers) -->
           <div class="filter-pill-bar" id="cns-frontiers-filter-bar" hidden>
+            <div class="segmented" id="cns-fr-window-toggle" role="group" aria-label="Time Window">
+              <button type="button" class="seg-btn active" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
+              <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3y">3-Year (2024–26)</button>
+            </div>
+            <span class="filter-divider"></span>
             <label class="filter-field">
               <span data-i18n="cnsFilterJournal">Journal</span>
               <select id="cns-fr-journal">
@@ -752,10 +757,73 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardGeoInstTitle">Top 15 Contributing Institutions</h2>
-                <p class="card-desc" data-i18n="cardGeoInstDesc">Most prolific universities &amp; research institutes by published papers and average citations</p>
+                <p class="card-desc" data-i18n="cardGeoInstDesc">Rank contributing institutions by citation quality (Avg / Median) or total volume</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented" id="geo-inst-sort-toggle">
+                  <button class="seg-btn active" data-sort="avg_citations" data-i18n="segAvgCites">Avg / Paper</button>
+                  <button class="seg-btn" data-sort="median_citations" data-i18n="segMedian">Median</button>
+                  <button class="seg-btn" data-sort="total_citations" data-i18n="segTotalCites">Total Cites</button>
+                  <button class="seg-btn" data-sort="papers" data-i18n="segPapers">Papers</button>
+                </div>
+                <select id="geo-inst-min-papers" class="inline-select">
+                  <option value="5" selected data-i18n="optMin5Papers">Min 5 papers</option>
+                  <option value="3" data-i18n="optMin3Papers">Min 3 papers</option>
+                  <option value="1" data-i18n="optMin1Paper">All (≥1)</option>
+                </select>
               </div>
             </div>
             <div class="chart-box chart-tall" id="chart-cit-geo-institutions"></div>
+          </div>
+
+          <div class="card card-elevated" id="card-cit-geo-authors">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardGeoAuthorsTitle">Top Contributing Authors</h2>
+                <p class="card-desc" data-i18n="cardGeoAuthorsDesc">Identify high-impact first, last &amp; corresponding authors — filter out low-volume outliers and rank by average or median citations</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented" id="geo-author-role-toggle">
+                  <button class="seg-btn active" data-role="lead" data-i18n="segLeadAuthors">Lead / Senior</button>
+                  <button class="seg-btn" data-role="all" data-i18n="segAllAuthors">All Authors</button>
+                </div>
+                <div class="segmented" id="geo-author-sort-toggle">
+                  <button class="seg-btn active" data-sort="avg_citations" data-i18n="segAvgCites">Avg / Paper</button>
+                  <button class="seg-btn" data-sort="median_citations" data-i18n="segMedian">Median</button>
+                  <button class="seg-btn" data-sort="total_citations" data-i18n="segTotalCites">Total Cites</button>
+                  <button class="seg-btn" data-sort="papers" data-i18n="segPapers">Papers</button>
+                </div>
+                <select id="geo-author-min-papers" class="inline-select">
+                  <option value="3" selected data-i18n="optMin3Papers">Min 3 papers</option>
+                  <option value="2" data-i18n="optMin2Papers">Min 2 papers</option>
+                  <option value="5" data-i18n="optMin5Papers">Min 5 papers</option>
+                </select>
+              </div>
+            </div>
+            <div class="empty-sync-banner" id="geo-authors-sync-hint" hidden>
+              <div>
+                <h3 data-i18n="geoAuthorsUnsyncedTitle">Author-level talent data needs one citation refresh</h3>
+                <p data-i18n="geoAuthorsUnsyncedDesc">Click Refresh Live Data in the top bar once to populate OpenAlex author positions (first / last / corresponding) across your catalog.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-top-authors">
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th data-i18n="thAuthor">Author</th>
+                    <th data-i18n="thPrimaryInst">Primary Institution &amp; Region</th>
+                    <th class="num" data-i18n="thPapers">Papers</th>
+                    <th class="num" data-i18n="thTotalCites">Total Citations</th>
+                    <th class="num" data-i18n="thAvgCites">Avg / Paper</th>
+                    <th class="num" data-i18n="thMedianCites">Median</th>
+                    <th class="num" data-i18n="thHigh50Rate">50+ Cited</th>
+                    <th class="num" data-i18n="thBestPaper">Best Paper</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -889,33 +957,21 @@
         <section class="tab-panel" id="panel-cns-frontiers">
           <div class="kpi-grid kpi-grid-4" id="cns-frontiers-kpis"></div>
 
-          <div class="grid-2">
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="cardCnsTopicsTitle">Top 15 CNS Research Frontiers (2024–2026)</h2>
-                  <p class="card-desc" data-i18n="cardCnsTopicsDesc">Where Cell, Nature, and Science are publishing the most peer-reviewed papers right now</p>
-                </div>
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="cns-fr-topics-title" data-i18n="cardCnsTopicsTitle">Top 15 CNS Research Frontiers (2024–2026)</h2>
+                <p class="card-desc" id="cns-fr-topics-desc" data-i18n="cardCnsTopicsDesc">Where Cell, Nature, and Science are publishing the most peer-reviewed papers right now</p>
               </div>
-              <div class="chart-box chart-tall" id="chart-cns-topics"></div>
             </div>
-
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="cardCnsRadarTitle">Commissioning White-Space Radar</h2>
-                  <p class="card-desc" data-i18n="cardCnsRadarDesc">CNS topic volume vs. 3-year growth % · Amber dots = high-demand frontiers where The Innovation has 0–2 papers</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-cns-radar"></div>
-            </div>
+            <div class="chart-box chart-tall" id="chart-cns-topics"></div>
           </div>
 
           <div class="card card-elevated">
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardCnsTopicsTableTitle">Research Frontiers &amp; Commissioning Opportunities</h2>
-                <p class="card-desc" data-i18n="cardCnsTopicsTableDesc">Compare CNS 2024–2026 volume and momentum against The Innovation Flagship coverage</p>
+                <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare CNS 2024–2026 volume and momentum against The Innovation Flagship coverage</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -924,8 +980,8 @@
                   <tr>
                     <th data-i18n="thTopic">Research Topic</th>
                     <th data-i18n="cnsFilterField">Field</th>
-                    <th class="num" data-i18n="thCnsRecent">CNS (2024–26)</th>
-                    <th class="num" data-i18n="thCnsGrowth">Growth vs 21–23</th>
+                    <th class="num" id="cns-fr-th-recent" data-i18n="thCnsRecent">CNS (2024–26)</th>
+                    <th class="num" id="cns-fr-th-growth" data-i18n="thCnsGrowth">Growth vs 21–23</th>
                     <th class="num">Cell / Nature / Science</th>
                     <th class="num" data-i18n="thXinnCov">The Innovation</th>
                     <th data-i18n="thSignal">Editorial Signal</th>
@@ -941,6 +997,15 @@
         <section class="tab-panel" id="panel-cns-papers">
           <div class="card card-elevated">
             <div class="card-header explorer-controls">
+              <div class="cns-papers-toolbar">
+                <div class="segmented" id="cns-paper-window-toggle" role="group" aria-label="Recency Window">
+                  <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
+                  <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+                  <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
+                  <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3yShort">2024–2026</button>
+                </div>
+                <div class="explorer-meta" id="cns-paper-count-label">—</div>
+              </div>
               <div class="search-row">
                 <input type="search" id="cns-paper-search" class="search-input" data-i18n-placeholder="cnsSearchPlaceholder" placeholder="Search CNS title, research topic, institution, or DOI..." />
                 <select id="cns-paper-journal" class="inline-select">
@@ -952,7 +1017,6 @@
                 <select id="cns-paper-year" class="inline-select"></select>
                 <select id="cns-paper-field" class="inline-select"></select>
               </div>
-              <div class="explorer-meta" id="cns-paper-count-label">—</div>
             </div>
 
             <div class="table-wrap">

@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -192,30 +193,85 @@ def _fetch_journal_exact_census(src: dict[str, Any], *, api_key: str | None, ema
     return out
 
 
-def _fetch_cns_topics(*, api_key: str | None, email: str | None) -> list[dict[str, Any]]:
-    """Fetch exact full-census top 40 peer-reviewed CNS topics (2024-2026) vs 2021-2023 and XINN."""
+def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
+    """Build exact OpenAlex date filters and date spans for topic frontier windows."""
+    end_12m = today
+    start_12m = today - timedelta(days=365)
+    prior_end_12m = start_12m - timedelta(days=1)
+    prior_start_12m = prior_end_12m - timedelta(days=365)
+    return {
+        "12m": {
+            "recent_filter": f"from_publication_date:{start_12m.isoformat()},to_publication_date:{end_12m.isoformat()}",
+            "prior_filter": f"from_publication_date:{prior_start_12m.isoformat()},to_publication_date:{prior_end_12m.isoformat()}",
+            "period_start": start_12m.isoformat(),
+            "period_end": end_12m.isoformat(),
+            "prior_start": prior_start_12m.isoformat(),
+            "prior_end": prior_end_12m.isoformat(),
+        },
+        "3y": {
+            "recent_filter": f"publication_year:2024-{YTD_YEAR}",
+            "prior_filter": "publication_year:2021-2023",
+            "period_start": "2024-01-01",
+            "period_end": f"{YTD_YEAR}-12-31",
+            "prior_start": "2021-01-01",
+            "prior_end": "2023-12-31",
+        },
+    }
+
+
+def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
+    """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
+    specs: dict[str, dict[str, str]] = {}
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+        start_dt = today - timedelta(days=days)
+        specs[code] = {
+            "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",
+            "period_start": start_dt.isoformat(),
+            "period_end": today.isoformat(),
+        }
+    specs["3y"] = {
+        "date_filter": f"publication_year:2024-{YTD_YEAR}",
+        "period_start": "2024-01-01",
+        "period_end": f"{YTD_YEAR}-12-31",
+    }
+    return specs
+
+
+def _fetch_cns_topics(
+    *,
+    window: str = "3y",
+    api_key: str | None,
+    email: str | None,
+    ref_date: date | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Fetch exact full-census top 40 peer-reviewed CNS topics for the requested window vs prior period."""
+    today = ref_date or datetime.now(timezone.utc).date()
+    spec = _build_frontier_window_specs(today)[window]
     cns_sids = "S110447773|S137773608|S3880285"
-    recent_f = f"primary_location.source.id:{cns_sids},publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}"
-    prev_f = f"primary_location.source.id:{cns_sids},publication_year:2021-2023,{PEER_REVIEWED_FILTER}"
+    recent_span = spec["recent_filter"]
+    prior_span = spec["prior_filter"]
+
+    recent_f = f"primary_location.source.id:{cns_sids},{recent_span},{PEER_REVIEWED_FILTER}"
+    prev_f = f"primary_location.source.id:{cns_sids},{prior_span},{PEER_REVIEWED_FILTER}"
 
     queries = {
         "cns_recent": (OPENALEX_WORKS_URL, {"filter": recent_f, "group_by": "primary_topic.id", "per-page": 45}),
-        "cns_prev": (OPENALEX_WORKS_URL, {"filter": prev_f, "group_by": "primary_topic.id", "per-page": 150}),
+        "cns_prev": (OPENALEX_WORKS_URL, {"filter": prev_f, "group_by": "primary_topic.id", "per-page": 200}),
         "cell": (
             OPENALEX_WORKS_URL,
-            {"filter": f"primary_location.source.id:S110447773,publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 150},
+            {"filter": f"primary_location.source.id:S110447773,{recent_span},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 200},
         ),
         "nature": (
             OPENALEX_WORKS_URL,
-            {"filter": f"primary_location.source.id:S137773608,publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 150},
+            {"filter": f"primary_location.source.id:S137773608,{recent_span},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 200},
         ),
         "science": (
             OPENALEX_WORKS_URL,
-            {"filter": f"primary_location.source.id:S3880285,publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 150},
+            {"filter": f"primary_location.source.id:S3880285,{recent_span},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 200},
         ),
         "xinn": (
             OPENALEX_WORKS_URL,
-            {"filter": f"primary_location.source.id:S4210236180,publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 200},
+            {"filter": f"primary_location.source.id:S4210236180,{recent_span},{PEER_REVIEWED_FILTER}", "group_by": "primary_topic.id", "per-page": 200},
         ),
     }
 
@@ -268,6 +324,7 @@ def _fetch_cns_topics(*, api_key: str | None, email: str | None) -> list[dict[st
 
         records.append(
             {
+                "time_window": window,
                 "topic_id": tid,
                 "topic_name": str(g["key_display_name"]),
                 "field_name": field_name or "Multidisciplinary",
@@ -282,19 +339,31 @@ def _fetch_cns_topics(*, api_key: str | None, email: str | None) -> list[dict[st
                 "opportunity_score": opp_score,
             }
         )
-    return records
+
+    meta_row = {
+        "entity": "topics",
+        "time_window": window,
+        "period_start": spec["period_start"],
+        "period_end": spec["period_end"],
+        "prior_start": spec["prior_start"],
+        "prior_end": spec["prior_end"],
+    }
+    return records, meta_row
 
 
 def _fetch_cns_top_papers_for_source(
     src: dict[str, Any],
     *,
+    window: str = "3y",
+    date_filter: str | None = None,
     api_key: str | None,
     email: str | None,
 ) -> list[dict[str, Any]]:
+    span_filter = date_filter or f"publication_year:2024-{YTD_YEAR}"
     data = _oa_get(
         OPENALEX_WORKS_URL,
         {
-            "filter": f"primary_location.source.id:{src['source_id']},publication_year:2024-{YTD_YEAR},{PEER_REVIEWED_FILTER}",
+            "filter": f"primary_location.source.id:{src['source_id']},{span_filter},{PEER_REVIEWED_FILTER}",
             "sort": "cited_by_count:desc",
             "per-page": 40,
             "select": "id,doi,title,publication_date,publication_year,cited_by_count,counts_by_year,primary_topic,authorships",
@@ -333,6 +402,7 @@ def _fetch_cns_top_papers_for_source(
 
         items.append(
             {
+                "time_window": window,
                 "openalex_id": oid,
                 "journal_code": src["code"],
                 "journal_name": src["name"],
@@ -356,12 +426,13 @@ def _fetch_cns_top_papers_for_source(
 def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: str | None) -> dict[str, Any]:
     global _ACTIVE_CNS_RUN_ID
     try:
+        today = datetime.now(timezone.utc).date()
         _update_run_progress(db_path, run_id, "Fetching Cell, Nature, Science & Flagship metadata...", 15)
         with ThreadPoolExecutor(max_workers=4) as pool:
             meta_futs = [pool.submit(_fetch_source_meta, src, api_key=api_key, email=email) for src in BENCHMARK_SOURCES]
             journal_metas = [f.result() for f in meta_futs]
 
-        _update_run_progress(db_path, run_id, "Running exact full-census peer-reviewed counts (2020–2026)...", 45)
+        _update_run_progress(db_path, run_id, "Running exact full-census peer-reviewed counts (2020–2026)...", 40)
         annual_counts: dict[str, dict[int, dict[str, Any]]] = {}
         with ThreadPoolExecutor(max_workers=4) as pool:
             cnt_futs = {
@@ -371,16 +442,45 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             for fut in as_completed(cnt_futs):
                 annual_counts[cnt_futs[fut]] = fut.result()
 
-        _update_run_progress(db_path, run_id, "Scanning exact Research Frontiers & white-space topics...", 75)
-        topics = _fetch_cns_topics(api_key=api_key, email=email)
+        _update_run_progress(db_path, run_id, "Scanning Research Frontiers (Last 12m & 3-Year)...", 65)
+        topics: list[dict[str, Any]] = []
+        window_meta_rows: list[dict[str, Any]] = []
+        for win in ("12m", "3y"):
+            t_rows, t_meta = _fetch_cns_topics(window=win, api_key=api_key, email=email, ref_date=today)
+            topics.extend(t_rows)
+            window_meta_rows.append(t_meta)
 
-        _update_run_progress(db_path, run_id, "Pulling top-cited recent CNS peer-reviewed papers...", 90)
+        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 85)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
+        paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            p_futs = [pool.submit(_fetch_cns_top_papers_for_source, src, api_key=api_key, email=email) for src in cns_only]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            p_futs = [
+                pool.submit(
+                    _fetch_cns_top_papers_for_source,
+                    src,
+                    window=win_code,
+                    date_filter=spec["date_filter"],
+                    api_key=api_key,
+                    email=email,
+                )
+                for win_code, spec in paper_specs.items()
+                for src in cns_only
+            ]
             for fut in as_completed(p_futs):
                 top_papers.extend(fut.result())
+
+        for win_code, spec in paper_specs.items():
+            window_meta_rows.append(
+                {
+                    "entity": "papers",
+                    "time_window": win_code,
+                    "period_start": spec["period_start"],
+                    "period_end": spec["period_end"],
+                    "prior_start": None,
+                    "prior_end": None,
+                }
+            )
 
         with get_connection(db_path) as conn:
             conn.executemany(
@@ -443,11 +543,11 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             conn.executemany(
                 """
                 INSERT INTO cns_topics (
-                    topic_id, topic_name, field_name, domain_name,
+                    time_window, topic_id, topic_name, field_name, domain_name,
                     cns_recent_count, cns_prev_count, growth_pct,
                     cell_count, nature_count, science_count, xinn_count, opportunity_score
                 ) VALUES (
-                    :topic_id, :topic_name, :field_name, :domain_name,
+                    :time_window, :topic_id, :topic_name, :field_name, :domain_name,
                     :cns_recent_count, :cns_prev_count, :growth_pct,
                     :cell_count, :nature_count, :science_count, :xinn_count, :opportunity_score
                 )
@@ -459,16 +559,28 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             conn.executemany(
                 """
                 INSERT INTO cns_top_papers (
-                    openalex_id, journal_code, journal_name, doi, doi_url, title,
+                    time_window, openalex_id, journal_code, journal_name, doi, doi_url, title,
                     publication_date, publication_year, cited_by_count, cites_ytd,
                     topic_name, field_name, countries_json, institutions_json, is_multi_country
                 ) VALUES (
-                    :openalex_id, :journal_code, :journal_name, :doi, :doi_url, :title,
+                    :time_window, :openalex_id, :journal_code, :journal_name, :doi, :doi_url, :title,
                     :publication_date, :publication_year, :cited_by_count, :cites_ytd,
                     :topic_name, :field_name, :countries_json, :institutions_json, :is_multi_country
                 )
                 """,
                 top_papers,
+            )
+
+            conn.execute("DELETE FROM cns_window_meta")
+            conn.executemany(
+                """
+                INSERT INTO cns_window_meta (
+                    entity, time_window, period_start, period_end, prior_start, prior_end
+                ) VALUES (
+                    :entity, :time_window, :period_start, :period_end, :prior_start, :prior_end
+                )
+                """,
+                window_meta_rows,
             )
 
             conn.execute(

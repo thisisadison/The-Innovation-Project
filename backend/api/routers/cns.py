@@ -51,6 +51,7 @@ def cns_head_to_head(
 
 @router.get("/frontiers")
 def cns_frontiers(
+    window: str = Query(default="3y"),
     journal: str = Query(default="ALL"),
     field: str | None = Query(default=None),
     only_whitespace: bool = Query(default=False),
@@ -59,6 +60,7 @@ def cns_frontiers(
     with get_connection(db_path) as conn:
         return get_cns_frontiers(
             conn,
+            window=window,
             journal=journal,
             field=field or None,
             only_whitespace=only_whitespace,
@@ -67,6 +69,7 @@ def cns_frontiers(
 
 @router.get("/top-papers")
 def cns_top_papers(
+    window: str = Query(default="3y"),
     journal: str = Query(default="ALL"),
     year: int | None = Query(default=None, ge=2020, le=2026),
     field: str | None = Query(default=None),
@@ -78,6 +81,7 @@ def cns_top_papers(
     with get_connection(db_path) as conn:
         return get_cns_top_papers(
             conn,
+            window=window,
             journal=journal,
             year=year,
             field=field or None,

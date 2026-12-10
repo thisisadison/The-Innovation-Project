@@ -325,15 +325,16 @@ def _sync_collections_for_pub(
 def _upsert_citation_record(conn: sqlite3.Connection, cit: dict[str, Any] | None) -> None:
     if not cit or not cit.get("doi"):
         return
+    rec = {"authors_json": "[]", **cit}
     conn.execute(
         """
         INSERT INTO publication_citations (
             doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
-            countries_json, institutions_json, is_international, is_multi_country,
+            countries_json, institutions_json, authors_json, is_international, is_multi_country,
             matched, source, synced_at
         ) VALUES (
             :doi, :openalex_id, :cited_by_count, :counts_by_year_json, :fwci,
-            :countries_json, :institutions_json, :is_international, :is_multi_country,
+            :countries_json, :institutions_json, :authors_json, :is_international, :is_multi_country,
             :matched, :source, datetime('now')
         )
         ON CONFLICT(doi) DO UPDATE SET
@@ -343,13 +344,14 @@ def _upsert_citation_record(conn: sqlite3.Connection, cit: dict[str, Any] | None
             fwci = excluded.fwci,
             countries_json = excluded.countries_json,
             institutions_json = excluded.institutions_json,
+            authors_json = excluded.authors_json,
             is_international = excluded.is_international,
             is_multi_country = excluded.is_multi_country,
             matched = excluded.matched,
             source = excluded.source,
             synced_at = datetime('now')
         """,
-        cit,
+        rec,
     )
 
 

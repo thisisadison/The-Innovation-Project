@@ -18,6 +18,7 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             fwci REAL,
             countries_json TEXT NOT NULL DEFAULT '[]',
             institutions_json TEXT NOT NULL DEFAULT '[]',
+            authors_json TEXT NOT NULL DEFAULT '[]',
             is_international INTEGER NOT NULL DEFAULT 0,
             is_multi_country INTEGER NOT NULL DEFAULT 0,
             matched INTEGER NOT NULL DEFAULT 0,
@@ -41,6 +42,10 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_cit_intl ON publication_citations(is_international, matched);
         """
     )
+
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(publication_citations)").fetchall()}
+    if "authors_json" not in cols:
+        conn.execute("ALTER TABLE publication_citations ADD COLUMN authors_json TEXT NOT NULL DEFAULT '[]'")
 
 
 def get_latest_sync_run(conn: sqlite3.Connection) -> dict[str, Any] | None:

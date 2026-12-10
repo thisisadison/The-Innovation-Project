@@ -1410,6 +1410,19 @@ html, body {
   align-items: stretch;
 }
 
+.cns-papers-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.filter-pill-bar .segmented {
+  background: var(--surface-subtle);
+}
+
 .search-row {
   display: flex;
   gap: 8px;

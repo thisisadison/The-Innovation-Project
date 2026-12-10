@@ -109,6 +109,11 @@
     citDriverWcStat: "median",
     citGeoData: null,
     citGeoCountryMode: "partners",
+    citGeoInstSort: "avg_citations",
+    citGeoInstMinPapers: 5,
+    citGeoAuthorRole: "lead",
+    citGeoAuthorSort: "avg_citations",
+    citGeoAuthorMinPapers: 3,
     citPaperState: {
       q: "",
       category: "",
@@ -149,11 +154,13 @@
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
     cnsFrontiersFilters: {
+      window: "12m",
       journal: "ALL",
       field: "",
       onlyWhitespace: false,
     },
     cnsPaperState: {
+      window: "6m",
       q: "",
       journal: "ALL",
       year: "",
@@ -266,10 +273,195 @@
     if (!state.charts[id]) {
       const ch = window.echarts.init(el);
       const rawSetOption = ch.setOption.bind(ch);
-      ch.setOption = (option, ...rest) => rawSetOption(adaptChartOptionForTheme(option), ...rest);
+      ch.setOption = (option, ...rest) => {
+        if (option?.toolbox?.feature?.mySavePng && !option.toolbox.feature.mySavePng.__boundDomId) {
+          const fname = option.toolbox.feature.mySavePng.__filename || id;
+          option.toolbox.feature.mySavePng.onclick = () => exportChartPng(id, fname);
+          option.toolbox.feature.mySavePng.__boundDomId = true;
+        }
+        return rawSetOption(adaptChartOptionForTheme(option), ...rest);
+      };
       state.charts[id] = ch;
     }
     return state.charts[id];
+  }
+
+  function xAxisTitle(name, gap = 26) {
+    return {
+      name,
+      nameLocation: "middle",
+      nameGap: gap,
+      nameTextStyle: { fontSize: 11.5, fontWeight: 600, color: "#6C7D99" },
+    };
+  }
+
+  function getActiveFilterSummaryText() {
+    if (CNS_VIEWS.has(state.activeView)) {
+      const comps = (state.cnsH2hFilters?.competitors || []).join(", ");
+      if (state.activeView === "cns-h2h") {
+        return `CNS Benchmarks · ${state.cnsH2hFilters.yearFrom}–${state.cnsH2hFilters.yearTo} · The Innovation vs ${comps}`;
+      }
+      if (state.activeView === "cns-frontiers") {
+        const jr = $("#cns-fr-journal")?.value || "ALL";
+        const fld = $("#cns-fr-field")?.value || t("cnsOptAllFields");
+        return `CNS Research Frontiers · ${jr} · ${fld}`;
+      }
+      return "CNS Top Papers (2024–2026)";
+    }
+    const mf = state.filters.monthFrom || "—";
+    const mt = state.filters.monthTo || "—";
+    const scEl = $("#flt-journal-scope");
+    const scLabel =
+      scEl && scEl.selectedIndex >= 0 ? scEl.options[scEl.selectedIndex].text : t("exportScopeAll");
+    const pl = state.filters.includePlanned ? "" : ` · Excl. ${t("filterPlanned")}`;
+    return `${mf} – ${mt} · ${t("filterScope")}: ${scLabel}${pl}`;
+  }
+
+  function exportChartPng(chartDomId, filename) {
+    const ch = state.charts[chartDomId];
+    const el = document.getElementById(chartDomId);
+    if (!ch || !el) return;
+
+    const dark = isDarkTheme();
+    const bg = dark ? "#121418" : "#FFFFFF";
+    const titleColor = dark ? "#F4F5F7" : "#0B2253";
+    const subColor = dark ? "#A1A8B6" : "#475874";
+    const mutedColor = dark ? "#717888" : "#6C7D99";
+    const borderColor = dark ? "#23262E" : "#E5ECF6";
+
+    const card = el.closest(".card");
+    const titleText = card?.querySelector(".card-title")?.textContent?.trim() || filename;
+    const descText = card?.querySelector(".card-desc")?.textContent?.trim() || "";
+    const scopeText = getActiveFilterSummaryText();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const footerText = t("exportSourceLine", todayStr);
+
+    const chartDataUrl = ch.getDataURL({
+      type: "png",
+      pixelRatio: 2,
+      backgroundColor: bg,
+      excludeComponents: ["toolbox"],
+    });
+
+    const img = new Image();
+    img.onload = () => {
+      const padX = 48;
+      const padTop = 44;
+      const padBottom = 38;
+      const headerW = Math.max(img.width, 900);
+      const maxTextW = headerW - padX * 2;
+
+      const tmpCanvas = document.createElement("canvas");
+      const tmpCtx = tmpCanvas.getContext("2d");
+      const fontFamily =
+        '"Plus Jakarta Sans", "Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+      const wrapLines = (text, font, maxWidth) => {
+        if (!text) return [];
+        tmpCtx.font = font;
+        const words = text.split(/\s+/);
+        const lines = [];
+        let cur = "";
+        for (const w of words) {
+          const cand = cur ? `${cur} ${w}` : w;
+          if (tmpCtx.measureText(cand).width <= maxWidth) {
+            cur = cand;
+          } else {
+            if (cur) lines.push(cur);
+            if (tmpCtx.measureText(w).width > maxWidth) {
+              // CJK or unbroken long token wrap by char
+              let slice = "";
+              for (const chChar of w) {
+                if (tmpCtx.measureText(slice + chChar).width > maxWidth) {
+                  lines.push(slice);
+                  slice = chChar;
+                } else {
+                  slice += chChar;
+                }
+              }
+              cur = slice;
+            } else {
+              cur = w;
+            }
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      };
+
+      const titleFont = `800 32px ${fontFamily}`;
+      const subFont = `500 22px ${fontFamily}`;
+      const footerFont = `600 18px ${fontFamily}`;
+
+      const titleLines = wrapLines(titleText, titleFont, maxTextW);
+      const subFull = descText ? `${descText}  ·  ${scopeText}` : scopeText;
+      const subLines = wrapLines(subFull, subFont, maxTextW);
+
+      const headerH =
+        padTop +
+        titleLines.length * 42 +
+        (subLines.length ? 8 + subLines.length * 30 : 0) +
+        20;
+      const footerH = 44 + padBottom;
+      const totalW = headerW;
+      const totalH = headerH + img.height + footerH;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = totalW;
+      canvas.height = totalH;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      let y = padTop + 28;
+      ctx.fillStyle = titleColor;
+      ctx.font = titleFont;
+      for (const line of titleLines) {
+        ctx.fillText(line, padX, y);
+        y += 42;
+      }
+
+      if (subLines.length) {
+        y -= 4;
+        ctx.fillStyle = subColor;
+        ctx.font = subFont;
+        for (const line of subLines) {
+          ctx.fillText(line, padX, y);
+          y += 30;
+        }
+      }
+
+      const divY = headerH - 8;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(padX, divY);
+      ctx.lineTo(totalW - padX, divY);
+      ctx.stroke();
+
+      const imgX = Math.round((totalW - img.width) / 2);
+      ctx.drawImage(img, imgX, headerH);
+
+      const footDivY = headerH + img.height + 12;
+      ctx.strokeStyle = borderColor;
+      ctx.beginPath();
+      ctx.moveTo(padX, footDivY);
+      ctx.lineTo(totalW - padX, footDivY);
+      ctx.stroke();
+
+      ctx.fillStyle = mutedColor;
+      ctx.font = footerFont;
+      ctx.fillText(footerText, padX, footDivY + 30);
+
+      const link = document.createElement("a");
+      link.download = `${filename}.png`;
+      link.href = canvas.toDataURL("image/png");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    };
+    img.src = chartDataUrl;
   }
 
   function toolboxSave(filename) {
@@ -279,10 +471,12 @@
       iconStyle: { borderColor: "#6C7D99" },
       emphasis: { iconStyle: { borderColor: "#1E4FD8" } },
       feature: {
-        saveAsImage: {
+        mySavePng: {
+          show: true,
           title: t("savePng"),
-          name: filename,
-          pixelRatio: 2,
+          icon: "path://M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
+          __filename: filename,
+          onclick: () => {},
         },
       },
     };
@@ -848,6 +1042,40 @@
         state.citGeoCountryMode = btn.dataset.mode;
         if (state.citGeoData) renderCitGeoCountriesChart(state.citGeoData);
       });
+    });
+
+    $$("#geo-inst-sort-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#geo-inst-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citGeoInstSort = btn.dataset.sort;
+        if (state.citGeoData) renderCitGeoInstitutionsChart(state.citGeoData);
+      });
+    });
+    $("#geo-inst-min-papers").addEventListener("change", (e) => {
+      state.citGeoInstMinPapers = Number(e.target.value) || 1;
+      if (state.citGeoData) renderCitGeoInstitutionsChart(state.citGeoData);
+    });
+
+    $$("#geo-author-role-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#geo-author-role-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citGeoAuthorRole = btn.dataset.role;
+        if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
+      });
+    });
+    $$("#geo-author-sort-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#geo-author-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citGeoAuthorSort = btn.dataset.sort;
+        if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
+      });
+    });
+    $("#geo-author-min-papers").addEventListener("change", (e) => {
+      state.citGeoAuthorMinPapers = Number(e.target.value) || 2;
+      if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
     });
 
     bindTooltips();
@@ -1455,10 +1683,11 @@
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_portfolio_growth"),
-      grid: { top: 44, left: 56, right: useMonthly ? 28 : 62, bottom: useMonthly ? 74 : 68 },
+      grid: { top: 44, left: 56, right: useMonthly ? 28 : 62, bottom: useMonthly ? 84 : 78 },
       xAxis: {
         type: "category",
         data: xLabels,
+        ...xAxisTitle(useMonthly ? t("axisMonth") : t("axisYear"), useMonthly && xLabels.length > 8 ? 38 : 26),
         axisLine: { lineStyle: { color: "#D6E2F5" } },
         axisLabel: { color: "#475874", rotate: useMonthly && xLabels.length > 8 ? 30 : 0 },
       },
@@ -1476,10 +1705,11 @@
       tooltip: { trigger: "axis" },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_expansion"),
-      grid: { top: 44, left: 52, right: 56, bottom: useMonthly ? 66 : 58 },
+      grid: { top: 44, left: 52, right: 56, bottom: useMonthly ? 84 : 78 },
       xAxis: {
         type: "category",
         data: xLabels,
+        ...xAxisTitle(useMonthly ? t("axisMonth") : t("axisYear"), useMonthly && xLabels.length > 8 ? 38 : 26),
         axisLine: { lineStyle: { color: "#D6E2F5" } },
         axisLabel: { color: "#475874", rotate: useMonthly && xLabels.length > 8 ? 30 : 0 },
       },
@@ -1595,7 +1825,9 @@
     const data = state.journalData;
     const ch = getChart("chart-journal-left");
     if (state.leftJournalMode === "ranking") {
-      const metric = $("#journal-metric-select").value;
+      const selEl = $("#journal-metric-select");
+      const metric = selEl.value;
+      const metricLabel = selEl.options[selEl.selectedIndex]?.text || metric;
       const isPct = metric.endsWith("_pct");
       const sorted = [...data.journals].sort((a, b) => (a[metric] ?? -1) - (b[metric] ?? -1));
       ch.setOption({
@@ -1605,10 +1837,11 @@
           valueFormatter: (v) => (isPct ? `${v}%` : fmtNum(v)),
         },
         toolbox: toolboxSave(`journal_benchmark_${metric}`),
-        grid: { top: 18, left: 138, right: 56, bottom: 26 },
+        grid: { top: 24, left: 138, right: 56, bottom: 52 },
         xAxis: {
           type: "value",
           max: isPct ? 100 : null,
+          ...xAxisTitle(metricLabel, 28),
           splitLine: { lineStyle: { color: "#EEF3FA" } },
           axisLabel: { formatter: isPct ? "{value}%" : "{value}", color: "#6C7D99" },
         },
@@ -1648,8 +1881,14 @@
         tooltip: { trigger: "axis" },
         legend: { type: "scroll", bottom: 0, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("journal_trajectories"),
-        grid: { top: 44, left: 56, right: 24, bottom: 52 },
-        xAxis: { type: "category", data: data.years.map(String), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { color: "#475874" } },
+        grid: { top: 44, left: 56, right: 24, bottom: 76 },
+        xAxis: {
+          type: "category",
+          data: data.years.map(String),
+          ...xAxisTitle(t("axisYear"), 26),
+          axisLine: { lineStyle: { color: "#D6E2F5" } },
+          axisLabel: { color: "#475874" },
+        },
         yAxis: {
           type: "value",
           name: t("axisPapersPerYear"),
@@ -1679,8 +1918,8 @@
       ch.setOption({
         tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
         toolbox: toolboxSave("editorial_detailed_categories"),
-        grid: { top: 18, left: 135, right: 48, bottom: 26 },
-        xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+        grid: { top: 18, left: 135, right: 48, bottom: 52 },
+        xAxis: { type: "value", ...xAxisTitle(t("axisPapers"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
         yAxis: { type: "category", data: topCats.map((c) => c.category), axisLabel: { fontSize: 11.5, color: "#1A2332" }, axisLine: { lineStyle: { color: "#D6E2F5" } } },
         series: [
           {
@@ -1703,10 +1942,11 @@
         },
         legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("editorial_mix_by_journal"),
-        grid: { top: 24, left: 138, right: 32, bottom: 82 },
+        grid: { top: 24, left: 138, right: 32, bottom: 104 },
         xAxis: {
           type: "value",
           max: isPct ? 100 : null,
+          ...xAxisTitle(isPct ? t("axisSharePct") : t("axisPapers"), 26),
           splitLine: { lineStyle: { color: "#EEF3FA" } },
           axisLabel: { formatter: isPct ? "{value}%" : "{value}", color: "#6C7D99" },
         },
@@ -1804,8 +2044,8 @@
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("virtual_collections_breakdown"),
-      grid: { top: 20, left: 175, right: 44, bottom: 56 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      grid: { top: 20, left: 175, right: 44, bottom: 78 },
+      xAxis: { type: "value", ...xAxisTitle(t("axisPapers"), 26), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: vcs.map((v) => window.I18N.vcLabel(v)),
@@ -1845,7 +2085,7 @@
         },
       },
       toolbox: toolboxSave("journal_collection_heatmap"),
-      grid: { top: 14, left: 125, right: 24, bottom: 112 },
+      grid: { top: 26, left: 125, right: 24, bottom: 116 },
       xAxis: {
         type: "category",
         data: xLabels,
@@ -1854,6 +2094,9 @@
       },
       yAxis: {
         type: "category",
+        name: t("thJournal"),
+        nameGap: 10,
+        nameTextStyle: { align: "left", padding: [0, 0, 0, -40], color: "#6C7D99", fontSize: 11 },
         inverse: true,
         data: hm.y_labels,
         splitArea: { show: true },
@@ -1930,10 +2173,11 @@
         },
       },
       toolbox: toolboxSave("wechat_by_journal"),
-      grid: { top: 18, left: 138, right: 54, bottom: 26 },
+      grid: { top: 18, left: 138, right: 54, bottom: 52 },
       xAxis: {
         type: "value",
         max: 100,
+        ...xAxisTitle(t("axisPromotionRatePct"), 28),
         splitLine: { lineStyle: { color: "#EEF3FA" } },
         axisLabel: { formatter: "{value}%", color: "#6C7D99" },
       },
@@ -1975,8 +2219,8 @@
         },
       },
       toolbox: toolboxSave("wechat_by_category"),
-      grid: { top: 18, left: 132, right: 48, bottom: 26 },
-      xAxis: { type: "value", max: 100, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { formatter: "{value}%", color: "#6C7D99" } },
+      grid: { top: 18, left: 132, right: 48, bottom: 52 },
+      xAxis: { type: "value", max: 100, ...xAxisTitle(t("axisPromotionRatePct"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { formatter: "{value}%", color: "#6C7D99" } },
       yAxis: { type: "category", data: cats.map((c) => c.category), axisLabel: { fontSize: 11.5, color: "#1A2332" }, axisLine: { lineStyle: { color: "#D6E2F5" } } },
       series: [
         {
@@ -2354,10 +2598,11 @@
       },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_annual_citations"),
-      grid: { top: 44, left: 62, right: 24, bottom: 56 },
+      grid: { top: 44, left: 62, right: 24, bottom: 78 },
       xAxis: {
         type: "category",
         data: annual.map((d) => (d.is_ytd ? `${d.year}${t("ytdSuffix")}` : String(d.year))),
+        ...xAxisTitle(t("axisYear"), 26),
         axisLine: { lineStyle: { color: "#D6E2F5" } },
         axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" },
       },
@@ -2431,9 +2676,10 @@
         },
       },
       toolbox: toolboxSave(`citations_by_journal_${state.citJournalMode}`),
-      grid: { top: 18, left: 142, right: 64, bottom: 26 },
+      grid: { top: 18, left: 142, right: 64, bottom: 52 },
       xAxis: {
         type: "value",
+        ...xAxisTitle(isYtd ? t("thYtdCitesCol", ytdYr) : t("thTotalCites"), 28),
         splitLine: { lineStyle: { color: "#EEF3FA" } },
         axisLabel: { color: "#6C7D99" },
       },
@@ -2547,8 +2793,8 @@
         },
       },
       toolbox: toolboxSave("citations_by_category"),
-      grid: { top: 18, left: 140, right: 56, bottom: 26 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      grid: { top: 18, left: 140, right: 56, bottom: 52 },
+      xAxis: { type: "value", ...xAxisTitle(useMed ? t("axisMedianCites") : t("axisAvgCites"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: rows.map((r) => r.category),
@@ -2588,8 +2834,8 @@
         },
       },
       toolbox: toolboxSave("citations_by_collection"),
-      grid: { top: 18, left: 175, right: 56, bottom: 26 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      grid: { top: 18, left: 175, right: 56, bottom: 52 },
+      xAxis: { type: "value", ...xAxisTitle(useMed ? t("axisMedianCites") : t("axisAvgCites"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: rows.map((r) => window.I18N.vcLabel(r)),
@@ -2630,8 +2876,8 @@
       },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("wechat_citation_cohort_comparison"),
-      grid: { top: 44, left: 56, right: 24, bottom: 54 },
-      xAxis: { type: "category", data: rows.map((r) => String(r.year)), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { color: "#475874" } },
+      grid: { top: 44, left: 56, right: 24, bottom: 76 },
+      xAxis: { type: "category", data: rows.map((r) => String(r.year)), ...xAxisTitle(t("axisPubYear"), 26), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { color: "#475874" } },
       yAxis: {
         type: "value",
         name: t("axisCitations"),
@@ -2769,8 +3015,8 @@
         },
       },
       toolbox: toolboxSave("international_coauthorship_by_journal"),
-      grid: { top: 18, left: 142, right: 56, bottom: 26 },
-      xAxis: { type: "value", max: 100, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { formatter: "{value}%", color: "#6C7D99" } },
+      grid: { top: 18, left: 142, right: 56, bottom: 52 },
+      xAxis: { type: "value", max: 100, ...xAxisTitle(t("axisIntlCoauthPct"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { formatter: "{value}%", color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: jRows.map((j) => (j.is_flagship ? t("flagshipStar") : j.short_name)),
@@ -2794,27 +3040,50 @@
     }, true);
 
     renderCitGeoCountriesChart(data);
+    renderCitGeoInstitutionsChart(data);
+    renderCitGeoAuthorsTable(data);
+  }
 
-    // Chart 3: Top 15 Institutions
-    const insts = [...(data.top_institutions || [])].reverse();
+  function renderCitGeoInstitutionsChart(data) {
+    const sortKey = state.citGeoInstSort || "avg_citations";
+    const minPapers = state.citGeoInstMinPapers || 1;
+    const pool = data.institutions || data.top_institutions || [];
+    let filtered = pool.filter((inst) => (inst.papers || 0) >= minPapers);
+    if (!filtered.length && pool.length) filtered = [...pool];
+
+    const insts = [...filtered]
+      .sort((a, b) => ((b[sortKey] ?? 0) - (a[sortKey] ?? 0)) || ((b.total_citations ?? 0) - (a.total_citations ?? 0)))
+      .slice(0, 15)
+      .reverse();
+
+    const axisLabelMap = {
+      avg_citations: t("axisAvgCites"),
+      median_citations: t("axisMedianCites"),
+      total_citations: t("thTotalCites"),
+      papers: t("axisMatchedPapers"),
+    };
+    const xName = axisLabelMap[sortKey] || t("axisAvgCites");
+
     getChart("chart-cit-geo-institutions").setOption({
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (items) => {
           const inst = insts[items[0].dataIndex];
+          if (!inst) return "";
           return `<strong>${esc(inst.name)}</strong><br/>
             ${esc(t("thPapers"))}: <b>${fmtNum(inst.papers)}</b><br/>
-            ${esc(t("thTotalCites"))}: <b>${fmtNum(inst.total_citations)}</b> · ${esc(t("thAvgCites"))}: <b>${inst.avg_citations}</b>`;
+            ${esc(t("thAvgCites"))}: <b>${inst.avg_citations}</b> · ${esc(t("thMedianCites"))}: <b>${inst.median_citations}</b><br/>
+            ${esc(t("thHigh50"))}: <b>${fmtNum(inst.highly_cited_50)}</b> (${fmtPct(inst.hit_50_pct)}) · ${esc(t("thTotalCites"))}: <b>${fmtNum(inst.total_citations)}</b>`;
         },
       },
-      toolbox: toolboxSave("top_contributing_institutions"),
-      grid: { top: 18, left: 265, right: 68, bottom: 26 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      toolbox: toolboxSave(`top_contributing_institutions_${sortKey}`),
+      grid: { top: 18, left: 276, right: 72, bottom: 52 },
+      xAxis: { type: "value", ...xAxisTitle(xName, 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: insts.map((i) => i.name),
-        axisLabel: { fontSize: 11.5, color: "#1A2332", width: 248, overflow: "truncate" },
+        axisLabel: { fontSize: 11.5, color: "#1A2332", width: 244, overflow: "truncate" },
         axisLine: { lineStyle: { color: "#D6E2F5" } },
       },
       series: [
@@ -2823,10 +3092,90 @@
           barMaxWidth: 20,
           itemStyle: { color: PALETTE.primary, borderRadius: [0, 6, 6, 0] },
           label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: PALETTE.navy, formatter: (p) => fmtNum(p.value) },
-          data: insts.map((i) => i.papers),
+          data: insts.map((i) => i[sortKey] ?? 0),
         },
       ],
     }, true);
+  }
+
+  function renderCitGeoAuthorsTable(data) {
+    const isSynced = Boolean(data.summary?.authors_synced);
+    $("#geo-authors-sync-hint").hidden = isSynced;
+
+    const tbody = $("#table-top-authors tbody");
+    const pool = data.top_authors || [];
+    if (!pool.length) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:28px;">${esc(t("emptyTopAuthors"))}</td></tr>`;
+      return;
+    }
+
+    const isLead = state.citGeoAuthorRole !== "all";
+    const sortKey = state.citGeoAuthorSort || "avg_citations";
+    const minPapers = state.citGeoAuthorMinPapers || 2;
+    const isZh = window.I18N.lang === "zh";
+
+    const mapped = pool
+      .map((a) => ({
+        raw: a,
+        papers: isLead ? a.lead_papers : a.papers,
+        total_citations: isLead ? a.lead_total_citations : a.total_citations,
+        avg_citations: isLead ? a.lead_avg_citations : a.avg_citations,
+        median_citations: isLead ? a.lead_median_citations : a.median_citations,
+        highly_cited_50: isLead ? a.lead_highly_cited_50 : a.highly_cited_50,
+        hit_50_pct: isLead ? a.lead_hit_50_pct : a.hit_50_pct,
+        max_citations: isLead ? a.lead_max_citations : a.max_citations,
+      }))
+      .filter((row) => row.papers >= minPapers)
+      .sort(
+        (a, b) =>
+          ((b[sortKey] ?? 0) - (a[sortKey] ?? 0)) ||
+          ((b.total_citations ?? 0) - (a.total_citations ?? 0)) ||
+          ((b.papers ?? 0) - (a.papers ?? 0))
+      )
+      .slice(0, 25);
+
+    if (!mapped.length) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:28px;">${esc(t("emptyTopAuthors"))}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = mapped
+      .map((row, idx) => {
+        const a = row.raw;
+        const oid = a.openalex_id && a.openalex_id.startsWith("http") ? a.openalex_id : null;
+        const nameHtml = oid
+          ? `<a href="${esc(oid)}" target="_blank" rel="noopener">${esc(a.name)}</a>`
+          : esc(a.name);
+        const jBadges = (a.journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ${jc === "XINN" ? "flagship" : ""}" style="font-size:10px;padding:1px 5px;margin-right:3px;">${esc(jc)}</span>`)
+          .join("");
+        const extraJ = (a.journals || []).length > 3 ? `<span class="tag">+${a.journals.length - 3}</span>` : "";
+        const reg = a.primary_country
+          ? `<span class="tag ${a.primary_country.code !== "CN" ? "tag-promoted" : ""}">${esc(isZh ? a.primary_country.name_zh : a.primary_country.code)}</span>`
+          : "";
+        const papersSub = !isLead && a.lead_papers > 0 ? `<div class="pub-zh">${esc(t("leadPapersSub", a.lead_papers))}</div>` : "";
+        return `
+          <tr>
+            <td class="num" style="color:var(--text-muted);font-weight:700;">${idx + 1}</td>
+            <td>
+              <div class="pub-title">${nameHtml}</div>
+              <div style="margin-top:4px;">${jBadges}${extraJ}</div>
+            </td>
+            <td>
+              <div>${esc(a.primary_institution || "—")}</div>
+              ${reg ? `<div style="margin-top:3px;">${reg}</div>` : ""}
+            </td>
+            <td class="num"><strong>${fmtNum(row.papers)}</strong>${papersSub}</td>
+            <td class="num">${fmtNum(row.total_citations)}</td>
+            <td class="num"><span class="cite-count-pill ${row.avg_citations >= 50 ? "high" : ""}">${row.avg_citations.toFixed(1)}</span></td>
+            <td class="num">${row.median_citations.toFixed(1)}</td>
+            <td class="num">${fmtNum(row.highly_cited_50)} <span style="color:var(--text-muted);font-size:11px;">(${fmtPct(row.hit_50_pct)})</span></td>
+            <td class="num">${fmtNum(row.max_citations)}</td>
+          </tr>
+        `;
+      })
+      .join("");
   }
 
   function renderCitGeoCountriesChart(data) {
@@ -2846,8 +3195,8 @@
         },
       },
       toolbox: toolboxSave("top_contributing_regions"),
-      grid: { top: 18, left: 145, right: 56, bottom: 26 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      grid: { top: 18, left: 145, right: 56, bottom: 52 },
+      xAxis: { type: "value", ...xAxisTitle(t("axisMatchedPapers"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: rows.map((c) => (isZh ? c.name_zh : c.name_en)),
@@ -3414,6 +3763,15 @@
     });
 
     // Frontiers filters
+    $$("#cns-fr-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-fr-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsFrontiersFilters.window = btn.dataset.window || "12m";
+        state.cnsFrontiersFilters.field = "";
+        loadCnsFrontiersPanel();
+      });
+    });
     $("#cns-fr-journal").addEventListener("change", (e) => {
       state.cnsFrontiersFilters.journal = e.target.value;
       loadCnsFrontiersPanel();
@@ -3428,6 +3786,17 @@
     });
 
     // CNS Top Papers filters
+    $$("#cns-paper-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-paper-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsPaperState.window = btn.dataset.window || "6m";
+        state.cnsPaperState.year = "";
+        state.cnsPaperState.field = "";
+        state.cnsPaperState.page = 1;
+        loadCnsTopPapersPanel();
+      });
+    });
     let cnsSearchTimer = null;
     $("#cns-paper-search").addEventListener("input", (e) => {
       clearTimeout(cnsSearchTimer);
@@ -3502,6 +3871,7 @@
       statusText.textContent = t(
         "cnsSyncSynced",
         formatLocalSyncTime(cache.last_synced_at),
+        fmtNum(cache.census_papers_count || 0),
         cache.topics_count,
         cache.top_papers_count
       );
@@ -3655,10 +4025,13 @@
       tooltip: { trigger: "axis", valueFormatter: (v) => `${v}%` },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave(is100 ? "cns_100plus_cited_share" : "cns_50plus_cited_share"),
-      grid: { top: 44, left: 52, right: 28, bottom: 56 },
-      xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+      grid: { top: 44, left: 52, right: 28, bottom: 78 },
+      xAxis: { type: "category", data: years, ...xAxisTitle(t("axisCohortYear"), 26), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
       yAxis: {
         type: "value",
+        name: is100 ? t("segCns100") : t("segCns50"),
+        nameGap: 14,
+        nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
         max: 100,
         splitLine: { lineStyle: { color: "#EEF3FA" } },
         axisLabel: { formatter: "{value}%", color: "#6C7D99" },
@@ -3687,10 +4060,13 @@
         tooltip: { trigger: "axis", valueFormatter: (v) => `${v}%` },
         legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("cns_multi_country_collab"),
-        grid: { top: 44, left: 52, right: 24, bottom: 56 },
-        xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+        grid: { top: 44, left: 52, right: 24, bottom: 78 },
+        xAxis: { type: "category", data: years, ...xAxisTitle(t("axisYear"), 26), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
         yAxis: {
           type: "value",
+          name: t("axisMultiCountryPct"),
+          nameGap: 14,
+          nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
           max: 100,
           splitLine: { lineStyle: { color: "#EEF3FA" } },
           axisLabel: { formatter: "{value}%", color: "#6C7D99" },
@@ -3710,8 +4086,8 @@
         tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
         legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("cns_annual_volume"),
-        grid: { top: 44, left: 56, right: 24, bottom: 56 },
-        xAxis: { type: "category", data: years, axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
+        grid: { top: 44, left: 56, right: 24, bottom: 78 },
+        xAxis: { type: "category", data: years, ...xAxisTitle(t("axisYear"), 26), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" } },
         yAxis: {
           type: "value",
           name: t("axisPapers"),
@@ -3733,13 +4109,16 @@
 
   // ==================== VIEW 11: CNS -> RESEARCH FRONTIERS ====================
   async function loadCnsFrontiersPanel() {
+    const win = state.cnsFrontiersFilters.window || "12m";
     const p = new URLSearchParams({
+      window: win,
       journal: state.cnsFrontiersFilters.journal,
       only_whitespace: String(state.cnsFrontiersFilters.onlyWhitespace),
     });
     if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
 
     const data = await apiGet("/api/cns/frontiers", p);
+    const is12m = (data.window || win) === "12m";
     const isZh = window.I18N.lang === "zh";
     if (isZh) {
       const toTranslate = [
@@ -3749,6 +4128,11 @@
       ].filter(Boolean);
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
+
+    $("#cns-fr-topics-title").textContent = is12m ? t("cardCnsTopicsTitle12m") : t("cardCnsTopicsTitle");
+    $("#cns-fr-table-desc").textContent = is12m ? t("cardCnsTopicsTableDesc12m") : t("cardCnsTopicsTableDesc");
+    $("#cns-fr-th-recent").textContent = is12m ? t("thCnsRecent12m") : t("thCnsRecent");
+    $("#cns-fr-th-growth").textContent = is12m ? t("thCnsGrowth12m") : t("thCnsGrowth");
 
     // Populate Field filter dropdown preserving selection
     const fSel = $("#cns-fr-field");
@@ -3760,6 +4144,9 @@
 
     const s = data.summary;
     const fastestDisplay = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
+    const frTag = is12m ? t("kpiFrTag12m") : "2024–2026";
+    const frTotalSub = is12m ? t("kpiFrTotalSub12m") : t("kpiFrTotalSub");
+    const frFastestSub = is12m ? t("kpiFrFastestSub12m") : t("kpiFrFastestSub");
     const kpiBox = $("#cns-frontiers-kpis");
     kpiBox.innerHTML = `
       <div class="kpi-card kpi-card-featured">
@@ -3768,14 +4155,14 @@
         <div class="kpi-sub">${esc(t("kpiFrWhitespaceSub"))}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label"><span>${esc(t("kpiFrTotal"))}</span><span class="kpi-chip chip-blue">2024–2026</span></div>
+        <div class="kpi-label"><span>${esc(t("kpiFrTotal"))}</span><span class="kpi-chip chip-blue">${esc(frTag)}</span></div>
         <div class="kpi-value" data-count-to="${s.total_topics}" data-count-decimals="0">${fmtNum(s.total_topics)}</div>
-        <div class="kpi-sub">${esc(t("kpiFrTotalSub"))}</div>
+        <div class="kpi-sub">${esc(frTotalSub)}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("kpiFrFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_growth_pct !== null ? `+${s.fastest_growth_pct}%` : "—"}</span></div>
         <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.fastest_topic || "")}">${esc(fastestDisplay)}</div>
-        <div class="kpi-sub">${esc(t("kpiFrFastestSub"))}</div>
+        <div class="kpi-sub">${esc(frFastestSub)}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("kpiFrCovered"))}</span><span class="kpi-chip chip-sky">XINN</span></div>
@@ -3801,13 +4188,13 @@
         },
       },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
-      toolbox: toolboxSave("cns_top_research_frontiers"),
-      grid: { top: 18, left: 215, right: 32, bottom: 52 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      toolbox: toolboxSave(`cns_top_research_frontiers_${win}`),
+      grid: { top: 18, left: 300, right: 32, bottom: 78 },
+      xAxis: { type: "value", ...xAxisTitle(is12m ? t("axisCnsRecent12m") : t("axisCnsRecent"), 26), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: top15.map((r) => window.I18N.dyn(r.topic_name)),
-        axisLabel: { fontSize: 11, color: "#1A2332", width: 200, overflow: "truncate" },
+        axisLabel: { fontSize: 11, color: "#1A2332", width: 280, overflow: "truncate" },
         axisLine: { lineStyle: { color: "#D6E2F5" } },
       },
       series: [
@@ -3817,70 +4204,14 @@
       ],
     }, true);
 
-    // Chart 2: Commissioning White-Space Radar Scatter
-    const withGrowth = (data.topics || []).filter((r) => r.growth_pct !== null);
-    const whitePts = withGrowth
-      .filter((r) => r.xinn_count <= 2)
-      .map((r) => ({ value: [r.active_cns_count, r.growth_pct], raw: r }));
-    const covPts = withGrowth
-      .filter((r) => r.xinn_count >= 3)
-      .map((r) => ({ value: [r.active_cns_count, r.growth_pct], raw: r }));
-
-    getChart("chart-cns-radar").setOption({
-      tooltip: {
-        trigger: "item",
-        formatter: (pt) => {
-          const r = pt.data.raw;
-          const tLabel = window.I18N.dyn(r.topic_name);
-          const enSub = isZh && tLabel !== r.topic_name ? ` (${esc(r.topic_name)})` : "";
-          return `<strong>${esc(tLabel)}</strong>${enSub}<br/>
-            ${esc(window.I18N.dyn(r.field_name))}<br/>
-            CNS (2024–26): <b>${r.cns_recent_count}</b> (Cell ${r.cell_count} · Nature ${r.nature_count} · Science ${r.science_count})<br/>
-            3-Yr Growth: <b>${r.growth_pct > 0 ? "+" : ""}${r.growth_pct}%</b><br/>
-            The Innovation: <b>${r.xinn_count}</b> ${esc(t("papersUnit"))}`;
-        },
-      },
-      legend: { bottom: 0, itemWidth: 12, itemHeight: 12, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
-      toolbox: toolboxSave("cns_whitespace_radar"),
-      grid: { top: 36, left: 56, right: 28, bottom: 64 },
-      xAxis: {
-        type: "value",
-        name: t("axisCnsRecent"),
-        nameLocation: "middle",
-        nameGap: 26,
-        nameTextStyle: { fontSize: 11.5, color: "#6C7D99" },
-        splitLine: { lineStyle: { color: "#EEF3FA" } },
-        axisLabel: { color: "#6C7D99" },
-      },
-      yAxis: {
-        type: "value",
-        name: t("axisGrowthPct"),
-        nameGap: 14,
-        nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
-        splitLine: { lineStyle: { color: "#EEF3FA" } },
-        axisLabel: { formatter: "{value}%", color: "#6C7D99" },
-      },
-      series: [
-        {
-          name: t("legendWhiteSpace"),
-          type: "scatter",
-          symbolSize: (val) => Math.max(10, Math.min(26, Math.sqrt(val[0]) * 1.9)),
-          itemStyle: { color: "rgba(217, 119, 6, 0.82)", borderColor: "#FFFFFF", borderWidth: 1.5 },
-          data: whitePts,
-        },
-        {
-          name: t("legendCovered"),
-          type: "scatter",
-          symbolSize: (val) => Math.max(10, Math.min(26, Math.sqrt(val[0]) * 1.9)),
-          itemStyle: { color: "rgba(30, 79, 216, 0.85)", borderColor: "#FFFFFF", borderWidth: 1.5 },
-          data: covPts,
-        },
-      ],
-    }, true);
-
     // Table
     const tbody = $("#table-cns-frontiers tbody");
-    tbody.innerHTML = (data.topics || [])
+    const frRows = data.topics || [];
+    if (!frRows.length && !(data.available_windows || []).includes(win)) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsWindowResync"))}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = frRows
       .map((r) => {
         const gHtml =
           r.growth_pct === null
@@ -3908,7 +4239,9 @@
 
   // ==================== VIEW 12: CNS -> TOP PAPERS WATCHLIST ====================
   async function loadCnsTopPapersPanel() {
+    const win = state.cnsPaperState.window || "6m";
     const p = new URLSearchParams({
+      window: win,
       journal: state.cnsPaperState.journal,
       page: String(state.cnsPaperState.page),
       page_size: String(state.cnsPaperState.pageSize),
@@ -3942,15 +4275,20 @@
       (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
     fSel.value = curF;
 
+    const meta = data.window_meta;
+    const spanLabel = meta?.period_start && meta?.period_end
+      ? `${meta.period_start} – ${meta.period_end}`
+      : (win === "3y" ? "2024–2026" : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`));
     $("#th-cns-paper-ytd").textContent = t("thYtdCites", 2026);
-    $("#cns-paper-count-label").textContent = t("cnsShowing", data.items.length, fmtNum(data.total));
+    $("#cns-paper-count-label").textContent = t("cnsShowingWindow", data.items.length, fmtNum(data.total), spanLabel);
     $("#cns-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
     $("#cns-paper-prev").disabled = data.page <= 1;
     $("#cns-paper-next").disabled = data.page >= data.pages;
 
     const tbody = $("#table-cns-papers tbody");
     if (!data.items.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsPapers"))}</td></tr>`;
+      const needsSync = !(data.available_windows || []).includes(win);
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(needsSync ? t("emptyCnsWindowResync") : t("emptyCnsPapers"))}</td></tr>`;
       return;
     }
 

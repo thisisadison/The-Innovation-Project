@@ -48,41 +48,93 @@ def _seed_cns_db(db_path: Path) -> None:
         conn.executemany(
             """
             INSERT INTO cns_topics (
-                topic_id, topic_name, field_name, domain_name,
+                time_window, topic_id, topic_name, field_name, domain_name,
                 cns_recent_count, cns_prev_count, growth_pct,
                 cell_count, nature_count, science_count, xinn_count, opportunity_score
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                ("T1", "Single-cell transcriptomics", "Biochemistry", "Life Sciences", 160, 120, 33.3, 70, 65, 25, 0, 168.3),
-                ("T2", "Perovskite Materials", "Materials Science", "Physical Sciences", 115, 74, 55.4, 0, 59, 56, 4, 37.9),
+                ("3y", "T1", "Single-cell transcriptomics", "Biochemistry", "Life Sciences", 160, 120, 33.3, 70, 65, 25, 0, 168.3),
+                ("3y", "T2", "Perovskite Materials", "Materials Science", "Physical Sciences", 115, 74, 55.4, 0, 59, 56, 4, 37.9),
+                ("12m", "T3", "AI Co-Scientist", "Computer Science", "Physical Sciences", 32, 12, 166.7, 2, 20, 10, 0, 57.0),
             ],
         )
-        conn.execute(
+        conn.executemany(
             """
             INSERT INTO cns_top_papers (
-                openalex_id, journal_code, journal_name, doi, doi_url, title,
+                time_window, openalex_id, journal_code, journal_name, doi, doi_url, title,
                 publication_date, publication_year, cited_by_count, cites_ytd,
                 topic_name, field_name, countries_json, institutions_json, is_multi_country
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
-                "https://openalex.org/W100",
-                "NATURE",
-                "Nature",
-                "10.1038/s41586-025-00001-1",
-                "https://doi.org/10.1038/s41586-025-00001-1",
-                "DeepSeek-R1 reasoning benchmark",
-                "2025-09-17",
-                2025,
-                20000,
-                15000,
-                "Large Language Models",
-                "Computer Science",
-                json.dumps(["CN", "US"]),
-                json.dumps(["DeepSeek", "Tsinghua University"]),
-                1,
-            ),
+            [
+                (
+                    "3y",
+                    "https://openalex.org/W100",
+                    "NATURE",
+                    "Nature",
+                    "10.1038/s41586-025-00001-1",
+                    "https://doi.org/10.1038/s41586-025-00001-1",
+                    "DeepSeek-R1 reasoning benchmark",
+                    "2025-09-17",
+                    2025,
+                    20000,
+                    15000,
+                    "Large Language Models",
+                    "Computer Science",
+                    json.dumps(["CN", "US"]),
+                    json.dumps(["DeepSeek", "Tsinghua University"]),
+                    1,
+                ),
+                (
+                    "6m",
+                    "https://openalex.org/W200",
+                    "SCIENCE",
+                    "Science",
+                    "10.1126/science.2026.00002",
+                    "https://doi.org/10.1126/science.2026.00002",
+                    "Fresh 2026 Quantum Sensor Breakthrough",
+                    "2026-10-15",
+                    2026,
+                    48,
+                    48,
+                    "Quantum Sensors",
+                    "Physics and Astronomy",
+                    json.dumps(["US", "DE"]),
+                    json.dumps(["MIT"]),
+                    1,
+                ),
+                (
+                    "3m",
+                    "https://openalex.org/W200",
+                    "SCIENCE",
+                    "Science",
+                    "10.1126/science.2026.00002",
+                    "https://doi.org/10.1126/science.2026.00002",
+                    "Fresh 2026 Quantum Sensor Breakthrough",
+                    "2026-10-15",
+                    2026,
+                    48,
+                    48,
+                    "Quantum Sensors",
+                    "Physics and Astronomy",
+                    json.dumps(["US", "DE"]),
+                    json.dumps(["MIT"]),
+                    1,
+                ),
+            ],
+        )
+        conn.executemany(
+            """
+            INSERT INTO cns_window_meta (entity, time_window, period_start, period_end, prior_start, prior_end)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("topics", "12m", "2025-12-10", "2026-12-10", "2024-12-09", "2025-12-09"),
+                ("topics", "3y", "2024-01-01", "2026-12-31", "2021-01-01", "2023-12-31"),
+                ("papers", "6m", "2026-06-13", "2026-12-10", None, None),
+                ("papers", "3m", "2026-09-11", "2026-12-10", None, None),
+            ],
         )
 
 
@@ -97,8 +149,10 @@ def test_cns_endpoints_and_isolation(tmp_path: Path) -> None:
     st = client.get("/api/cns/status").json()
     assert st["has_data"] is True
     assert st["cache"]["journals_count"] == 3
-    assert st["cache"]["topics_count"] == 2
-    assert st["cache"]["top_papers_count"] == 1
+    assert st["cache"]["census_papers_count"] == 3540
+    assert st["cache"]["topics_count"] == 3
+    assert st["cache"]["top_papers_count"] == 2
+    assert st["cache"]["has_recency_windows"] is True
 
     # Exact full-census pooled head-to-head comparison (zero sampling, zero IF/FWCI estimates)
     h2h = client.get("/api/cns/head-to-head?competitors=CELL,NATURE").json()
@@ -114,20 +168,91 @@ def test_cns_endpoints_and_isolation(tmp_path: Path) -> None:
     assert "xinn_if_ytd" not in h2h["kpis"]
     assert "xinn_fwci" not in h2h["kpis"]
 
-    # Frontiers white-space filtering
-    fr_all = client.get("/api/cns/frontiers").json()
+    # Frontiers white-space filtering & recency window isolation (12m vs 3y)
+    fr_all = client.get("/api/cns/frontiers?window=3y").json()
+    assert fr_all["window"] == "3y"
     assert fr_all["summary"]["total_topics"] == 2
     assert fr_all["topics"][0]["signal"] == "high_opportunity"
-    fr_ws = client.get("/api/cns/frontiers?only_whitespace=true").json()
+    fr_ws = client.get("/api/cns/frontiers?window=3y&only_whitespace=true").json()
     assert fr_ws["summary"]["total_topics"] == 1
     assert fr_ws["topics"][0]["topic_name"] == "Single-cell transcriptomics"
 
-    # Top CNS papers search
-    tp = client.get("/api/cns/top-papers?journal=NATURE&q=DeepSeek").json()
+    fr_12m = client.get("/api/cns/frontiers?window=12m").json()
+    assert fr_12m["window"] == "12m"
+    assert fr_12m["window_meta"]["period_start"] == "2025-12-10"
+    assert fr_12m["summary"]["total_topics"] == 1
+    assert fr_12m["topics"][0]["topic_name"] == "AI Co-Scientist"
+    assert fr_12m["topics"][0]["signal"] == "high_opportunity"
+
+    # Top CNS papers search & recency window isolation (3m / 6m / 3y)
+    tp = client.get("/api/cns/top-papers?window=3y&journal=NATURE&q=DeepSeek").json()
     assert tp["total"] == 1
+    assert tp["years"] == [2025]
     assert tp["items"][0]["cited_by_count"] == 20000
     assert "fwci" not in tp["items"][0]
+
+    tp_6m = client.get("/api/cns/top-papers?window=6m").json()
+    assert tp_6m["window"] == "6m"
+    assert tp_6m["window_meta"]["period_start"] == "2026-06-13"
+    assert tp_6m["total"] == 1
+    assert tp_6m["years"] == [2026]
+    assert tp_6m["items"][0]["title"] == "Fresh 2026 Quantum Sensor Breakthrough"
+
+    tp_3m = client.get("/api/cns/top-papers?window=3m").json()
+    assert tp_3m["total"] == 1
+    assert tp_3m["items"][0]["openalex_id"] == "https://openalex.org/W200"
 
     # Strict isolation: internal catalog tables remain completely untouched (0 internal publications)
     ov = client.get("/api/dashboard/overview").json()
     assert ov["kpis"]["total_publications"] == 0
+
+
+def test_cns_legacy_schema_migrates_to_3y_window(tmp_path: Path) -> None:
+    """Legacy cns_topics / cns_top_papers tables without time_window migrate safely to '3y'."""
+    db_path = tmp_path / "legacy_cns.db"
+    with get_connection(db_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE cns_topics (
+                topic_id TEXT PRIMARY KEY,
+                topic_name TEXT NOT NULL,
+                field_name TEXT,
+                domain_name TEXT,
+                cns_recent_count INTEGER NOT NULL DEFAULT 0,
+                cns_prev_count INTEGER NOT NULL DEFAULT 0,
+                growth_pct REAL,
+                cell_count INTEGER NOT NULL DEFAULT 0,
+                nature_count INTEGER NOT NULL DEFAULT 0,
+                science_count INTEGER NOT NULL DEFAULT 0,
+                xinn_count INTEGER NOT NULL DEFAULT 0,
+                opportunity_score REAL NOT NULL DEFAULT 0.0
+            );
+            CREATE TABLE cns_top_papers (
+                openalex_id TEXT PRIMARY KEY,
+                journal_code TEXT NOT NULL,
+                journal_name TEXT NOT NULL,
+                doi TEXT,
+                doi_url TEXT,
+                title TEXT NOT NULL,
+                publication_date TEXT,
+                publication_year INTEGER,
+                cited_by_count INTEGER NOT NULL DEFAULT 0,
+                cites_ytd INTEGER NOT NULL DEFAULT 0,
+                topic_name TEXT,
+                field_name TEXT,
+                countries_json TEXT NOT NULL DEFAULT '[]',
+                institutions_json TEXT NOT NULL DEFAULT '[]',
+                is_multi_country INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO cns_topics (topic_id, topic_name, cns_recent_count) VALUES ('T_OLD', 'Legacy Topic', 90);
+            INSERT INTO cns_top_papers (openalex_id, journal_code, journal_name, title, cited_by_count)
+            VALUES ('W_OLD', 'NATURE', 'Nature', 'Legacy Top Paper', 5000);
+            """
+        )
+
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        t_row = conn.execute("SELECT time_window, topic_id FROM cns_topics").fetchone()
+        p_row = conn.execute("SELECT time_window, openalex_id FROM cns_top_papers").fetchone()
+        assert dict(t_row) == {"time_window": "3y", "topic_id": "T_OLD"}
+        assert dict(p_row) == {"time_window": "3y", "openalex_id": "W_OLD"}

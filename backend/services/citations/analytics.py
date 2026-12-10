@@ -113,6 +113,18 @@ def _safe_json_list(raw: str | None) -> list[str]:
     return []
 
 
+def _safe_json_objects(raw: str | None) -> list[dict[str, Any]]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, dict)]
+    except (json.JSONDecodeError, ValueError, TypeError):
+        pass
+    return []
+
+
 def _mean_or_zero(values: list[int | float]) -> float:
     if not values:
         return 0.0
@@ -589,7 +601,7 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
                j.display_order, j.is_flagship, p.issue_year,
                COALESCE(pc.matched, 0) AS matched,
                COALESCE(pc.cited_by_count, 0) AS cited_by_count,
-               pc.countries_json, pc.institutions_json,
+               pc.countries_json, pc.institutions_json, pc.authors_json,
                COALESCE(pc.is_international, 0) AS is_international,
                COALESCE(pc.is_multi_country, 0) AS is_multi_country
         FROM publications p
@@ -608,6 +620,9 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
     inst_papers: Counter[str] = Counter()
     inst_cites: dict[str, list[int]] = defaultdict(list)
 
+    author_stats: dict[str, dict[str, Any]] = {}
+    authors_synced = False
+
     by_journal_raw: dict[str, dict[str, Any]] = {}
     by_year_raw: dict[int, dict[str, int]] = defaultdict(lambda: {"affiliated": 0, "intl": 0})
 
@@ -618,6 +633,8 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
     for r in matched_rows:
         countries = _safe_json_list(r["countries_json"])
         insts = _safe_json_list(r["institutions_json"])
+        authors = _safe_json_objects(r["authors_json"])
+        cites = int(r["cited_by_count"] or 0)
         jcode = r["journal_code"]
         jb = by_journal_raw.setdefault(
             jcode,
@@ -651,11 +668,52 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
 
             for c in set(countries):
                 country_papers[c] += 1
-                country_cites[c].append(r["cited_by_count"])
+                country_cites[c].append(cites)
 
         for inst in set(insts):
             inst_papers[inst] += 1
-            inst_cites[inst].append(r["cited_by_count"])
+            inst_cites[inst].append(cites)
+
+        if authors:
+            authors_synced = True
+            seen_in_paper: set[str] = set()
+            for a in authors:
+                a_name = str(a.get("name") or "").strip()
+                if not a_name:
+                    continue
+                a_id = str(a.get("id") or "").strip() or None
+                a_key = a_id if a_id else f"name:{a_name.lower()}"
+                if a_key in seen_in_paper:
+                    continue
+                seen_in_paper.add(a_key)
+
+                st = author_stats.setdefault(
+                    a_key,
+                    {
+                        "openalex_id": a_id,
+                        "name": a_name,
+                        "all_cites": [],
+                        "lead_cites": [],
+                        "corresponding_papers": 0,
+                        "inst_counter": Counter(),
+                        "country_counter": Counter(),
+                        "journals": set(),
+                    },
+                )
+                if a_id and not st["openalex_id"]:
+                    st["openalex_id"] = a_id
+                st["all_cites"].append(cites)
+                pos = str(a.get("position") or "middle").lower()
+                is_corr = bool(a.get("is_corresponding"))
+                if pos in ("first", "last") or is_corr:
+                    st["lead_cites"].append(cites)
+                if is_corr:
+                    st["corresponding_papers"] += 1
+                if a.get("institution"):
+                    st["inst_counter"][str(a["institution"])] += 1
+                if a.get("country"):
+                    st["country_counter"][str(a["country"]).upper()] += 1
+                st["journals"].add(jcode)
 
     by_journal = []
     for jb in sorted(by_journal_raw.values(), key=lambda x: x["display_order"]):
@@ -708,15 +766,111 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
         if code != "CN"
     ][:15]
 
-    top_institutions = [
-        {
+    def _build_inst_entry(inst: str, cnt: int) -> dict[str, Any]:
+        c_list = inst_cites[inst]
+        h50 = sum(1 for c in c_list if c >= 50)
+        return {
             "name": inst,
             "papers": cnt,
-            "total_citations": sum(inst_cites[inst]),
-            "avg_citations": _mean_or_zero(inst_cites[inst]),
+            "total_citations": sum(c_list),
+            "avg_citations": _mean_or_zero(c_list),
+            "median_citations": _median_or_zero(c_list),
+            "highly_cited_50": h50,
+            "hit_50_pct": _pct(h50, cnt),
+            "max_citations": max(c_list) if c_list else 0,
         }
+
+    top_institutions = [
+        _build_inst_entry(inst, cnt)
         for inst, cnt in inst_papers.most_common(15)
     ]
+
+    # Multi-metric union across every UI sort & threshold so volume/total leaders
+    # (e.g. Chinese Academy of Sciences) are never truncated by avg-only sorting.
+    all_inst_entries = [_build_inst_entry(inst, cnt) for inst, cnt in inst_papers.items()]
+    selected_insts: dict[str, dict[str, Any]] = {}
+    for min_p in (1, 3, 5):
+        eligible = [row for row in all_inst_entries if row["papers"] >= min_p]
+        for metric in ("avg_citations", "median_citations", "total_citations", "papers"):
+            ranked = sorted(
+                eligible,
+                key=lambda x: (x[metric], x["total_citations"], x["papers"]),
+                reverse=True,
+            )[:25]
+            for row in ranked:
+                selected_insts[row["name"]] = row
+
+    institutions_pool = sorted(
+        selected_insts.values(),
+        key=lambda x: (x["avg_citations"], x["total_citations"], x["papers"]),
+        reverse=True,
+    )
+
+    # Author pool using the same multi-metric union across Lead/Senior vs All roles
+    repeat_authors = [st for st in author_stats.values() if len(st["all_cites"]) >= 2]
+    if len(repeat_authors) < 15:
+        source_authors = sorted(
+            author_stats.values(),
+            key=lambda st: (sum(st["all_cites"]), len(st["all_cites"])),
+            reverse=True,
+        )[:40]
+    else:
+        source_authors = repeat_authors
+
+    author_entries: list[dict[str, Any]] = []
+    for st in source_authors:
+        all_c = st["all_cites"]
+        lead_c = st["lead_cites"]
+        h50 = sum(1 for c in all_c if c >= 50)
+        lh50 = sum(1 for c in lead_c if c >= 50)
+        top_inst = st["inst_counter"].most_common(1)[0][0] if st["inst_counter"] else None
+        top_country = st["country_counter"].most_common(1)[0][0] if st["country_counter"] else None
+        author_entries.append(
+            {
+                "openalex_id": st["openalex_id"],
+                "name": st["name"],
+                "primary_institution": top_inst,
+                "primary_country": _country_label(top_country) if top_country else None,
+                "journals": sorted(st["journals"]),
+                "papers": len(all_c),
+                "lead_papers": len(lead_c),
+                "corresponding_papers": st["corresponding_papers"],
+                "total_citations": sum(all_c),
+                "avg_citations": _mean_or_zero(all_c),
+                "median_citations": _median_or_zero(all_c),
+                "highly_cited_50": h50,
+                "hit_50_pct": _pct(h50, len(all_c)),
+                "max_citations": max(all_c) if all_c else 0,
+                "lead_total_citations": sum(lead_c),
+                "lead_avg_citations": _mean_or_zero(lead_c),
+                "lead_median_citations": _median_or_zero(lead_c),
+                "lead_highly_cited_50": lh50,
+                "lead_hit_50_pct": _pct(lh50, len(lead_c)) if lead_c else 0.0,
+                "lead_max_citations": max(lead_c) if lead_c else 0,
+            }
+        )
+
+    selected_authors: dict[str, dict[str, Any]] = {}
+    for role_prefix, papers_key in (("", "papers"), ("lead_", "lead_papers")):
+        tot_key = f"{role_prefix}total_citations" if role_prefix else "total_citations"
+        for min_p in (1, 2, 3, 5):
+            eligible_authors = [row for row in author_entries if row[papers_key] >= min_p]
+            for metric in ("avg_citations", "median_citations", "total_citations", "papers"):
+                m_key = f"{role_prefix}{metric}" if role_prefix else metric
+                ranked = sorted(
+                    eligible_authors,
+                    key=lambda x: (x[m_key], x[tot_key], x[papers_key]),
+                    reverse=True,
+                )[:30]
+                for row in ranked:
+                    a_key = row["openalex_id"] or row["name"].lower()
+                    selected_authors[a_key] = row
+
+    top_authors = sorted(
+        selected_authors.values(),
+        key=lambda x: (x["avg_citations"], x["total_citations"], x["papers"]),
+        reverse=True,
+    )
 
     return {
         "summary": {
@@ -728,10 +882,14 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
             "multi_country_pct": _pct(multi_total, affiliated_total),
             "unique_countries": len(country_papers),
             "unique_institutions": len(inst_papers),
+            "unique_authors": len(author_stats),
+            "authors_synced": authors_synced,
         },
         "by_journal": by_journal,
         "by_year": by_year,
         "top_countries": top_countries,
         "top_non_cn_countries": top_non_cn,
         "top_institutions": top_institutions,
+        "institutions": institutions_pool,
+        "top_authors": top_authors,
     }

@@ -198,20 +198,43 @@ def get_cns_head_to_head(
     }
 
 
+def _get_window_meta(conn: sqlite3.Connection, entity: str, time_window: str) -> dict[str, str] | None:
+    row = conn.execute(
+        """
+        SELECT period_start, period_end, prior_start, prior_end
+        FROM cns_window_meta
+        WHERE entity = ? AND time_window = ?
+        """,
+        (entity, time_window),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def get_cns_frontiers(
     conn: sqlite3.Connection,
     *,
+    window: str = "3y",
     journal: str = "ALL",
     field: str | None = None,
     only_whitespace: bool = False,
 ) -> dict[str, Any]:
+    win = window if window in {"12m", "3y"} else "3y"
     rows = [
         dict(r)
         for r in conn.execute(
-            "SELECT * FROM cns_topics ORDER BY cns_recent_count DESC"
+            "SELECT * FROM cns_topics WHERE time_window = ? ORDER BY cns_recent_count DESC",
+            (win,),
         ).fetchall()
     ]
+    available_windows = [
+        r["time_window"]
+        for r in conn.execute("SELECT DISTINCT time_window FROM cns_topics ORDER BY time_window ASC").fetchall()
+    ]
     fields = sorted({r["field_name"] for r in rows if r["field_name"]})
+
+    # Volume thresholds scale proportionally for 12m vs 3y windows
+    high_opp_min = 20 if win == "12m" else 50
+    opp_min = 25 if win == "12m" else 60
 
     j_key = (journal or "ALL").upper()
     filtered: list[dict[str, Any]] = []
@@ -231,9 +254,9 @@ def get_cns_frontiers(
 
         x_cnt = r["xinn_count"]
         g_pct = r["growth_pct"] or 0.0
-        if x_cnt == 0 and (j_cnt >= 50 or g_pct >= 25.0):
+        if x_cnt == 0 and (j_cnt >= high_opp_min or g_pct >= 25.0):
             signal = "high_opportunity"
-        elif x_cnt <= 1 and j_cnt >= 60:
+        elif x_cnt <= 1 and j_cnt >= opp_min:
             signal = "opportunity"
         elif x_cnt >= 3:
             signal = "strong_presence"
@@ -265,6 +288,9 @@ def get_cns_frontiers(
     )
 
     return {
+        "window": win,
+        "window_meta": _get_window_meta(conn, "topics", win),
+        "available_windows": available_windows,
         "fields": fields,
         "summary": {
             "total_topics": len(filtered),
@@ -280,6 +306,7 @@ def get_cns_frontiers(
 def get_cns_top_papers(
     conn: sqlite3.Connection,
     *,
+    window: str = "3y",
     journal: str = "ALL",
     year: int | None = None,
     field: str | None = None,
@@ -287,8 +314,9 @@ def get_cns_top_papers(
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
-    clauses: list[str] = []
-    params: list[Any] = []
+    win = window if window in {"3m", "6m", "12m", "3y"} else "3y"
+    clauses: list[str] = ["time_window = ?"]
+    params: list[Any] = [win]
 
     j_up = (journal or "ALL").upper()
     if j_up in {"CELL", "NATURE", "SCIENCE"}:
@@ -305,19 +333,25 @@ def get_cns_top_papers(
         clauses.append("(title LIKE ? OR topic_name LIKE ? OR institutions_json LIKE ? OR doi LIKE ?)")
         params.extend([like, like, like, like])
 
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    where_sql = f"WHERE {' AND '.join(clauses)}"
 
     fields = [
         r["field_name"]
         for r in conn.execute(
-            "SELECT DISTINCT field_name FROM cns_top_papers WHERE field_name IS NOT NULL ORDER BY field_name ASC"
+            "SELECT DISTINCT field_name FROM cns_top_papers WHERE time_window = ? AND field_name IS NOT NULL ORDER BY field_name ASC",
+            (win,),
         ).fetchall()
     ]
     years = [
         r["publication_year"]
         for r in conn.execute(
-            "SELECT DISTINCT publication_year FROM cns_top_papers WHERE publication_year IS NOT NULL ORDER BY publication_year DESC"
+            "SELECT DISTINCT publication_year FROM cns_top_papers WHERE time_window = ? AND publication_year IS NOT NULL ORDER BY publication_year DESC",
+            (win,),
         ).fetchall()
+    ]
+    available_windows = [
+        r["time_window"]
+        for r in conn.execute("SELECT DISTINCT time_window FROM cns_top_papers ORDER BY time_window ASC").fetchall()
     ]
 
     total = conn.execute(f"SELECT COUNT(*) AS cnt FROM cns_top_papers {where_sql}", params).fetchone()["cnt"]
@@ -357,6 +391,9 @@ def get_cns_top_papers(
 
     pages = max(1, (total + page_size - 1) // page_size) if total else 1
     return {
+        "window": win,
+        "window_meta": _get_window_meta(conn, "papers", win),
+        "available_windows": available_windows,
         "total": total,
         "page": page,
         "page_size": page_size,

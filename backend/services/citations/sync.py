@@ -45,15 +45,53 @@ def _parse_openalex_work(work: dict[str, Any]) -> dict[str, Any] | None:
     countries_set: set[str] = set()
     institutions_list: list[str] = []
     seen_insts: set[str] = set()
+    deduped_authors: list[dict[str, Any]] = []
+    seen_authors: set[str] = set()
     for auth in work.get("authorships") or []:
         for c in auth.get("countries") or []:
             if c and isinstance(c, str):
                 countries_set.add(c.strip().upper())
+        first_inst_name: str | None = None
         for inst in auth.get("institutions") or []:
             name = (inst.get("display_name") or "").strip()
-            if name and name not in seen_insts:
-                seen_insts.add(name)
-                institutions_list.append(name)
+            if name:
+                if first_inst_name is None:
+                    first_inst_name = name
+                if name not in seen_insts:
+                    seen_insts.add(name)
+                    institutions_list.append(name)
+
+        author_obj = auth.get("author") or {}
+        a_name = (author_obj.get("display_name") or "").strip()
+        if a_name:
+            a_id = (author_obj.get("id") or "").strip() or None
+            a_key = a_id or a_name.lower()
+            if a_key not in seen_authors:
+                seen_authors.add(a_key)
+                a_pos = (auth.get("author_position") or "middle").strip().lower()
+                a_corr = bool(auth.get("is_corresponding"))
+                first_country = next(
+                    (c.strip().upper() for c in (auth.get("countries") or []) if c and isinstance(c, str)),
+                    None,
+                )
+                deduped_authors.append(
+                    {
+                        "id": a_id,
+                        "name": a_name,
+                        "position": a_pos,
+                        "is_corresponding": a_corr,
+                        "institution": first_inst_name,
+                        "country": first_country,
+                    }
+                )
+
+    priority_authors = [
+        a for a in deduped_authors if a["position"] in ("first", "last") or a["is_corresponding"]
+    ]
+    other_authors = [
+        a for a in deduped_authors if not (a["position"] in ("first", "last") or a["is_corresponding"])
+    ]
+    authors_list = (priority_authors + other_authors)[:25]
 
     countries = sorted(countries_set)
     # International reach for a China-headquartered journal family: includes any institution outside mainland CN
@@ -72,6 +110,7 @@ def _parse_openalex_work(work: dict[str, Any]) -> dict[str, Any] | None:
         "fwci": fwci,
         "countries_json": json.dumps(countries),
         "institutions_json": json.dumps(institutions_list[:20], ensure_ascii=False),
+        "authors_json": json.dumps(authors_list, ensure_ascii=False),
         "is_international": is_international,
         "is_multi_country": is_multi_country,
         "matched": 1,
@@ -166,7 +205,7 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                 for doi in batch:
                     rec = matched_map.get(doi)
                     if rec is not None:
-                        records.append(rec)
+                        records.append({"authors_json": "[]", **rec})
                         matched_total += 1
                     else:
                         records.append(
@@ -178,6 +217,7 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                                 "fwci": None,
                                 "countries_json": "[]",
                                 "institutions_json": "[]",
+                                "authors_json": "[]",
                                 "is_international": 0,
                                 "is_multi_country": 0,
                                 "matched": 0,
@@ -191,11 +231,11 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                         """
                         INSERT INTO publication_citations (
                             doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
-                            countries_json, institutions_json, is_international, is_multi_country,
+                            countries_json, institutions_json, authors_json, is_international, is_multi_country,
                             matched, source, synced_at
                         ) VALUES (
                             :doi, :openalex_id, :cited_by_count, :counts_by_year_json, :fwci,
-                            :countries_json, :institutions_json, :is_international, :is_multi_country,
+                            :countries_json, :institutions_json, :authors_json, :is_international, :is_multi_country,
                             :matched, :source, datetime('now')
                         )
                         ON CONFLICT(doi) DO UPDATE SET
@@ -205,6 +245,7 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                             fwci = excluded.fwci,
                             countries_json = excluded.countries_json,
                             institutions_json = excluded.institutions_json,
+                            authors_json = excluded.authors_json,
                             is_international = excluded.is_international,
                             is_multi_country = excluded.is_multi_country,
                             matched = excluded.matched,
