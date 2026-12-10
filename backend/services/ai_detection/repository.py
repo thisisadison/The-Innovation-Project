@@ -359,3 +359,22 @@ def get_active_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> list[dict[str,
             return []
         rows = conn.execute("SELECT * FROM aid_baselines WHERE version = ?", (latest["version"],))
         return [_decode(r, "stats_json", "thresholds_json") for r in rows]
+
+
+def save_baseline(rows: list[dict[str, Any]], db_path: Path | str = DEFAULT_DB_PATH) -> None:
+    """Insert (or replace) the rows of one baseline version; the newest version becomes the active one."""
+    with get_connection(db_path) as conn:
+        init_ai_detection_tables(conn)
+        for r in rows:
+            conn.execute(
+                "DELETE FROM aid_baselines WHERE version = ? AND discipline = ? AND section_type = ?",
+                (r["version"], r.get("discipline", "all"), r.get("section_type", "all")),
+            )
+            conn.execute(
+                """
+                INSERT INTO aid_baselines (version, discipline, section_type, n_docs, n_chunks, stats_json, thresholds_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (r["version"], r.get("discipline", "all"), r.get("section_type", "all"), r.get("n_docs", 0),
+                 r.get("n_chunks", 0), json.dumps(r.get("stats", {})), json.dumps(r.get("thresholds", {}))),
+            )

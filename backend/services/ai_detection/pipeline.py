@@ -6,6 +6,7 @@ for a stored analysis row.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,7 @@ from backend.services.ai_detection.scoring.aggregate import (
     max_band,
     weighted_mean,
 )
+from backend.services.ai_detection.scoring.fusion import FusionModel
 from backend.services.ai_detection.sections import split_sections
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
 from backend.services.ai_detection.textutils import word_count
@@ -38,8 +40,15 @@ SHORT_SECTION_WORDS = 150
 
 @dataclass
 class Baseline:
+    """Thresholds, stylometry priors and the fitted fusion model of one calibration run.
+
+    ``usable`` is switched off when the running detectors differ from the ones the fusion was fitted on: its
+    thresholds would then be meaningless, so the provisional defaults are used instead.
+    """
+
     version: str | None = None
     rows: list[dict[str, Any]] = field(default_factory=list)
+    usable: bool = True
 
     def _row(self, discipline: str | None, section_type: str) -> dict[str, Any] | None:
         for d, s in ((discipline, section_type), (discipline, "all"), ("all", section_type), ("all", "all")):
@@ -52,7 +61,17 @@ class Baseline:
         row = self._row(discipline, section_type)
         return (row or {}).get("stats", {}).get(detector) if row else None
 
+    @property
+    def fusion(self) -> FusionModel | None:
+        for r in self.rows:
+            d = (r.get("stats") or {}).get("fusion")
+            if d:
+                return FusionModel.from_dict(d)
+        return None
+
     def thresholds(self, discipline: str | None, section_type: str, settings: AIDetectionSettings) -> Thresholds:
+        if not self.usable:
+            return Thresholds(settings.default_moderate, settings.default_elevated, calibrated=False)
         row = self._row(discipline, section_type)
         t = (row or {}).get("thresholds") or {}
         if "moderate" in t and "elevated" in t:
@@ -87,6 +106,14 @@ def analyze_document(
     available = [d for d in detectors if d.availability()[0]]
 
     warnings = list(doc.warnings)
+    model = baseline.fusion
+    if model is not None:
+        ok, why = model.compatible({d.name: d.version for d in available})
+        if not ok:
+            baseline = Baseline(version=baseline.version, rows=baseline.rows, usable=False)
+            model = None
+            warnings.append(f"Calibrated baseline {baseline.version} does not match the running detectors ({why}); "
+                            "bands use provisional default thresholds.")
     if not baseline.rows:
         warnings.append("No calibrated baseline yet: bands use provisional default thresholds.")
     missing = [f"{d.name} ({d.availability()[1]})" for d in detectors if not d.availability()[0]]
@@ -140,6 +167,7 @@ def analyze_document(
                 warnings.append(f"Detector {det.name} failed: {str(exc)[:120]}")
 
         chunk_records = []
+        unscorable = 0
         values, weights = [], []
         det_values: dict[str, list[tuple[float, int]]] = {}
         scored_iter = iter(range(len(scored_chunks)))
@@ -161,7 +189,15 @@ def analyze_document(
                     ch_rec["features"].update({f"{name}.{k}": v for k, v in res.features.items()})
                     if res.score is not None:
                         det_values.setdefault(name, []).append((res.score, ch.word_count))
-                fused = fuse(ch_rec["detector_scores"], settings.detector_weights)
+                if model is not None:
+                    # Calibrated thresholds only fit the fusion's own scale: if an input is missing (stylometry
+                    # abstains under 3 sentences) the chunk stays unscored rather than mixing in a provisional score.
+                    fused = model.predict(ch_rec["features"])
+                    if fused is None:
+                        unscorable += 1
+                else:
+                    fused = fuse(ch_rec["detector_scores"], settings.detector_weights)
+                fused = round(fused, 4) if fused is not None else None
                 ch_rec["fused_score"] = fused
                 ch_rec["band"] = thresholds.band(fused)
                 if fused is not None:
@@ -172,6 +208,8 @@ def analyze_document(
             chunk_records.append(ch_rec)
 
         record["chunks"] = chunk_records
+        if unscorable:
+            record["warnings"].append(f"{unscorable} chunk(s) left unscored: too few sentences for the calibrated model.")
         score = weighted_mean(values, weights)
         if score is not None:
             ci_low, ci_high = bootstrap_ci(values, weights)
@@ -227,8 +265,9 @@ def analyze_document(
         "detector_versions": {
             d.name: (d.version if d.availability()[0] else f"unavailable: {d.availability()[1]}") for d in detectors
         },
-        "baseline_version": baseline.version,
-        "calibrated": bool(baseline.rows),
+        "baseline_version": baseline.version if baseline.usable else None,
+        "calibrated": bool(baseline.rows) and baseline.usable,
+        "fusion": model.version if model is not None else "weighted-mean (provisional)",
         "elevated_band": BAND_ELEVATED,
         "warnings": warnings,
     }
@@ -253,9 +292,24 @@ def _check_citations(
     return results, summarise(results, settings.citation_mismatch_flag) | {"citation_flag": False}
 
 
+PACKAGED_BASELINES = Path(__file__).parent / "baselines"
+
+
+def packaged_baseline() -> Baseline:
+    """The newest baseline JSON shipped in the repo (written by scripts/ai_detection/fit_calibration.py)."""
+    files = sorted(PACKAGED_BASELINES.glob("*.json"))
+    if not files:
+        return Baseline()
+    data = json.loads(files[-1].read_text(encoding="utf-8"))
+    return Baseline(version=data["version"], rows=data["rows"])
+
+
 def load_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> Baseline:
+    """The active baseline in the database, else the newest packaged one, else none (provisional thresholds)."""
     rows = repo.get_active_baseline(db_path)
-    return Baseline(version=rows[0]["version"] if rows else None, rows=rows)
+    if rows:
+        return Baseline(version=rows[0]["version"], rows=rows)
+    return packaged_baseline()
 
 
 def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settings: AIDetectionSettings | None = None) -> None:

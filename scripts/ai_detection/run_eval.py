@@ -63,7 +63,10 @@ def load_cache(path: Path) -> dict[str, dict]:
     out = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
-            r = json.loads(line)
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # half-written last line from a stopped run: that chunk is simply rescored
             out[r["id"]] = r
     return out
 
@@ -98,7 +101,7 @@ def metrics(rows: list[dict], scores: dict[str, float | None]) -> dict:
     keep = [r for r in rows if scores.get(r["id"]) is not None]
     labels = [r["label"] for r in keep]
     vals = [scores[r["id"]] for r in keep]
-    groups = [r["paper_id"] for r in keep]
+    groups = [r.get("paper_id") or r.get("group") or r["id"] for r in keep]
     lo, hi = bootstrap_auroc_ci(labels, vals, groups)
     out = {
         "n": len(keep), "skipped": len(rows) - len(keep),
@@ -124,6 +127,8 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=0, help="Only the first N rows (smoke test)")
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--report-only", action="store_true")
+    ap.add_argument("--no-report", action="store_true", help="Only score (large sets are analysed by fit_calibration.py)")
+    ap.add_argument("--subset-field", default="", help="Score only rows where this field is true, e.g. 'bino'")
     ap.add_argument("--out-dir", type=Path, default=None)
     args = ap.parse_args()
 
@@ -139,7 +144,10 @@ def main() -> None:
 
     if not args.report_only:
         for name in systems:
-            score_system(name, rows, out_dir / f"{name}.jsonl", args.batch)
+            todo = [r for r in rows if r.get(args.subset_field)] if args.subset_field else rows
+            score_system(name, todo, out_dir / f"{name}.jsonl", args.batch)
+    if args.no_report:
+        return
 
     all_scores: dict[str, dict[str, float | None]] = {}
     secs: dict[str, float] = {}

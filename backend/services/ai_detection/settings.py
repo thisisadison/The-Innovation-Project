@@ -18,7 +18,10 @@ from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 PROFILES: dict[str, dict[str, str]] = {
     "laptop": {
         "AI_DEVICE": "cpu",
-        "AI_DETECTORS": "stylometry,encoder,binoculars",
+        # Binoculars (0.5B pair) is off by default: on the stage 5 evaluation set it scored AUROC 0.50 alone and did
+        # not improve the fused score (0.979 with vs 0.981 without), while costing ~90% of the runtime per paper.
+        # Enable it with AI_DETECTORS=stylometry,encoder,binoculars (the calibrated fusion then ignores it).
+        "AI_DETECTORS": "stylometry,encoder",
         "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
         # int8 measured on a Ryzen laptop: 3.7 s vs 6.4 s per 8k-word paper but +0.5 GB RAM; Binoculars dominates the
         # time (~89 s), so the float32 encoder is the better trade.
