@@ -1,0 +1,361 @@
+"""Unit and API tests for exact OpenAlex citation parsing and analytics endpoints."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from backend.api.deps import get_db_path
+from backend.db.database import get_connection, init_db
+from backend.main import create_app
+from backend.services.citations.analytics import (
+    get_citation_drivers,
+    get_citation_geography,
+    get_citation_overview,
+    get_top_cited_papers,
+)
+from backend.services.citations.sync import _parse_openalex_work, start_citation_sync
+from backend.services.publications.analytics import DashboardFilter
+
+
+def _seed_sample_db(db_path: Path) -> None:
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year)
+            VALUES ('The Innovation', 'XINN', 1, 1, 2020)
+            """
+        )
+        jid = cur.lastrowid
+
+        cur_vc = conn.execute(
+            """
+            INSERT INTO virtual_collections (code, display_order, name_raw, name_en, name_zh, summary_count)
+            VALUES ('I', 1, 'I Life Science (生命科学)', 'Life Science', '生命科学', 2)
+            """
+        )
+        vc_id = cur_vc.lastrowid
+
+        # 5 citable items in 2023-2024 + 1 non-citable commentary in 2024 (counts in IF numerator, NOT denominator!)
+        pubs = [
+            ("10.1016/j.xinn.2023.100001", 2023, "Article", "Original Research", "promoted", 30, {"2024": 10, "2025": 20, "2026": 5}, ["CN", "US"], ["Chinese Academy of Sciences", "MIT"], [{"id": "https://openalex.org/A1", "name": "Alice Zhang", "position": "first", "is_corresponding": True, "institution": "Chinese Academy of Sciences", "country": "CN"}, {"id": "https://openalex.org/A2", "name": "Bob Li", "position": "middle", "is_corresponding": False, "institution": "MIT", "country": "US"}]),
+            ("10.1016/j.xinn.2023.100002", 2023, "Article", "Original Research", "promoted", 20, {"2024": 5, "2025": 15, "2026": 4}, ["CN"], ["Peking University"], [{"id": "https://openalex.org/A3", "name": "Carol Wang", "position": "first", "is_corresponding": False, "institution": "Peking University", "country": "CN"}]),
+            ("10.1016/j.xinn.2024.100003", 2024, "Review", "Review & Synthesis", "promoted", 50, {"2024": 10, "2025": 40, "2026": 12}, ["CN", "GB"], ["Chinese Academy of Sciences", "Oxford"], [{"id": "https://openalex.org/A1", "name": "Alice Zhang", "position": "last", "is_corresponding": True, "institution": "Chinese Academy of Sciences", "country": "CN"}]),
+            ("10.1016/j.xinn.2024.100004", 2024, "Report", "Original Research", "not_promoted", 10, {"2025": 10, "2026": 3}, ["US"], ["Harvard University"], [{"id": "https://openalex.org/A2", "name": "Bob Li", "position": "first", "is_corresponding": False, "institution": "Harvard University", "country": "US"}]),
+            ("10.1016/j.xinn.2024.100005", 2024, "Letter", "Original Research", "not_promoted", 5, {"2025": 5, "2026": 1}, ["CN"], ["Tsinghua University"], []),
+            ("10.1016/j.xinn.2024.100006", 2024, "Commentary", "Opinion & Commentary", "promoted", 15, {"2025": 10, "2026": 5}, ["CN", "AU"], ["Zhejiang University"], []),
+        ]
+        for idx, (doi, yr, cat, macro, wc, cites, cby, countries, insts, authors) in enumerate(pubs, start=1):
+            p_cur = conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, ?, 1, ?, ?, 5, 0, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    jid,
+                    idx + 1,
+                    yr - 2019,
+                    f"{yr}-05-01",
+                    yr,
+                    f"Sample Paper {idx}",
+                    f"Sample Paper {idx}",
+                    cat,
+                    macro,
+                    doi,
+                    f"https://doi.org/{doi}",
+                    wc,
+                ),
+            )
+            pid = p_cur.lastrowid
+            if idx <= 3:
+                conn.execute(
+                    "INSERT INTO publication_collections (collection_id, publication_id, doi, sheet_row, matched) VALUES (?, ?, ?, ?, 1)",
+                    (vc_id, pid, doi, idx + 1),
+                )
+            is_intl = 1 if any(c != "CN" for c in countries) else 0
+            is_multi = 1 if len(countries) >= 2 else 0
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
+                    countries_json, institutions_json, authors_json, is_international, is_multi_country, matched
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                """,
+                (
+                    doi,
+                    f"https://openalex.org/W{idx}",
+                    cites,
+                    json.dumps(cby),
+                    2.5,
+                    json.dumps(countries),
+                    json.dumps(insts),
+                    json.dumps(authors),
+                    is_intl,
+                    is_multi,
+                ),
+            )
+
+
+def test_parse_openalex_work_normalizes_doi_and_geography() -> None:
+    parsed = _parse_openalex_work(
+        {
+            "id": "https://openalex.org/W12345",
+            "doi": "https://doi.org/10.1016/J.XINN.2024.100001",
+            "cited_by_count": 42,
+            "fwci": 4.3219,
+            "counts_by_year": [{"year": 2025, "cited_by_count": 30}, {"year": 2026, "cited_by_count": 12}],
+            "authorships": [
+                {
+                    "author": {"id": "https://openalex.org/A10", "display_name": "Jane Doe"},
+                    "author_position": "first",
+                    "is_corresponding": True,
+                    "countries": ["CN"],
+                    "institutions": [{"display_name": "CAS"}],
+                },
+                {
+                    "author": {"id": "https://openalex.org/A20", "display_name": "John Smith"},
+                    "author_position": "last",
+                    "is_corresponding": False,
+                    "countries": ["US", "GB"],
+                    "institutions": [{"display_name": "MIT"}, {"display_name": "CAS"}],
+                },
+            ],
+        }
+    )
+    assert parsed is not None
+    assert parsed["doi"] == "10.1016/j.xinn.2024.100001"
+    assert parsed["cited_by_count"] == 42
+    assert parsed["fwci"] == 4.322
+    assert json.loads(parsed["counts_by_year_json"]) == {"2025": 30, "2026": 12}
+    assert json.loads(parsed["countries_json"]) == ["CN", "GB", "US"]
+    assert json.loads(parsed["institutions_json"]) == ["CAS", "MIT"]
+    authors = json.loads(parsed["authors_json"])
+    assert len(authors) == 2
+    assert authors[0] == {
+        "id": "https://openalex.org/A10",
+        "name": "Jane Doe",
+        "position": "first",
+        "is_corresponding": True,
+        "institution": "CAS",
+        "country": "CN",
+    }
+    assert authors[1]["position"] == "last"
+    assert parsed["is_international"] == 1
+    assert parsed["is_multi_country"] == 1
+
+
+def test_exact_citation_counts_and_scorecard(tmp_path: Path) -> None:
+    db_path = tmp_path / "test_cit.db"
+    _seed_sample_db(db_path)
+
+    with get_connection(db_path) as conn:
+        ov = get_citation_overview(conn, DashboardFilter())
+        assert ov["ref_years"] == {"full_year": 2025, "ytd_year": 2026}
+        assert "est_if_full" not in ov["kpis"]
+        assert "est_if_ytd" not in ov["kpis"]
+        assert ov["kpis"]["total_citations"] == 130
+        assert ov["kpis"]["cites_prev_year"] == 100
+        assert ov["kpis"]["cites_ytd"] == 30
+        assert ov["kpis"]["cites_yoy_pct"] == -70.0
+        assert ov["kpis"]["highly_cited_50"] == 1
+        assert ov["kpis"]["highly_cited_100"] == 0
+        assert ov["kpis"]["international_reach_pct"] == 66.7  # 4 of 6 papers have non-CN
+
+        by_yr = {row["year"]: row for row in ov["citations_by_year"]}
+        assert by_yr[2025]["citations"] == 100
+        assert by_yr[2025]["flagship"] == 100
+        assert by_yr[2025]["sister"] == 0
+        assert by_yr[2026]["citations"] == 30
+        assert by_yr[2026]["is_ytd"] is True
+
+        sc = ov["journals_scorecard"][0]
+        assert sc["total_citations"] == 130
+        assert sc["cites_ytd"] == 30
+        assert sc["median_citations"] == 17.5
+        assert sc["highly_cited_50"] == 1
+
+        drivers = get_citation_drivers(conn, DashboardFilter())
+        assert drivers["wechat_effect"]["summary"]["promoted_count"] == 4
+        assert drivers["wechat_effect"]["summary"]["non_promoted_count"] == 2
+        assert len(drivers["by_collection"]) == 1
+        assert drivers["by_collection"][0]["avg_citations"] == 33.3
+
+        top = get_top_cited_papers(conn, DashboardFilter(), international_only=True)
+        assert top["total"] == 4
+        assert top["items"][0]["cited_by_count"] == 50
+        assert "fwci" not in top["items"][0]
+
+        geo = get_citation_geography(conn, DashboardFilter())
+        assert geo["summary"]["international_papers"] == 4
+        assert geo["summary"]["unique_countries"] == 4
+        assert geo["summary"]["authors_synced"] is True
+        assert geo["summary"]["unique_authors"] == 3
+
+        cas_inst = next(i for i in geo["institutions"] if i["name"] == "Chinese Academy of Sciences")
+        assert cas_inst["papers"] == 2
+        assert cas_inst["avg_citations"] == 40.0
+        assert cas_inst["median_citations"] == 40.0
+        assert cas_inst["highly_cited_50"] == 1
+        assert cas_inst["hit_50_pct"] == 50.0
+
+        authors_by_name = {a["name"]: a for a in geo["top_authors"]}
+        alice = authors_by_name["Alice Zhang"]
+        assert alice["papers"] == 2
+        assert alice["lead_papers"] == 2
+        assert alice["avg_citations"] == 40.0
+        assert alice["lead_avg_citations"] == 40.0
+        assert alice["hit_50_pct"] == 50.0
+        bob = authors_by_name["Bob Li"]
+        assert bob["papers"] == 2
+        assert bob["lead_papers"] == 1
+        assert bob["avg_citations"] == 20.0
+        assert bob["lead_avg_citations"] == 10.0
+
+
+def test_mocked_sync_and_api_endpoints(tmp_path: Path, monkeypatch) -> None:
+    db_path = tmp_path / "api_cit.db"
+    _seed_sample_db(db_path)
+
+    fake_batch_result = {
+        "10.1016/j.xinn.2023.100001": {
+            "doi": "10.1016/j.xinn.2023.100001",
+            "openalex_id": "https://openalex.org/W999",
+            "cited_by_count": 99,
+            "counts_by_year_json": json.dumps({"2025": 60, "2026": 39}),
+            "fwci": 5.0,
+            "countries_json": json.dumps(["CN", "US"]),
+            "institutions_json": json.dumps(["CAS"]),
+            "authors_json": json.dumps([{"id": "https://openalex.org/A9", "name": "Mock Author", "position": "first", "is_corresponding": True, "institution": "CAS", "country": "CN"}]),
+            "is_international": 1,
+            "is_multi_country": 1,
+            "matched": 1,
+            "source": "openalex",
+        }
+    }
+
+    with patch("backend.services.citations.sync._fetch_openalex_batch", return_value=fake_batch_result):
+        res = start_citation_sync(db_path=db_path, background=False)
+        assert res["status"] == "completed"
+        assert res["total_dois"] == 6
+        assert res["matched_dois"] == 1
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    assert client.get("/api/citations/status").status_code == 200
+    assert client.get("/api/citations/overview").status_code == 200
+    assert client.get("/api/citations/drivers").status_code == 200
+    assert client.get("/api/citations/top-papers").status_code == 200
+    assert client.get("/api/citations/geography").status_code == 200
+
+    top_resp = client.get("/api/citations/top-papers").json()
+    assert top_resp["total"] == 1
+    assert top_resp["items"][0]["cited_by_count"] == 99
+
+
+def test_geography_multi_metric_union_preserves_volume_leaders(tmp_path: Path) -> None:
+    """Volume & total-citation leaders must stay in geo pools even when >120 smaller entities have higher avg citations."""
+    db_path = tmp_path / "test_union.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year)
+            VALUES ('The Innovation', 'XINN', 1, 1, 2020)
+            """
+        )
+        jid = cur.lastrowid
+
+        row_num = 1
+
+        def _insert_paper(doi: str, cites: int, insts: list[str], authors: list[dict]) -> None:
+            nonlocal row_num
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 1, 1, '2024-05-01', 2024, 5, 0, ?, ?, 'Article', 'Original Research', ?, ?, 'promoted')
+                """,
+                (jid, row_num, doi, doi, doi, f"https://doi.org/{doi}"),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
+                    countries_json, institutions_json, authors_json, is_international, is_multi_country, matched
+                ) VALUES (?, ?, ?, '{"2025": 10}', 1.0, '["CN"]', ?, ?, 0, 0, 1)
+                """,
+                (doi, f"https://openalex.org/W{row_num}", cites, json.dumps(insts), json.dumps(authors)),
+            )
+            row_num += 1
+
+        # 130 small institutes + 160 low-volume authors with avg = 200 citations (2 papers each)
+        for idx in range(160):
+            inst_list = [f"Small Institute {idx}"] if idx < 130 else []
+            author_id = f"https://openalex.org/A_SMALL_{idx}"
+            author_name = f"Small Author {idx}"
+            for p_idx in range(2):
+                _insert_paper(
+                    f"10.1016/j.xinn.2024.8{idx:03d}{p_idx}",
+                    200,
+                    inst_list,
+                    [
+                        {
+                            "id": author_id,
+                            "name": author_name,
+                            "position": "first",
+                            "is_corresponding": True,
+                            "institution": inst_list[0] if inst_list else "Other Inst",
+                            "country": "CN",
+                        }
+                    ],
+                )
+
+        # 1 prolific volume leader with lower avg (30) across 20 papers (total = 600)
+        # and 1 prolific lead author across 10 papers (avg = 30, total = 300; wait: 2*200=400 vs 10*30=300, use 15 papers => total = 450!)
+        for p_idx in range(20):
+            authors = []
+            if p_idx < 15:
+                authors.append(
+                    {
+                        "id": "https://openalex.org/A_PROLIFIC",
+                        "name": "Prolific Lead",
+                        "position": "last",
+                        "is_corresponding": True,
+                        "institution": "Chinese Academy of Sciences",
+                        "country": "CN",
+                    }
+                )
+            _insert_paper(
+                f"10.1016/j.xinn.2024.99{p_idx:03d}",
+                30,
+                ["Chinese Academy of Sciences"],
+                authors,
+            )
+
+        geo = get_citation_geography(conn, DashboardFilter())
+
+    insts_by_name = {row["name"]: row for row in geo["institutions"]}
+    assert "Chinese Academy of Sciences" in insts_by_name
+    assert insts_by_name["Chinese Academy of Sciences"]["papers"] == 20
+    assert insts_by_name["Chinese Academy of Sciences"]["total_citations"] == 600
+    assert max(geo["institutions"], key=lambda r: r["papers"])["name"] == "Chinese Academy of Sciences"
+    assert max(geo["institutions"], key=lambda r: r["total_citations"])["name"] == "Chinese Academy of Sciences"
+
+    authors_by_name = {row["name"]: row for row in geo["top_authors"]}
+    assert "Prolific Lead" in authors_by_name
+    assert authors_by_name["Prolific Lead"]["lead_papers"] == 15
+    assert authors_by_name["Prolific Lead"]["lead_total_citations"] == 450
+    assert max(geo["top_authors"], key=lambda r: r["lead_papers"])["name"] == "Prolific Lead"
+    assert max(geo["top_authors"], key=lambda r: r["lead_total_citations"])["name"] == "Prolific Lead"

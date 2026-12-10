@@ -52,3 +52,12 @@ def test_papers_batches_and_summary(tmp_path: Path) -> None:
     papers = client.get("/api/papers/batches/demo")
     assert papers.status_code == 200
     assert len(papers.json()) == 2
+
+
+def test_app_static_assets_disable_stale_cache(tmp_path: Path) -> None:
+    """HTML, JS, and CSS must revalidate on every load so git-pulled UI updates never mix old JS with new HTML."""
+    client, _ = _make_client(tmp_path)
+    for asset_path in ("/", "/js/i18n.js", "/js/app.js", "/css/styles.css"):
+        resp = client.get(asset_path)
+        assert resp.status_code == 200
+        assert resp.headers.get("cache-control") == "no-cache, must-revalidate"

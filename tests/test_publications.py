@@ -149,6 +149,68 @@ def test_full_dashboard_endpoints_and_upload(tmp_path: Path) -> None:
     assert "The Innovation" in html_resp.text
 
 
+def test_hardened_importer_column_shifts_and_bad_upload_guard(tmp_path: Path) -> None:
+    client, db_path = _make_client(tmp_path)
+
+    # 1. Seed initial valid workbook
+    base_xlsx = _create_sample_workbook(tmp_path / "base.xlsx")
+    import_excel_workbook(base_xlsx, db_path=db_path)
+    assert client.get("/api/dashboard/overview").json()["kpis"]["total_publications"] == 3
+
+    # 2. Upload an accidental wrong Excel (e.g. flat scratch sheet) -> must return 422 AND preserve DB!
+    wrong_wb = openpyxl.Workbook()
+    ws = wrong_wb.active
+    ws.title = "RandomSheet"
+    ws.append(["doi", "title"])
+    ws.append(["10.1000/random", "Not a master catalog"])
+    wrong_path = tmp_path / "wrong.xlsx"
+    wrong_wb.save(wrong_path)
+
+    with wrong_path.open("rb") as f:
+        bad_resp = client.post(
+            "/api/dashboard/import",
+            files={"file": ("wrong.xlsx", f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        )
+    assert bad_resp.status_code == 422
+    # Existing 3 publications must remain untouched
+    assert client.get("/api/dashboard/overview").json()["kpis"]["total_publications"] == 3
+
+    # 3. Workbook with shifted/extra columns, plural 'Virtual Collections', Vol./No. headers, scratch sheet & new journal
+    mut_wb = openpyxl.Workbook()
+    vc = mut_wb.active
+    vc.title = "Virtual Collections"
+    vc.append(["Order", "Virtual Collections", "Number of Row", "Papers", "JOURNAL", "Volume + Issue", "Items"])
+    vc.append(["I", "Climate (气候)", "Row 5-5", 1, "The Innovation Climate (TICL)", "Volume 1 Issue 1", 1])
+    vc.append([])
+    vc.append(["#", "Extra Col", "Title--Climate", "Category", "Extra Notes", "DOI--Fulltext"])
+    vc.append(["I-1", "x", "Shifted Columns Paper", "Letter", "note", "https://doi.org/10.59717/j.xinn-clim.2027.100001"])
+
+    notes = mut_wb.create_sheet("Editor Notes")
+    notes.append(["Reminder", "Do not delete this tab"])
+
+    jws = mut_wb.create_sheet("The Innovation Climate")
+    # Extra columns inserted & reordered: Vol./No., 中文标题 moved early, Citations inserted before DOI
+    jws.append(["Vol. 1", "No. 1", "中文标题", "Title", "Citations", "DOI", "Category", "WeChat", "Discipline"])
+    jws.append(["Jan-15-2027", 1, "气候变暖论文", "Shifted Columns Paper", 42, "https://doi.org/10.59717/j.xinn-clim.2027.100001", "Letter", 20270110, "气候 | Geoscience"])
+
+    mut_path = tmp_path / "mutated.xlsx"
+    mut_wb.save(mut_path)
+
+    summary = import_excel_workbook(mut_path, db_path=db_path)
+    assert summary.journal_count == 1  # 'Editor Notes' scratch sheet skipped
+    assert summary.publication_count == 1
+    assert summary.collection_count == 1
+    assert summary.matched_collection_links == 1
+
+    ov = client.get("/api/dashboard/overview").json()["kpis"]
+    assert ov["original_research_count"] == 1  # Letter -> Original Research
+    assert ov["wechat_promoted_count"] == 1
+    pubs = client.get("/api/dashboard/publications").json()["items"]
+    assert pubs[0]["chinese_title"] == "气候变暖论文"
+    assert pubs[0]["journal_code"] == "TICL"
+    assert pubs[0]["doi"] == "10.59717/j.xinn-clim.2027.100001"
+
+
 def test_real_master_workbook_if_present(tmp_path: Path) -> None:
     real_xlsx = PROJECT_ROOT / "data" / "innovation_publications.xlsx"
     if not real_xlsx.exists():
@@ -160,3 +222,24 @@ def test_real_master_workbook_if_present(tmp_path: Path) -> None:
     assert summary.collection_count == 15
     assert summary.collection_link_count == 2936
     assert summary.matched_collection_links == 2936
+    assert summary.quality_issue_count == 18
+
+
+def test_month_precision_filtering(tmp_path: Path) -> None:
+    client, db_path = _make_client(tmp_path)
+    xlsx_path = _create_sample_workbook(tmp_path / "sample_months.xlsx")
+    import_excel_workbook(xlsx_path, db_path=db_path)
+
+    filters = client.get("/api/dashboard/filters").json()
+    assert filters["months"][0] == "2025-02"
+    assert filters["months"][-1] == "2026-03"
+
+    # Only Feb 2025 -> should match 2 XINN papers (not Mar 2026 TIL paper)
+    ov_feb = client.get("/api/dashboard/overview?month_from=2025-02&month_to=2025-02").json()["kpis"]
+    assert ov_feb["total_publications"] == 2
+    assert ov_feb["year_span"] == "2025-02"
+
+    # Only Mar 2026 -> should match 1 TIL paper
+    ov_mar = client.get("/api/dashboard/overview?month_from=2026-03&month_to=2026-03").json()["kpis"]
+    assert ov_mar["total_publications"] == 1
+    assert ov_mar["active_journals"] == 1

@@ -1,0 +1,91 @@
+"""Isolated REST API router for CNS (Cell, Nature, Science) benchmarks."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+
+from backend.api.deps import get_db_path
+from backend.db.database import get_connection
+from backend.services.cns.analytics import (
+    get_cns_frontiers,
+    get_cns_head_to_head,
+    get_cns_status,
+    get_cns_top_papers,
+)
+from backend.services.cns.sync import start_cns_sync
+
+router = APIRouter(prefix="/cns", tags=["cns-benchmarks"])
+
+
+@router.get("/status")
+def cns_status(db_path: Path = Depends(get_db_path)) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_cns_status(conn)
+
+
+@router.post("/sync")
+def cns_sync(db_path: Path = Depends(get_db_path)) -> dict[str, Any]:
+    """Trigger an isolated background CNS benchmark refresh via OpenAlex."""
+    return start_cns_sync(db_path=db_path, background=True)
+
+
+@router.get("/head-to-head")
+def cns_head_to_head(
+    year_from: int = Query(default=2020, ge=2020, le=2026),
+    year_to: int = Query(default=2026, ge=2020, le=2026),
+    competitors: str = Query(default="CELL,NATURE,SCIENCE"),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    comp_tuple = tuple(c.strip().upper() for c in competitors.split(",") if c.strip())
+    with get_connection(db_path) as conn:
+        return get_cns_head_to_head(
+            conn,
+            year_from=year_from,
+            year_to=year_to,
+            competitors=comp_tuple,
+        )
+
+
+@router.get("/frontiers")
+def cns_frontiers(
+    window: str = Query(default="3y"),
+    journal: str = Query(default="ALL"),
+    field: str | None = Query(default=None),
+    only_whitespace: bool = Query(default=False),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_cns_frontiers(
+            conn,
+            window=window,
+            journal=journal,
+            field=field or None,
+            only_whitespace=only_whitespace,
+        )
+
+
+@router.get("/top-papers")
+def cns_top_papers(
+    window: str = Query(default="3y"),
+    journal: str = Query(default="ALL"),
+    year: int | None = Query(default=None, ge=2020, le=2026),
+    field: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=5, le=100),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_cns_top_papers(
+            conn,
+            window=window,
+            journal=journal,
+            year=year,
+            field=field or None,
+            q=q,
+            page=page,
+            page_size=page_size,
+        )

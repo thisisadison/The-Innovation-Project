@@ -1,4 +1,4 @@
-"""Parser and SQLite importer for The Innovation master publications Excel workbook."""
+"""Hardened parser and SQLite importer for The Innovation master publications Excel workbook."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import datetime as dt
 import html
 import json
 import re
-import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,13 +15,32 @@ import openpyxl
 from backend.db.database import get_connection, init_db
 from backend.services.publications.repository import clear_publication_data
 
-VOL_RE = re.compile(r"^Volume\s*(\d+)", re.IGNORECASE)
-ISSUE_RE = re.compile(r"^Issue\s*(\d+)", re.IGNORECASE)
-VC_CODE_RE = re.compile(r"^([IVX]+)-(\d+)$")
+VOL_RE = re.compile(r"^(?:Volume|Vol\.?)\s*(\d+)|^第\s*(\d+)\s*卷", re.IGNORECASE)
+ISSUE_RE = re.compile(r"^(?:Issue|Iss\.?|No\.?)\s*(\d+)|^第\s*(\d+)\s*期", re.IGNORECASE)
+ROMAN_RE = re.compile(r"^[IVXLCDM]+$")
+VC_CODE_RE = re.compile(r"^([IVXLCDM]+)-(\d+)$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 JOURNAL_CODE_RE = re.compile(r"^(.*?)\s*\(([A-Z]{2,8})\)\s*$")
 VC_NAME_ZH_RE = re.compile(r"^(.*?)\s*\(([^)]+)\)\s*$")
 COLLECTING_DATE_RE = re.compile(r"Collecting\s+Date\s*:\s*([0-9-]+)", re.IGNORECASE)
+
+MAX_SCAN_COLS = 40
+
+DEFAULT_JOURNAL_COL_MAP: dict[str, int] = {
+    "title": 2,
+    "category": 3,
+    "source": 4,
+    "doi": 5,
+    "discipline": 6,
+    "wechat": 7,
+    "chinese_title": 8,
+}
+
+DEFAULT_VC_COL_MAP: dict[str, int] = {
+    "code": 0,
+    "title": 1,
+    "doi": 4,
+}
 
 DEFAULT_JOURNAL_CODES: dict[str, str] = {
     "The Innovation": "XINN",
@@ -223,6 +241,106 @@ def _clean_str(val: Any) -> str:
     return str(val).strip()
 
 
+def _cell_at(row_vals: list[Any], idx: int | None) -> Any:
+    if idx is None or idx < 0 or idx >= len(row_vals):
+        return None
+    return row_vals[idx]
+
+
+def _extract_regex_int(pattern: re.Pattern[str], text: str) -> int | None:
+    m = pattern.match(text)
+    if not m:
+        return None
+    for grp in m.groups():
+        if grp is not None:
+            return int(grp)
+    return None
+
+
+def _find_vc_sheet_name(wb: openpyxl.Workbook) -> str | None:
+    for name in wb.sheetnames:
+        low = name.strip().lower()
+        if "virtual collection" in low or "虚拟专辑" in name:
+            return name
+    return None
+
+
+def _map_journal_columns(header_vals: list[Any], vol_col: int, issue_col: int) -> dict[str, int]:
+    """Detect semantic column positions from an issue block header row, with safe defaults."""
+    detected: dict[str, int] = {}
+    for idx, raw in enumerate(header_vals):
+        if idx in (vol_col, issue_col):
+            continue
+        txt = _clean_str(raw)
+        if not txt:
+            continue
+        low = txt.lower()
+        if "chinese_title" not in detected and ("中文" in txt or "chinese" in low):
+            detected["chinese_title"] = idx
+        elif "title" not in detected and ("title" in low or "英文标题" in txt or "标题" in txt):
+            detected["title"] = idx
+        elif "category" not in detected and (
+            "category" in low or "article type" in low or low == "type" or "栏目" in txt or "类型" in txt
+        ):
+            detected["category"] = idx
+        elif "source" not in detected and ("source" in low or "citation" in low or "来源" in txt or "引用" in txt):
+            detected["source"] = idx
+        elif "doi" not in detected and ("doi" in low or "fulltext" in low):
+            detected["doi"] = idx
+        elif "discipline" not in detected and ("discipline" in low or "subject" in low or "学科" in txt):
+            detected["discipline"] = idx
+        elif "wechat" not in detected and ("wechat" in low or "微信" in txt or "推送" in txt):
+            detected["wechat"] = idx
+
+    # If at least title or doi was detected dynamically, use detected indices (missing optional cols -> None)
+    if "title" in detected or "doi" in detected:
+        return {
+            "title": detected.get("title", DEFAULT_JOURNAL_COL_MAP["title"]),
+            "category": detected.get("category"),
+            "source": detected.get("source"),
+            "doi": detected.get("doi", DEFAULT_JOURNAL_COL_MAP["doi"]),
+            "discipline": detected.get("discipline"),
+            "wechat": detected.get("wechat"),
+            "chinese_title": detected.get("chinese_title"),
+        }
+    return dict(DEFAULT_JOURNAL_COL_MAP)
+
+
+def _map_vc_columns(header_vals: list[Any]) -> dict[str, int]:
+    """Detect column positions from a Virtual Collection section header row."""
+    detected: dict[str, int] = {}
+    for idx, raw in enumerate(header_vals):
+        txt = _clean_str(raw)
+        if not txt:
+            continue
+        low = txt.lower()
+        if "code" not in detected and txt in {"#", "No.", "No", "序号"}:
+            detected["code"] = idx
+        elif "title" not in detected and ("title" in low and "中文" not in txt and "chinese" not in low):
+            detected["title"] = idx
+        elif "doi" not in detected and ("doi" in low or "fulltext" in low):
+            detected["doi"] = idx
+
+    if "title" in detected or "doi" in detected:
+        return {
+            "code": detected.get("code", 0),
+            "title": detected.get("title", DEFAULT_VC_COL_MAP["title"]),
+            "doi": detected.get("doi", DEFAULT_VC_COL_MAP["doi"]),
+        }
+    return dict(DEFAULT_VC_COL_MAP)
+
+
+def _derive_short_code(sheet_name: str, fallback_idx: int) -> str:
+    if sheet_name in DEFAULT_JOURNAL_CODES:
+        return DEFAULT_JOURNAL_CODES[sheet_name]
+    words = [w for w in re.split(r"\s+", sheet_name.strip()) if w]
+    if len(words) >= 3 and words[0].lower() == "the" and words[1].lower() == "innovation":
+        suffix = "".join(w[0].upper() for w in words[2:] if w[0].isalpha())
+        if suffix:
+            return f"TI{suffix}"
+    return f"J{fallback_idx:02d}"
+
+
 def clean_title(raw: str) -> str:
     text = html.unescape(raw)
     text = HTML_TAG_RE.sub("", text)
@@ -242,7 +360,6 @@ def normalize_doi(raw: str) -> tuple[str | None, str | None, str | None]:
     original = text
     anomaly: str | None = None
 
-    # Strip known URL prefixes
     cleaned = re.sub(r"^https?://(dx\.)?doi\.org/", "", text, flags=re.IGNORECASE)
     cleaned = re.sub(
         r"^https?://www\.the-innovation\.org/article/doi/",
@@ -252,7 +369,6 @@ def normalize_doi(raw: str) -> tuple[str | None, str | None, str | None]:
     )
     cleaned = cleaned.strip()
 
-    # Check trailing junk or internal spaces
     stripped = re.sub(r"[\s|.,;]+$", "", cleaned)
     no_spaces = re.sub(r"\s+", "", stripped)
     if no_spaces != cleaned:
@@ -312,7 +428,6 @@ def parse_issue_date(raw: Any) -> tuple[str | None, int | None, int | None, bool
     cleaned = re.sub(r"--+", "-", cleaned)
     cleaned = re.sub(r"\s+", "-", cleaned)
 
-    # Pattern: Month-Day-Year (including 3-digit typo year like Feb-27-205)
     m = re.match(r"^([A-Za-z]+)-(\d{1,2})-(\d{2,4})$", cleaned)
     if m:
         mon = MONTH_MAP.get(m.group(1).lower())
@@ -320,7 +435,6 @@ def parse_issue_date(raw: Any) -> tuple[str | None, int | None, int | None, bool
         yr_str = m.group(3)
         anomaly: str | None = None
         if len(yr_str) == 3 and yr_str.startswith("20"):
-            # e.g. '205' -> 2025
             year = 2020 + int(yr_str[2])
             anomaly = "date_year_typo"
         elif len(yr_str) == 2:
@@ -335,7 +449,6 @@ def parse_issue_date(raw: Any) -> tuple[str | None, int | None, int | None, bool
             except ValueError:
                 return None, year, mon, is_planned, "invalid_date"
 
-    # Pattern: Month-Year (e.g. Dec-2026)
     m2 = re.match(r"^([A-Za-z]+)-(\d{4})$", cleaned)
     if m2:
         mon = MONTH_MAP.get(m2.group(1).lower())
@@ -343,7 +456,6 @@ def parse_issue_date(raw: Any) -> tuple[str | None, int | None, int | None, bool
         if mon:
             return dt.date(year, mon, 1).isoformat(), year, mon, is_planned, None
 
-    # Pattern: YYYY-MM-DD
     m3 = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", cleaned)
     if m3:
         year, mon, day = int(m3.group(1)), int(m3.group(2)), int(m3.group(3))
@@ -356,20 +468,24 @@ def parse_issue_date(raw: Any) -> tuple[str | None, int | None, int | None, bool
     return None, None, None, is_planned, "unparsed_issue_date"
 
 
-def parse_wechat(raw: Any, issue_date_iso: str | None) -> tuple[str, str | None, int | None, str | None]:
-    """Return (wechat_status, wechat_date_iso, lag_days, anomaly_reason).
-
-    Statuses: 'promoted', 'pending', 'not_promoted'
-    """
+def parse_wechat(
+    raw: Any,
+    issue_date_iso: str | None,
+    *,
+    max_valid_year: int | None = None,
+) -> tuple[str, str | None, int | None, str | None]:
+    """Return (wechat_status, wechat_date_iso, lag_days, anomaly_reason)."""
     if raw is None:
         return "not_promoted", None, None, None
 
+    upper_year = max_valid_year or max(dt.date.today().year + 1, 2027)
+
     if isinstance(raw, (dt.datetime, dt.date)):
         d = raw.date() if isinstance(raw, dt.datetime) else raw
+        anomaly = "suspicious_wechat_date" if d.year > upper_year or d.year < 2019 else None
         lag = _calc_lag(issue_date_iso, d)
-        return "promoted", d.isoformat(), lag, None
+        return "promoted", d.isoformat(), lag, anomaly
 
-    # Handle numeric values from openpyxl (e.g. 20261018 or 20261018.0)
     if isinstance(raw, (int, float)):
         text = str(int(raw))
     else:
@@ -382,44 +498,39 @@ def parse_wechat(raw: Any, issue_date_iso: str | None) -> tuple[str, str | None,
     if any(tok in text for tok in WECHAT_PENDING_TOKENS):
         return "pending", None, None, None
 
-    # ISO timestamp string e.g. '2025-09-23 00:00:00'
     m_iso = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", text)
     if m_iso:
         try:
             d = dt.date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
-            anomaly = "suspicious_wechat_date" if d.year > 2026 or d.year < 2020 else None
+            anomaly = "suspicious_wechat_date" if d.year > upper_year or d.year < 2019 else None
             return "promoted", d.isoformat(), _calc_lag(issue_date_iso, d), anomaly
         except ValueError:
             return "promoted", None, None, "invalid_wechat_date"
 
-    # 8-digit YYYYMMDD
     if re.match(r"^\d{8}$", text):
         yr, mo, dy = int(text[:4]), int(text[4:6]), int(text[6:8])
         try:
             d = dt.date(yr, mo, dy)
-            anomaly = "suspicious_wechat_date" if yr > 2026 or yr < 2020 else None
+            anomaly = "suspicious_wechat_date" if yr > upper_year or yr < 2019 else None
             return "promoted", d.isoformat(), _calc_lag(issue_date_iso, d), anomaly
         except ValueError:
             return "promoted", None, None, "invalid_wechat_date"
 
-    # 6-digit YYYYMM (month precision)
     if re.match(r"^20\d{4}$", text):
         yr, mo = int(text[:4]), int(text[4:6])
         if 1 <= mo <= 12:
-            d = dt.date(yr, mo, 1)
             return "promoted", f"{yr:04d}-{mo:02d}", None, None
         return "promoted", None, None, "invalid_wechat_date"
 
-    # Slash date M/D/YYYY or YYYY/M/D
     m_slash = re.match(r"^(\d{4})/(\d{1,2})/(\d{1,2})$", text)
     if m_slash:
         try:
             d = dt.date(int(m_slash.group(1)), int(m_slash.group(2)), int(m_slash.group(3)))
-            return "promoted", d.isoformat(), _calc_lag(issue_date_iso, d), None
+            anomaly = "suspicious_wechat_date" if d.year > upper_year or d.year < 2019 else None
+            return "promoted", d.isoformat(), _calc_lag(issue_date_iso, d), anomaly
         except ValueError:
             return "promoted", None, None, "invalid_wechat_date"
 
-    # Any other non-empty long string (e.g. accidentally pasted WeChat article title)
     if len(text) > 10:
         return "promoted", None, None, "wechat_title_in_date_cell"
 
@@ -434,7 +545,6 @@ def _calc_lag(issue_date_iso: str | None, wechat_date: dt.date) -> int | None:
     except ValueError:
         return None
     lag = (wechat_date - issue_d).days
-    # Exclude clearly corrupted multi-year date typos from lag calculation
     if abs(lag) > 730:
         return None
     return lag
@@ -446,54 +556,60 @@ def _parse_summary_tables(vc_ws: Any) -> tuple[str | None, dict[str, dict[str, A
     journal_meta: dict[str, dict[str, Any]] = {}
     vc_meta: list[dict[str, Any]] = []
 
-    for r in range(1, 21):
-        vals = [vc_ws.cell(r, c).value for c in range(1, 9)]
+    max_summary_row = min(vc_ws.max_row, 50)
+    # Stop scanning summary once the first '# | Title...' detail section starts
+    for r in range(1, max_summary_row + 1):
+        vals = [vc_ws.cell(r, c).value for c in range(1, min(max(vc_ws.max_column, 9), 15) + 1)]
+        c1 = _clean_str(vals[0])
+        c2 = _clean_str(vals[1]) if len(vals) > 1 else ""
+        if c1 in {"#", "No.", "No"} and "title" in c2.lower():
+            break
+
         for v in vals:
             if isinstance(v, str):
                 m_cd = COLLECTING_DATE_RE.search(v)
                 if m_cd:
                     collecting_date = m_cd.group(1)
 
-        # Cols A..D: Virtual collections summary
-        order_code = _clean_str(vals[0])
-        vc_name_raw = _clean_str(vals[1])
-        if re.match(r"^[IVX]+$", order_code) and vc_name_raw:
-            m_zh = VC_NAME_ZH_RE.match(vc_name_raw)
+        if ROMAN_RE.match(c1) and c2:
+            m_zh = VC_NAME_ZH_RE.match(c2)
             if m_zh:
                 name_en = m_zh.group(1).strip()
                 name_zh = m_zh.group(2).strip()
             else:
-                name_en = vc_name_raw
+                name_en = c2
                 name_zh = None
-            # Fix known typo in sheet summary: "Phyhics" -> "Physics"
             name_en_clean = name_en.replace("Phyhics", "Physics")
-            vc_count = int(vals[3]) if isinstance(vals[3], (int, float)) else None
+            vc_count = int(vals[3]) if len(vals) > 3 and isinstance(vals[3], (int, float)) else None
             vc_meta.append(
                 {
-                    "code": order_code,
+                    "code": c1,
                     "display_order": len(vc_meta) + 1,
-                    "name_raw": vc_name_raw,
+                    "name_raw": c2,
                     "name_en": name_en_clean,
                     "name_zh": name_zh,
                     "summary_count": vc_count,
                 }
             )
 
-        # Cols E..G: Journals summary
-        j_raw = _clean_str(vals[4])
-        if j_raw and j_raw.startswith("The Innovation"):
-            m_j = JOURNAL_CODE_RE.match(j_raw)
-            if m_j:
-                j_name = m_j.group(1).strip()
-                j_code = m_j.group(2).strip()
-            else:
-                j_name = j_raw
-                j_code = DEFAULT_JOURNAL_CODES.get(j_name, j_name[:4].upper())
-            journal_meta[j_name] = {
-                "short_code": j_code,
-                "display_order": len(journal_meta) + 1,
-                "volume_issue_summary": _clean_str(vals[5]) or None,
-            }
+        # Look for journal summary entry anywhere in cols E..J
+        for col_idx in range(4, min(len(vals), 9)):
+            j_raw = _clean_str(vals[col_idx])
+            if j_raw and j_raw.startswith("The Innovation"):
+                m_j = JOURNAL_CODE_RE.match(j_raw)
+                if m_j:
+                    j_name = m_j.group(1).strip()
+                    j_code = m_j.group(2).strip()
+                else:
+                    j_name = j_raw
+                    j_code = _derive_short_code(j_name, len(journal_meta) + 1)
+                vol_summary = _clean_str(vals[col_idx + 1]) if col_idx + 1 < len(vals) else ""
+                journal_meta[j_name] = {
+                    "short_code": j_code,
+                    "display_order": len(journal_meta) + 1,
+                    "volume_issue_summary": vol_summary or None,
+                }
+                break
 
     return collecting_date, journal_meta, vc_meta
 
@@ -503,7 +619,14 @@ def import_excel_workbook(
     db_path: Path | str | None = None,
     source_filename: str | None = None,
 ) -> ImportSummary:
-    """Parse master Innovation workbook and atomically populate SQLite tables."""
+    """Parse master Innovation workbook and atomically populate SQLite tables.
+
+    Hardened guarantees:
+    - Detects column positions dynamically from each issue/VC header row (safe if columns are added/reordered).
+    - Accepts flexible sheet names ('Virtual Collection(s)' / '虚拟专辑') and skips non-journal scratch sheets.
+    - Accepts Volume/Vol./第N卷 and Issue/Iss./No./第N期 headers.
+    - Validates parsed output BEFORE touching SQLite so uploading a wrong file never wipes existing data.
+    """
     path = Path(excel_path)
     if not path.exists():
         raise FileNotFoundError(f"Workbook not found: {path}")
@@ -511,28 +634,37 @@ def import_excel_workbook(
     filename = source_filename or path.name
     wb = openpyxl.load_workbook(path, data_only=True)
 
-    vc_ws = wb["Virtual Collection"] if "Virtual Collection" in wb.sheetnames else None
+    vc_sheet_name = _find_vc_sheet_name(wb)
+    vc_ws = wb[vc_sheet_name] if vc_sheet_name else None
     collecting_date: str | None = None
     journal_meta: dict[str, dict[str, Any]] = {}
     vc_meta: list[dict[str, Any]] = []
     if vc_ws is not None:
         collecting_date, journal_meta, vc_meta = _parse_summary_tables(vc_ws)
 
-    # Parse all journal sheets
-    journal_sheets = [name for name in wb.sheetnames if name != "Virtual Collection"]
+    # Determine upper valid year for WeChat dates dynamically from collecting_date / today
+    max_wechat_year = max(dt.date.today().year, 2026)
+    if collecting_date and len(collecting_date) >= 4 and collecting_date[:4].isdigit():
+        max_wechat_year = max(max_wechat_year, int(collecting_date[:4]))
+
+    journal_sheets = [name for name in wb.sheetnames if name != vc_sheet_name]
     quality_issues: list[dict[str, Any]] = []
     parsed_journals: list[dict[str, Any]] = []
     parsed_publications: list[dict[str, Any]] = []
 
     for idx, sheet_name in enumerate(journal_sheets, start=1):
         ws = wb[sheet_name]
+        scan_cols = min(max(ws.max_column, 9), MAX_SCAN_COLS)
         meta = journal_meta.get(sheet_name, {})
-        short_code = meta.get("short_code") or DEFAULT_JOURNAL_CODES.get(sheet_name, f"J{idx:02d}")
+        short_code = meta.get("short_code") or _derive_short_code(sheet_name, idx)
         display_order = meta.get("display_order") or idx
-        is_flagship = 1 if sheet_name == "The Innovation" else 0
+        is_flagship = 1 if sheet_name.strip().lower() == "the innovation" else 0
 
         cur_vol: int | None = None
         cur_issue: int | None = None
+        cur_col_map: dict[str, int | None] = dict(DEFAULT_JOURNAL_COL_MAP)
+        cur_vol_col = 0
+        cur_issue_col = 1
         cur_issue_date_raw: str | None = None
         cur_issue_date: str | None = None
         cur_issue_year: int | None = None
@@ -540,41 +672,51 @@ def import_excel_workbook(
         cur_is_planned = False
         issue_item_seq = 0
         earliest_date: str | None = None
+        sheet_pub_count = 0
 
         for r in range(1, ws.max_row + 1):
-            vals = [ws.cell(r, c).value for c in range(1, 10)]
+            vals = [ws.cell(r, c).value for c in range(1, scan_cols + 1)]
             if all(v is None or str(v).strip() == "" for v in vals):
                 continue
 
-            c1 = _clean_str(vals[0])
-            c2 = _clean_str(vals[1])
-            c3 = _clean_str(vals[2])
-            c6 = _clean_str(vals[5])
-
-            m_vol = VOL_RE.match(c1)
-            m_iss = ISSUE_RE.match(c2)
-            if m_vol and m_iss:
-                cur_vol = int(m_vol.group(1))
-                cur_issue = int(m_iss.group(1))
-                cur_issue_date_raw = None
-                cur_issue_date = None
-                cur_issue_year = None
-                cur_issue_month = None
-                cur_is_planned = False
-                issue_item_seq = 0
+            # Detect issue block header row (typically Col A = Volume N, Col B = Issue M; also allow 1-col shift)
+            header_found = False
+            for vc_idx in (0, 1):
+                if vc_idx + 1 >= len(vals):
+                    break
+                v_num = _extract_regex_int(VOL_RE, _clean_str(vals[vc_idx]))
+                i_num = _extract_regex_int(ISSUE_RE, _clean_str(vals[vc_idx + 1]))
+                if v_num is not None and i_num is not None:
+                    cur_vol = v_num
+                    cur_issue = i_num
+                    cur_vol_col = vc_idx
+                    cur_issue_col = vc_idx + 1
+                    cur_col_map = _map_journal_columns(vals, cur_vol_col, cur_issue_col)
+                    cur_issue_date_raw = None
+                    cur_issue_date = None
+                    cur_issue_year = None
+                    cur_issue_month = None
+                    cur_is_planned = False
+                    issue_item_seq = 0
+                    header_found = True
+                    break
+            if header_found:
                 continue
 
             if cur_vol is None or cur_issue is None:
                 continue
 
-            if not c3 and not c6:
+            title_val = _clean_str(_cell_at(vals, cur_col_map.get("title")))
+            doi_val = _clean_str(_cell_at(vals, cur_col_map.get("doi")))
+            if not title_val and not doi_val:
                 continue
 
-            # Capture issue date on the first item row (or any row with col A date)
-            if vals[0] is not None and _clean_str(vals[0]):
+            # Capture issue date from the Volume column on the first item row
+            date_cell = _cell_at(vals, cur_vol_col)
+            if date_cell is not None and _clean_str(date_cell):
                 if cur_issue_date is None and cur_issue_date_raw is None:
-                    cur_issue_date_raw = _clean_str(vals[0])
-                    iso_d, yr, mo, planned, date_anom = parse_issue_date(vals[0])
+                    cur_issue_date_raw = _clean_str(date_cell)
+                    iso_d, yr, mo, planned, date_anom = parse_issue_date(date_cell)
                     cur_issue_date = iso_d
                     cur_issue_year = yr
                     cur_issue_month = mo
@@ -595,16 +737,13 @@ def import_excel_workbook(
                         )
 
             issue_item_seq += 1
-            item_number: int | None = None
-            if vals[1] is not None and _clean_str(vals[1]).isdigit():
-                item_number = int(_clean_str(vals[1]))
-            else:
-                item_number = issue_item_seq
+            item_cell = _clean_str(_cell_at(vals, cur_issue_col))
+            item_number = int(item_cell) if item_cell.isdigit() else issue_item_seq
 
-            title_raw = c3
+            title_raw = title_val
             title_clean = clean_title(title_raw)
-            chinese_title = _clean_str(vals[8]) or None
-            category_raw = _clean_str(vals[3])
+            chinese_title = _clean_str(_cell_at(vals, cur_col_map.get("chinese_title"))) or None
+            category_raw = _clean_str(_cell_at(vals, cur_col_map.get("category")))
             category, macro_category, cat_typo = normalize_category(category_raw)
             if cat_typo and category_raw:
                 quality_issues.append(
@@ -621,10 +760,10 @@ def import_excel_workbook(
                     }
                 )
 
-            source_citation = _clean_str(vals[4]) or None
+            source_citation = _clean_str(_cell_at(vals, cur_col_map.get("source"))) or None
             is_embargo = 1 if (source_citation and source_citation.lower() == "embargo") else 0
 
-            doi, doi_url, doi_anom = normalize_doi(c6)
+            doi, doi_url, doi_anom = normalize_doi(doi_val)
             if doi_anom:
                 quality_issues.append(
                     {
@@ -634,17 +773,22 @@ def import_excel_workbook(
                         "sheet_row": r,
                         "journal_name": sheet_name,
                         "field_name": "doi",
-                        "raw_value": c6 or "(empty)",
+                        "raw_value": doi_val or "(empty)",
                         "normalized_value": doi,
                         "message": f"DOI issue ({doi_anom}) on '{title_clean[:60]}'.",
                     }
                 )
 
-            discipline_raw = _clean_str(vals[6]) or None
+            discipline_raw = _clean_str(_cell_at(vals, cur_col_map.get("discipline"))) or None
             disciplines = normalize_disciplines(discipline_raw or "")
 
-            wechat_raw = _clean_str(vals[7]) or None
-            wc_status, wc_date, wc_lag, wc_anom = parse_wechat(vals[7], cur_issue_date)
+            wechat_cell = _cell_at(vals, cur_col_map.get("wechat"))
+            wechat_raw = _clean_str(wechat_cell) or None
+            wc_status, wc_date, wc_lag, wc_anom = parse_wechat(
+                wechat_cell,
+                cur_issue_date,
+                max_valid_year=max_wechat_year,
+            )
             if wc_anom:
                 quality_issues.append(
                     {
@@ -664,6 +808,7 @@ def import_excel_workbook(
                 if earliest_date is None or cur_issue_date < earliest_date:
                     earliest_date = cur_issue_date
 
+            sheet_pub_count += 1
             parsed_publications.append(
                 {
                     "journal_name": sheet_name,
@@ -685,7 +830,7 @@ def import_excel_workbook(
                     "category": category,
                     "macro_category": macro_category,
                     "source_citation": source_citation,
-                    "doi_raw": c6 or None,
+                    "doi_raw": doi_val or None,
                     "doi": doi,
                     "doi_url": doi_url,
                     "discipline_raw": discipline_raw,
@@ -696,6 +841,10 @@ def import_excel_workbook(
                     "wechat_lag_days": wc_lag,
                 }
             )
+
+        # Skip non-journal scratch / empty sheets
+        if sheet_pub_count == 0:
+            continue
 
         launch_year = int(earliest_date[:4]) if earliest_date else None
         parsed_journals.append(
@@ -710,38 +859,62 @@ def import_excel_workbook(
             }
         )
 
-    # Parse Virtual Collection rows
+    # Guardrail: refuse to wipe SQLite if an accidental / incompatible Excel was uploaded
+    if not parsed_publications:
+        raise ValueError(
+            "No valid Innovation journal publication blocks (e.g. 'Volume N' / 'Issue M') "
+            "were found in this workbook. Existing dashboard data was not modified."
+        )
+
+    # Parse Virtual Collection rows dynamically
     vc_rows: list[dict[str, Any]] = []
     if vc_ws is not None:
-        vc_sections: list[tuple[int, str]] = []
-        for r in range(18, vc_ws.max_row + 1):
-            c1 = _clean_str(vc_ws.cell(r, 1).value)
-            c2 = _clean_str(vc_ws.cell(r, 2).value)
-            if c1 == "#" and "title" in c2.lower():
-                vc_sections.append((r, c2))
+        vc_scan_cols = min(max(vc_ws.max_column, 9), MAX_SCAN_COLS)
+        vc_sections: list[tuple[int, dict[str, int]]] = []
+        for r in range(1, vc_ws.max_row + 1):
+            row_vals = [vc_ws.cell(r, c).value for c in range(1, vc_scan_cols + 1)]
+            c1 = _clean_str(row_vals[0])
+            has_title = any("title" in _clean_str(v).lower() for v in row_vals[1:4])
+            if c1 in {"#", "No.", "No", "序号"} and has_title:
+                vc_sections.append((r, _map_vc_columns(row_vals)))
 
-        for s_idx, (start_r, header_text) in enumerate(vc_sections):
+        # If summary table was missing/renamed, synthesize vc_meta from section headers
+        if not vc_meta and vc_sections:
+            for s_idx, (start_r, col_map) in enumerate(vc_sections):
+                hdr_title = _clean_str(vc_ws.cell(start_r, col_map["title"] + 1).value)
+                label = re.sub(r"^Title[-–—:\s]+", "", hdr_title, flags=re.IGNORECASE).strip() or f"Collection {s_idx + 1}"
+                vc_meta.append(
+                    {
+                        "code": f"VC{s_idx + 1}",
+                        "display_order": s_idx + 1,
+                        "name_raw": label,
+                        "name_en": label,
+                        "name_zh": None,
+                        "summary_count": None,
+                    }
+                )
+
+        for s_idx, (start_r, col_map) in enumerate(vc_sections):
             end_r = vc_sections[s_idx + 1][0] - 1 if s_idx + 1 < len(vc_sections) else vc_ws.max_row
             vc_code = vc_meta[s_idx]["code"] if s_idx < len(vc_meta) else f"VC{s_idx + 1}"
             for r in range(start_r + 1, end_r + 1):
-                c1 = _clean_str(vc_ws.cell(r, 1).value)
-                c2 = _clean_str(vc_ws.cell(r, 2).value)
-                c5 = _clean_str(vc_ws.cell(r, 5).value)
-                # Ignore blank spacer rows and stray hyperlink-only footer rows
-                if not c2 and not VC_CODE_RE.match(c1):
+                c_code = _clean_str(vc_ws.cell(r, col_map["code"] + 1).value)
+                c_title = _clean_str(vc_ws.cell(r, col_map["title"] + 1).value)
+                c_doi = _clean_str(vc_ws.cell(r, col_map["doi"] + 1).value)
+                if not c_title and not VC_CODE_RE.match(c_code):
                     continue
-                doi_norm, _, _ = normalize_doi(c5)
+                doi_norm, _, _ = normalize_doi(c_doi)
                 vc_rows.append(
                     {
                         "collection_code": vc_code,
-                        "vc_item_code": c1 or None,
-                        "title": clean_title(c2) if c2 else None,
+                        "vc_item_code": c_code or None,
+                        "title": clean_title(c_title) if c_title else None,
                         "doi": doi_norm,
                         "sheet_row": r,
                     }
                 )
 
-    # Persist atomically in SQLite
+    # Persist atomically in SQLite only after full parse & validation succeeded
     target_db = db_path
     if target_db is not None:
         init_db(target_db)
@@ -829,7 +1002,7 @@ def import_excel_workbook(
                     {
                         "severity": "info",
                         "issue_type": "vc_unmatched_paper",
-                        "sheet_name": "Virtual Collection",
+                        "sheet_name": vc_sheet_name or "Virtual Collection",
                         "sheet_row": vr["sheet_row"],
                         "journal_name": None,
                         "field_name": "doi",

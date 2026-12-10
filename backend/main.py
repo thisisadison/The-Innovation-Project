@@ -8,8 +8,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
-from backend.api.routers import ai_detection, dashboard, health, papers
+from backend.api.routers import ai_detection, citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
 from backend.db.database import get_connection, init_db
 from backend.services.publications.importer import import_excel_workbook
@@ -52,15 +54,29 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(i18n.router, prefix="/api")
     app.include_router(dashboard.router, prefix="/api")
+    app.include_router(citations.router, prefix="/api")
+    app.include_router(cns.router, prefix="/api")
     app.include_router(papers.router, prefix="/api")
     app.include_router(ai_detection.router, prefix="/api")
 
     frontend_dir = settings.project_root / "frontend"
     if frontend_dir.exists() and (frontend_dir / "index.html").exists():
-        app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+        app.mount("/", _NoCacheAppStaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 
     return app
+
+
+class _NoCacheAppStaticFiles(StaticFiles):
+    """Serve app HTML/JS/CSS with no-cache so git-pulled updates apply without hard refresh."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        resp = await super().get_response(path, scope)
+        norm = path.lstrip("/")
+        if (not norm.startswith("vendor/") and norm.endswith((".html", ".js", ".css"))) or norm in ("", ".", "/"):
+            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
 
 
 app = create_app()
