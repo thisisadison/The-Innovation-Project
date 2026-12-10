@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 from backend.api.routers import citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
@@ -60,9 +62,20 @@ def create_app() -> FastAPI:
 
     frontend_dir = settings.project_root / "frontend"
     if frontend_dir.exists() and (frontend_dir / "index.html").exists():
-        app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+        app.mount("/", _NoCacheAppStaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 
     return app
+
+
+class _NoCacheAppStaticFiles(StaticFiles):
+    """Serve app HTML/JS/CSS with no-cache so git-pulled updates apply without hard refresh."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        resp = await super().get_response(path, scope)
+        norm = path.lstrip("/")
+        if (not norm.startswith("vendor/") and norm.endswith((".html", ".js", ".css"))) or norm in ("", ".", "/"):
+            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
 
 
 app = create_app()

@@ -1359,7 +1359,12 @@
 
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const key = el.dataset.i18n;
-        el.textContent = this.t(key);
+        const hasKey =
+          (DICT[currentLang] && Object.prototype.hasOwnProperty.call(DICT[currentLang], key)) ||
+          Object.prototype.hasOwnProperty.call(DICT.en, key);
+        if (hasKey) {
+          el.textContent = this.t(key);
+        }
         collectIfMissing(key, (tr) => {
           el.textContent = tr;
         });
