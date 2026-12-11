@@ -393,7 +393,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardGrowthTitle">Portfolio Growth: Flagship vs. Sister Journals</h2>
-                <p class="card-desc" data-i18n="cardGrowthDesc">Annual publication volume with YoY growth trajectory</p>
+                <p class="card-desc" id="card-growth-desc" data-i18n="cardGrowthDesc">Annual publication volume with YoY growth trajectory</p>
               </div>
             </div>
             <div class="chart-box chart-tall" id="chart-overview-growth"></div>
@@ -998,11 +998,11 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardWcQueueTitle">Actionable Editorial Queue (Pending &amp; Recent Unpromoted)</h2>
-                <p class="card-desc" data-i18n="cardWcQueueDesc">Papers marked 待推送 / 等待推送 / 定稿待推 or recently published without a WeChat date</p>
+                <p class="card-desc" data-i18n="cardWcQueueDesc">Papers marked 待推送 / 等待推送 / 定稿待推 or published in the past 30 days without a WeChat date</p>
               </div>
               <div class="segmented" id="wechat-queue-toggle">
                 <button class="seg-btn active" data-queue="pending" data-i18n="segPendingQueue">Pending Queue</button>
-                <button class="seg-btn" data-queue="unpromoted" data-i18n="segRecentUnpromoted">Recent Unpromoted</button>
+                <button class="seg-btn" data-queue="unpromoted" data-i18n="segRecentUnpromoted">Recent Unpromoted (30d)</button>
               </div>
             </div>
             <div class="table-wrap">

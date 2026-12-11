@@ -121,7 +121,11 @@ def test_full_dashboard_endpoints_and_upload(tmp_path: Path) -> None:
     assert jr["journals"][0]["short_code"] == "XINN"
 
     # Trends, Categories, Collections, WeChat, Quality
-    assert len(client.get("/api/dashboard/trends").json()["annual"]) == 2
+    tr = client.get("/api/dashboard/trends").json()
+    assert len(tr["annual"]) == 2
+    assert len(tr["monthly"]) == 2
+    assert tr["monthly"][0]["mom_growth_pct"] is None
+    assert isinstance(tr["monthly"][1]["mom_growth_pct"], (int, float))
     assert client.get("/api/dashboard/categories").json()["total"] == 3
     cols = client.get("/api/dashboard/collections").json()
     assert len(cols["collections"]) == 2
@@ -243,3 +247,40 @@ def test_month_precision_filtering(tmp_path: Path) -> None:
     ov_mar = client.get("/api/dashboard/overview?month_from=2026-03&month_to=2026-03").json()["kpis"]
     assert ov_mar["total_publications"] == 1
     assert ov_mar["active_journals"] == 1
+
+
+def test_wechat_recent_unpromoted_30d_only(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from backend.db.database import get_connection
+
+    client, db_path = _make_client(tmp_path)
+    init_db(db_path)
+    today = datetime.now(timezone.utc).date()
+    d_10d = (today - timedelta(days=10)).isoformat()
+    d_60d = (today - timedelta(days=60)).isoformat()
+
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        rows = [
+            (jid, 1, d_10d, today.year, today.month, 0, "Recent Unpromoted 10d", "not_promoted"),
+            (jid, 2, d_60d, int(d_60d[:4]), int(d_60d[5:7]), 0, "Stale Unpromoted 60d", "not_promoted"),
+            (jid, 3, d_10d, today.year, today.month, 1, "Planned Item", "not_promoted"),
+        ]
+        for j, rnum, idate, yr, mo, planned, title, wc_st in rows:
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, ?, ?, ?, ?, ?, ?, 'Article', 'Original Research', ?, ?)
+                """,
+                (j, rnum, idate, yr, mo, planned, title, title, f"10.1016/j.xinn.2026.5{rnum:04d}", wc_st),
+            )
+
+    wc = client.get("/api/dashboard/wechat").json()
+    titles = [item["title"] for item in wc["recent_unpromoted"]]
+    assert titles == ["Recent Unpromoted 10d"]

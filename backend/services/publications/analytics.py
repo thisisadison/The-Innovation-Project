@@ -7,6 +7,7 @@ import sqlite3
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.services.publications.repository import get_import_history, get_latest_import
@@ -460,8 +461,10 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
         prev_total = b["total"]
 
     monthly = []
+    prev_mo_total: int | None = None
     for ym in sorted(monthly_buckets.keys()):
         mb = monthly_buckets[ym]
+        mom = round(((mb["total"] - prev_mo_total) / prev_mo_total) * 100.0, 1) if prev_mo_total else None
         monthly.append(
             {
                 "period": ym,
@@ -470,8 +473,10 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
                 "sister": mb["sister"],
                 "active_journals": len(mb["journals"]),
                 "issues_count": len(mb["issues"]),
+                "mom_growth_pct": mom,
             }
         )
+        prev_mo_total = mb["total"]
 
     for (jcode, yr), iss_set in seen_issues_by_j_yr.items():
         issue_cadence[jcode][yr] = len(iss_set)
@@ -825,6 +830,9 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
         for r in rows
         if r["wechat_status"] == "pending"
     ]
+    today_date = datetime.now(timezone.utc).date()
+    today_iso = today_date.isoformat()
+    cutoff_30d = (today_date - timedelta(days=30)).isoformat()
     recent_unpromoted = [
         {
             "id": r["id"],
@@ -841,8 +849,13 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
             "wechat_status": r["wechat_status"],
         }
         for r in rows
-        if r["wechat_status"] == "not_promoted" and not r["is_planned"]
-    ][:50]
+        if (
+            r["wechat_status"] == "not_promoted"
+            and not r["is_planned"]
+            and r["issue_date"] is not None
+            and cutoff_30d <= str(r["issue_date"])[:10] <= today_iso
+        )
+    ]
 
     return {
         "summary": {

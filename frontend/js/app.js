@@ -1780,6 +1780,10 @@
 
     // Automatically switch Overview charts to monthly bars when user filters to a <=18-month slice
     const useMonthly = tr.monthly.length > 0 && tr.monthly.length <= 18 && tr.annual.length <= 2;
+    const growthDescEl = $("#card-growth-desc");
+    if (growthDescEl) {
+      growthDescEl.textContent = useMonthly ? t("cardGrowthDescMonthly") : t("cardGrowthDesc");
+    }
     const xLabels = useMonthly ? tr.monthly.map((d) => d.period) : tr.annual.map((d) => String(d.year));
     const growthSeries = [
       {
@@ -1798,25 +1802,23 @@
         itemStyle: { color: PALETTE.electric, borderRadius: [6, 6, 0, 0] },
         data: (useMonthly ? tr.monthly : tr.annual).map((d) => d.sister),
       },
-    ];
-    if (!useMonthly) {
-      growthSeries.push({
-        name: t("seriesYoy"),
+      {
+        name: useMonthly ? t("seriesMom") : t("seriesYoy"),
         type: "line",
         yAxisIndex: 1,
         smooth: true,
         symbolSize: 8,
         itemStyle: { color: PALETTE.amber, borderColor: "#FFFFFF", borderWidth: 2 },
         lineStyle: { width: 2.8, color: PALETTE.amber },
-        data: tr.annual.map((d) => d.yoy_growth_pct),
-      });
-    }
+        data: useMonthly ? tr.monthly.map((d) => d.mom_growth_pct) : tr.annual.map((d) => d.yoy_growth_pct),
+      },
+    ];
 
     getChart("chart-overview-growth").setOption({
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_portfolio_growth"),
-      grid: { top: 44, left: 56, right: useMonthly ? 28 : 62, bottom: useMonthly ? 84 : 78 },
+      grid: { top: 44, left: 56, right: 62, bottom: useMonthly ? 84 : 78 },
       xAxis: {
         type: "category",
         data: xLabels,
@@ -1824,12 +1826,10 @@
         axisLine: { lineStyle: { color: "#D6E2F5" } },
         axisLabel: { color: "#475874", rotate: useMonthly && xLabels.length > 8 ? 30 : 0 },
       },
-      yAxis: useMonthly
-        ? [{ type: "value", name: t("axisPapers"), nameGap: 14, nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" }, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } }]
-        : [
-            { type: "value", name: t("axisPapers"), nameGap: 14, nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" }, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
-            { type: "value", name: t("axisYoy"), nameGap: 14, nameTextStyle: { align: "right", padding: [0, -28, 0, 0], color: "#6C7D99" }, axisLabel: { formatter: "{value}%", color: "#6C7D99" }, splitLine: { show: false } },
-          ],
+      yAxis: [
+        { type: "value", name: t("axisPapers"), nameGap: 14, nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" }, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+        { type: "value", name: useMonthly ? t("axisMom") : t("axisYoy"), nameGap: 14, nameTextStyle: { align: "right", padding: [0, -28, 0, 0], color: "#6C7D99" }, axisLabel: { formatter: "{value}%", color: "#6C7D99" }, splitLine: { show: false } },
+      ],
       series: growthSeries,
     }, true);
 
