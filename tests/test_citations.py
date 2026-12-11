@@ -365,6 +365,7 @@ def test_geography_multi_metric_union_preserves_volume_leaders(tmp_path: Path) -
     assert max(geo["institutions"], key=lambda r: r["total_citations"])["name"] == "Chinese Academy of Sciences"
 
     authors_by_name = {row["name"]: row for row in geo["top_authors"]}
+    assert len(geo["top_authors"]) == 161
     assert "Prolific Lead" in authors_by_name
     assert authors_by_name["Prolific Lead"]["lead_papers"] == 15
     assert authors_by_name["Prolific Lead"]["lead_total_citations"] == 450

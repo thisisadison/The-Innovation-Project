@@ -1152,21 +1152,18 @@ def get_citation_geography(conn: sqlite3.Connection, f: DashboardFilter) -> dict
             }
         )
 
-    selected_authors: dict[str, dict[str, Any]] = {}
-    for role_prefix, papers_key in (("", "papers"), ("lead_", "lead_papers")):
-        tot_key = f"{role_prefix}total_citations" if role_prefix else "total_citations"
-        for min_p in (1, 2, 3, 5):
-            eligible_authors = [row for row in author_entries if row[papers_key] >= min_p]
-            for metric in ("avg_citations", "median_citations", "total_citations", "papers"):
-                m_key = f"{role_prefix}{metric}" if role_prefix else metric
-                ranked = sorted(
-                    eligible_authors,
-                    key=lambda x: (x[m_key], x[tot_key], x[papers_key]),
-                    reverse=True,
-                )[:30]
-                for row in ranked:
-                    a_key = row["openalex_id"] or row["name"].lower()
-                    selected_authors[a_key] = row
+    multi_paper_authors = [row for row in author_entries if row["papers"] >= 2]
+    selected_authors: dict[str, dict[str, Any]] = {
+        (row["openalex_id"] or row["name"].lower()): row
+        for row in multi_paper_authors
+    }
+    if not selected_authors:
+        for row in sorted(
+            author_entries,
+            key=lambda x: (x["avg_citations"], x["total_citations"], x["papers"]),
+            reverse=True,
+        )[:50]:
+            selected_authors[row["openalex_id"] or row["name"].lower()] = row
 
     top_authors = sorted(
         selected_authors.values(),

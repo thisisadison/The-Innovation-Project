@@ -134,6 +134,8 @@
     citGeoAuthorRole: "lead",
     citGeoAuthorSort: "avg_citations",
     citGeoAuthorMinPapers: 3,
+    citGeoAuthorPage: 1,
+    citGeoAuthorPageSize: 20,
     citPaperState: {
       mode: "spikes",
       window: "7d",
@@ -1172,6 +1174,7 @@
         $$("#geo-author-role-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.citGeoAuthorRole = btn.dataset.role;
+        state.citGeoAuthorPage = 1;
         if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
       });
     });
@@ -1180,11 +1183,23 @@
         $$("#geo-author-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.citGeoAuthorSort = btn.dataset.sort;
+        state.citGeoAuthorPage = 1;
         if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
       });
     });
     $("#geo-author-min-papers").addEventListener("change", (e) => {
       state.citGeoAuthorMinPapers = Number(e.target.value) || 2;
+      state.citGeoAuthorPage = 1;
+      if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
+    });
+    $("#geo-authors-prev").addEventListener("click", () => {
+      if (state.citGeoAuthorPage > 1) {
+        state.citGeoAuthorPage -= 1;
+        if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
+      }
+    });
+    $("#geo-authors-next").addEventListener("click", () => {
+      state.citGeoAuthorPage += 1;
       if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
     });
 
@@ -3379,6 +3394,7 @@
   async function loadCitGeographyPanel() {
     const data = await apiGet("/api/citations/geography", buildFilterParams());
     state.citGeoData = data;
+    state.citGeoAuthorPage = 1;
     const s = data.summary;
 
     const kpiBox = $("#cit-geo-kpis");
@@ -3510,6 +3526,9 @@
     const tbody = $("#table-top-authors tbody");
     const pool = data.top_authors || [];
     if (!pool.length) {
+      $("#geo-authors-page-info").textContent = t("pageInfo", 1, 1);
+      $("#geo-authors-prev").disabled = true;
+      $("#geo-authors-next").disabled = true;
       tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:28px;">${esc(t("emptyTopAuthors"))}</td></tr>`;
       return;
     }
@@ -3536,15 +3555,29 @@
           ((b[sortKey] ?? 0) - (a[sortKey] ?? 0)) ||
           ((b.total_citations ?? 0) - (a.total_citations ?? 0)) ||
           ((b.papers ?? 0) - (a.papers ?? 0))
-      )
-      .slice(0, 25);
+      );
 
     if (!mapped.length) {
+      $("#geo-authors-page-info").textContent = t("pageInfo", 1, 1);
+      $("#geo-authors-prev").disabled = true;
+      $("#geo-authors-next").disabled = true;
       tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:28px;">${esc(t("emptyTopAuthors"))}</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = mapped
+    const pageSize = state.citGeoAuthorPageSize || 20;
+    const total = mapped.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const curPage = Math.max(1, Math.min(state.citGeoAuthorPage || 1, totalPages));
+    state.citGeoAuthorPage = curPage;
+    $("#geo-authors-page-info").textContent = `${t("pageInfo", curPage, totalPages)} · ${fmtNum(total)}`;
+    $("#geo-authors-prev").disabled = curPage <= 1;
+    $("#geo-authors-next").disabled = curPage >= totalPages;
+
+    const start = (curPage - 1) * pageSize;
+    const pageRows = mapped.slice(start, start + pageSize);
+
+    tbody.innerHTML = pageRows
       .map((row, idx) => {
         const a = row.raw;
         const oid = a.openalex_id && a.openalex_id.startsWith("http") ? a.openalex_id : null;
@@ -3562,7 +3595,7 @@
         const papersSub = !isLead && a.lead_papers > 0 ? `<div class="pub-zh">${esc(t("leadPapersSub", a.lead_papers))}</div>` : "";
         return `
           <tr>
-            <td class="num" style="color:var(--text-muted);font-weight:700;">${idx + 1}</td>
+            <td class="num" style="color:var(--text-muted);font-weight:700;">${start + idx + 1}</td>
             <td>
               <div class="pub-title">${nameHtml}</div>
               <div style="margin-top:4px;">${jBadges}${extraJ}</div>
