@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from backend.api.deps import get_db_path
 from backend.config import Settings, get_settings
 from backend.db.database import get_connection
+from backend.services.dashboard.weekly_brief import get_weekly_brief
 from backend.services.publications.analytics import (
     DashboardFilter,
     get_categories,
@@ -126,6 +127,15 @@ def dashboard_wechat(
 ) -> dict[str, Any]:
     with get_connection(db_path) as conn:
         return get_wechat_analytics(conn, flt)
+
+
+@router.get("/weekly-brief")
+def dashboard_weekly_brief(
+    window: str = Query(default="7d"),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_weekly_brief(conn, window=window)
 
 
 @router.get("/publications")

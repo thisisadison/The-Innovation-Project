@@ -19,6 +19,16 @@ def _parse_csv(raw: str | None, default: list[str]) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _parse_float(raw: str | None, default: float) -> float:
+    if not raw or not raw.strip():
+        return default
+    try:
+        val = float(raw.strip())
+    except ValueError:
+        return default
+    return val if val >= 0 else default
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Innovation Dashboard API"
@@ -33,6 +43,12 @@ class Settings:
     core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
     auto_sync_daily: bool = field(
         default_factory=lambda: (os.getenv("AUTO_SYNC_DAILY") or "true").strip().lower() not in {"0", "false", "no"}
+    )
+    auto_sync_cns: bool = field(
+        default_factory=lambda: (os.getenv("AUTO_SYNC_CNS") or "true").strip().lower() not in {"0", "false", "no"}
+    )
+    auto_sync_cns_interval_hours: float = field(
+        default_factory=lambda: _parse_float(os.getenv("AUTO_SYNC_CNS_INTERVAL_HOURS"), 24.0)
     )
     # Pluggable deterministic NMT translation settings (auto: azure -> deepl -> mymemory)
     translate_provider: str = field(default_factory=lambda: (os.getenv("TRANSLATE_PROVIDER") or "auto").strip().lower())

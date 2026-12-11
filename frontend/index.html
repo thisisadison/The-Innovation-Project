@@ -75,6 +75,18 @@
           </span>
           <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
         </button>
+
+        <button class="nav-item" data-pillar="weekly-brief">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" y1="13" x2="16" y2="13"></line>
+              <line x1="8" y1="17" x2="14" y2="17"></line>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarWeeklyBrief">Weekly Brief</span>
+        </button>
       </nav>
 
       <nav class="nav-group">
@@ -541,6 +553,22 @@
           </div>
 
           <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardInternalLinesTitle">Multi-Year Trajectory: Top Innovation Topics</h2>
+                <p class="card-desc" data-i18n="cardInternalLinesDesc">Annual citation or publication curves for the top 6 topics in your active view</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented" id="trend-internal-line-mode">
+                  <button type="button" class="seg-btn active" data-mode="cites" data-i18n="segLineCitesYr">Citations / Year</button>
+                  <button type="button" class="seg-btn" data-mode="papers" data-i18n="segLinePapersYr">Papers / Year</button>
+                </div>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-trend-internal-lines"></div>
+          </div>
+
+          <div class="card card-elevated">
             <div class="card-header explorer-controls">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:100%;">
                 <div>
@@ -571,6 +599,11 @@
                 </thead>
                 <tbody></tbody>
               </table>
+            </div>
+            <div class="pagination-bar">
+              <button class="btn btn-ghost btn-sm" id="int-topics-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="int-topics-page-info">—</span>
+              <button class="btn btn-ghost btn-sm" id="int-topics-next" data-i18n="btnNext">Next →</button>
             </div>
           </div>
         </section>
@@ -1084,6 +1117,22 @@
           <div class="card card-elevated">
             <div class="card-header">
               <div>
+                <h2 class="card-title" data-i18n="cardGlobalLinesTitle">12-Month Trajectory: Top Surging Global Topics</h2>
+                <p class="card-desc" data-i18n="cardGlobalLinesDesc">Complete calendar-month share % or paper volume across the past 12 months</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented" id="trend-global-line-mode">
+                  <button type="button" class="seg-btn active" data-mode="shares" data-i18n="segLineGlobalShare">Global Share %</button>
+                  <button type="button" class="seg-btn" data-mode="counts" data-i18n="segLineMonthlyPapers">Monthly Papers</button>
+                </div>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-trend-global-lines"></div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
                 <h2 class="card-title" data-i18n="cardGlobalTableTitle">Global Science Hot Topics vs. All 15 Innovation Journals</h2>
                 <p class="card-desc" data-i18n="cardGlobalTableDesc">Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters)</p>
               </div>
@@ -1119,6 +1168,16 @@
               </div>
             </div>
             <div class="chart-box chart-tall" id="chart-cns-topics"></div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardCnsLinesTitle">12-Month Trajectory: Top Cell / Nature / Science Frontiers</h2>
+                <p class="card-desc" data-i18n="cardCnsLinesDesc">Monthly peer-reviewed publication counts across Cell, Nature &amp; Science over the last 12 complete months</p>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-trend-cns-lines"></div>
           </div>
 
           <div class="card card-elevated">
@@ -1194,6 +1253,118 @@
               <button class="btn btn-ghost btn-sm" id="cns-paper-prev" data-i18n="btnPrev">← Prev</button>
               <span id="cns-paper-page-info">—</span>
               <button class="btn btn-ghost btn-sm" id="cns-paper-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 13: THE INNOVATION -> WEEKLY BRIEF (PRINT / PDF READY) -->
+        <section class="tab-panel" id="panel-weekly-brief">
+          <div class="weekly-brief-controls">
+            <div class="wb-status-note" id="wb-status-note">—</div>
+            <button type="button" class="btn btn-primary btn-pill" id="btn-export-weekly-pdf" data-i18n="btnExportPdf">↓ Export PDF</button>
+          </div>
+
+          <div id="weekly-brief-printable" class="wb-printable">
+            <header class="print-masthead">
+              <div>
+                <div class="wb-kicker" data-i18n="wbMastheadKicker">THE INNOVATION · EDITORIAL INTELLIGENCE BRIEF</div>
+                <h2 class="wb-title" data-i18n="wbMastheadTitle">Weekly Trends &amp; Editorial Brief</h2>
+              </div>
+              <div class="wb-meta" id="wb-masthead-meta">—</div>
+            </header>
+
+            <div class="card card-elevated wb-section">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="wbSecSpikesTitle">1. Rising Papers in The Innovation</h2>
+                  <p class="card-desc" id="wb-sec-spikes-desc" data-i18n="wbSecSpikesDesc">Biggest verified citation movers across your 15-journal catalog</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-wb-spikes">
+                  <thead>
+                    <tr>
+                      <th class="num">#</th>
+                      <th data-i18n="thJournal">Journal</th>
+                      <th data-i18n="thTitle">Title</th>
+                      <th data-i18n="thCategory">Category</th>
+                      <th class="num" data-i18n="thDeltaCites">New Cites</th>
+                      <th class="num" data-i18n="thTotalCites">Total Cites</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card card-elevated wb-section">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="wbSecGapsTitle">2. Surging Global Research Gaps to Commission</h2>
+                  <p class="card-desc" id="wb-sec-gaps-desc" data-i18n="wbSecGapsDesc">Fast-rising topics across global peer-reviewed science (Last 3m) with 0–2 Innovation papers</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-wb-gaps">
+                  <thead>
+                    <tr>
+                      <th data-i18n="thTopic">Research Topic</th>
+                      <th data-i18n="cnsFilterField">Field</th>
+                      <th class="num" data-i18n="wbThGlobal3m">Global (3m)</th>
+                      <th class="num" data-i18n="thGlobalMomentum">Share Momentum</th>
+                      <th class="num" data-i18n="thInnPortfolio">Innovation Family</th>
+                      <th data-i18n="thSignal">Editorial Signal</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card card-elevated wb-section">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="wbSecCnsTitle">3. Fresh Cell / Nature / Science Breakthroughs</h2>
+                  <p class="card-desc" id="wb-sec-cns-desc" data-i18n="wbSecCnsDesc">Top-cited peer-reviewed papers published in Cell, Nature &amp; Science over the last 3 months</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-wb-cns">
+                  <thead>
+                    <tr>
+                      <th class="num">#</th>
+                      <th data-i18n="thJournal">Journal</th>
+                      <th data-i18n="thDate">Date</th>
+                      <th data-i18n="thCnsPaperTitle">Title, Frontier Topic &amp; Institutions</th>
+                      <th class="num" data-i18n="thTotalCites">Total Citations</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card card-elevated wb-section">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="wbSecWechatTitle">4. Editorial &amp; WeChat Action Queue</h2>
+                  <p class="card-desc" id="wb-sec-wechat-desc" data-i18n="wbSecWechatDesc">Articles pending WeChat promotion plus recent published output snapshot</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-wb-wechat">
+                  <thead>
+                    <tr>
+                      <th data-i18n="thJournal">Journal</th>
+                      <th data-i18n="thVolIssue">Vol / Issue</th>
+                      <th data-i18n="thIssueDate">Issue Date</th>
+                      <th data-i18n="thTitle">Title</th>
+                      <th data-i18n="thStatus">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>

@@ -532,3 +532,52 @@ def test_internal_hot_topics_parsing_and_analytics(tmp_path: Path) -> None:
     filtered = client.get("/api/citations/topics?q=spatial").json()
     assert len(filtered["topics"]) == 1
     assert filtered["topics"][0]["topic_name"] == "Spatial Genomics"
+
+
+def test_internal_topics_pagination_and_trend_lines(tmp_path: Path) -> None:
+    """Verify full pagination metadata, fixed top_chart_topics, and yearly trend_lines."""
+    db_path = tmp_path / "topics_paginated.db"
+    _seed_sample_db(db_path)
+
+    with get_connection(db_path) as conn:
+        jid = conn.execute("SELECT id FROM journals LIMIT 1").fetchone()["id"]
+        for i in range(12):
+            doi = f"10.1016/j.xinn.2025.7{i:04d}"
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 6, 1, '2025-04-01', 2025, 4, 0, ?, ?, 'Article', 'Original Research', ?, ?, 'promoted')
+                """,
+                (jid, 100 + i, f"Topic Paper {i}", f"Topic Paper {i}", doi, f"https://doi.org/{doi}"),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json,
+                    topic_id, topic_name, field_name, matched
+                ) VALUES (?, ?, ?, '{"2025": 4, "2026": 6}', ?, ?, 'Engineering', 1)
+                """,
+                (doi, f"https://openalex.org/WP{i}", 10 + i, f"https://openalex.org/TP_{i:02d}", f"Frontier {i:02d}"),
+            )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    p1 = client.get("/api/citations/topics?sort_by=papers&page=1&page_size=5").json()
+    p2 = client.get("/api/citations/topics?sort_by=papers&page=2&page_size=5").json()
+
+    assert p1["total"] == 12
+    assert p1["total_pages"] == 3
+    assert p1["page"] == 1
+    assert len(p1["topics"]) == 5
+    assert p2["page"] == 2
+    assert len(p2["topics"]) == 5
+    assert len(p1["top_chart_topics"]) == 12
+    assert p1["top_chart_topics"] == p2["top_chart_topics"]
+    assert p1["trend_lines"]["years"]
+    assert len(p1["trend_lines"]["series"]) == 6
+    assert len(p1["trend_lines"]["series"][0]["cites"]) == len(p1["trend_lines"]["years"])

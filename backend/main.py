@@ -16,6 +16,7 @@ from backend.api.routers import citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
 from backend.db.database import get_connection, init_db
 from backend.services.citations.sync import start_daily_citation_scheduler, stop_daily_citation_scheduler
+from backend.services.cns.sync import start_cns_auto_scheduler, stop_cns_auto_scheduler
 from backend.services.publications.importer import import_excel_workbook
 
 
@@ -38,10 +39,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     _auto_seed_default_workbook()
     if settings.auto_sync_daily and not os.environ.get("PYTEST_CURRENT_TEST"):
         start_daily_citation_scheduler(settings.db_path)
+    if settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0 and not os.environ.get("PYTEST_CURRENT_TEST"):
+        start_cns_auto_scheduler(settings.db_path, interval_hours=settings.auto_sync_cns_interval_hours)
     try:
         yield
     finally:
         stop_daily_citation_scheduler()
+        stop_cns_auto_scheduler()
 
 
 def create_app() -> FastAPI:

@@ -8,6 +8,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from backend.config import get_settings
 from backend.services.citations.analytics import _country_label
 from backend.services.cns.repository import get_cns_cache_stats, get_latest_cns_sync_run
 from backend.services.cns.sync import is_cns_sync_running
@@ -35,11 +36,16 @@ def get_cns_status(conn: sqlite3.Connection) -> dict[str, Any]:
     running = is_cns_sync_running()
     if latest_run and latest_run["status"] == "running" and not running:
         latest_run = {**latest_run, "status": "interrupted"}
+    settings = get_settings()
     return {
         "is_running": running,
         "has_data": cache["journals_count"] > 0,
         "latest_run": latest_run,
         "cache": cache,
+        "auto_sync": {
+            "enabled": bool(settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0),
+            "interval_hours": settings.auto_sync_cns_interval_hours,
+        },
     }
 
 
@@ -211,6 +217,70 @@ def _get_window_meta(conn: sqlite3.Connection, entity: str, time_window: str) ->
     return dict(row) if row else None
 
 
+def _get_topic_trend_lines(
+    conn: sqlite3.Connection,
+    scope: str,
+    candidate_topics: list[dict[str, Any]],
+    max_series: int = 6,
+) -> dict[str, Any]:
+    rows = conn.execute(
+        """
+        SELECT topic_id, topic_name, field_name, month, paper_count, share_pct
+        FROM topic_monthly_trends
+        WHERE scope = ?
+        ORDER BY month ASC
+        """,
+        (scope,),
+    ).fetchall()
+    if not rows:
+        return {"months": [], "series": []}
+
+    months = sorted({str(r["month"]) for r in rows})
+    by_topic: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        tid = str(r["topic_id"])
+        entry = by_topic.get(tid)
+        if entry is None:
+            entry = {
+                "topic_id": tid,
+                "topic_name": str(r["topic_name"]),
+                "field_name": str(r["field_name"] or "Multidisciplinary"),
+                "counts": {},
+                "shares": {},
+            }
+            by_topic[tid] = entry
+        entry["counts"][str(r["month"])] = int(r["paper_count"] or 0)
+        entry["shares"][str(r["month"])] = float(r["share_pct"] or 0.0)
+
+    chosen_ids: list[str] = []
+    for c in candidate_topics:
+        tid = str(c.get("topic_id") or "")
+        if tid in by_topic and tid not in chosen_ids:
+            chosen_ids.append(tid)
+            if len(chosen_ids) >= max_series:
+                break
+
+    if not chosen_ids:
+        for tid in by_topic:
+            chosen_ids.append(tid)
+            if len(chosen_ids) >= max_series:
+                break
+
+    series = []
+    for tid in chosen_ids:
+        entry = by_topic[tid]
+        series.append(
+            {
+                "topic_id": entry["topic_id"],
+                "topic_name": entry["topic_name"],
+                "field_name": entry["field_name"],
+                "counts": [entry["counts"].get(m, 0) for m in months],
+                "shares": [round(entry["shares"].get(m, 0.0), 4) for m in months],
+            }
+        )
+    return {"months": months, "series": series}
+
+
 def get_cns_frontiers(
     conn: sqlite3.Connection,
     *,
@@ -300,6 +370,7 @@ def get_cns_frontiers(
             "fastest_topic": fastest[0]["topic_name"] if fastest else None,
             "fastest_growth_pct": fastest[0]["growth_pct"] if fastest else None,
         },
+        "trend_lines": _get_topic_trend_lines(conn, "cns", filtered),
         "topics": filtered,
     }
 
@@ -517,5 +588,6 @@ def get_global_hot_topics(
             "total_recent_global": rows[0]["total_recent_global"] if rows else 0,
             "total_prev_global": rows[0]["total_prev_global"] if rows else 0,
         },
+        "trend_lines": _get_topic_trend_lines(conn, "global", enriched),
         "topics": enriched,
     }

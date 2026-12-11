@@ -61,3 +61,39 @@ def test_app_static_assets_disable_stale_cache(tmp_path: Path) -> None:
         resp = client.get(asset_path)
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache, must-revalidate"
+
+
+def test_weekly_brief_endpoint(tmp_path: Path) -> None:
+    """Verify /api/dashboard/weekly-brief aggregates spikes, gaps, CNS papers, and WeChat queue cleanly."""
+    from backend.db.database import get_connection
+
+    client, db_path = _make_client(tmp_path)
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship) VALUES ('The Innovation', 'XINN', 1, 1)"
+        ).lastrowid
+        conn.executemany(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_status
+            ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, '2026-12-01', 2026, 12, 0, ?, ?, 'Article', 'Original Research', ?, 'pending')
+            """,
+            [
+                (jid, 1, "Brief Paper 1", "Brief Paper 1", "10.1016/j.xinn.2026.9001"),
+                (jid, 2, "Brief Paper 2", "Brief Paper 2", "10.1016/j.xinn.2026.9002"),
+            ],
+        )
+
+    resp = client.get("/api/dashboard/weekly-brief?window=7d")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["window"] == "7d"
+    assert "generated_at" in data
+    assert "freshness" in data
+    assert data["summary"]["total_catalog_papers"] == 2
+    assert len(data["wechat_pending"]) == 2
+    assert isinstance(data["rising_papers"], list)
+    assert isinstance(data["global_gaps"], list)
+    assert isinstance(data["cns_breakthroughs"], list)

@@ -339,3 +339,111 @@ def test_global_hot_topics_share_momentum_and_15_journal_match(tmp_path: Path) -
 
     vol = client.get("/api/cns/global-topics?window=6m&sort_by=volume").json()
     assert vol["topics"][0]["topic_name"] == "Covered Horizon"
+
+
+def test_cns_auto_sync_should_run_rules(tmp_path: Path) -> None:
+    """Verify scheduled interval, failure backoff, zero-interval disable, and /api/cns/status reporting."""
+    from backend.services.cns.sync import _should_run_cns_sync
+
+    db_path = tmp_path / "cns_sched.db"
+    init_db(db_path)
+
+    # Fresh DB with no prior runs -> should run (unless disabled via interval <= 0)
+    assert _should_run_cns_sync(db_path, 24.0) is True
+    assert _should_run_cns_sync(db_path, 0.0) is False
+
+    # Recent completed run (2 hours ago) suppresses another run within 24h window
+    with get_connection(db_path) as conn:
+        run_id = conn.execute(
+            """
+            INSERT INTO cns_sync_runs (status, step_label, progress_pct, finished_at)
+            VALUES ('completed', 'Synced', 100, datetime('now', '-2 hours'))
+            """
+        ).lastrowid
+    assert _should_run_cns_sync(db_path, 24.0) is False
+
+    # Older completed run (25 hours ago) allows refresh
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE cns_sync_runs SET finished_at = datetime('now', '-25 hours') WHERE id = ?",
+            (run_id,),
+        )
+    assert _should_run_cns_sync(db_path, 24.0) is True
+
+    # Failed run within 1 hour enforces 1-hour backoff
+    with get_connection(db_path) as conn:
+        fail_id = conn.execute(
+            """
+            INSERT INTO cns_sync_runs (status, error_message, finished_at)
+            VALUES ('failed', 'Network offline', datetime('now', '-10 minutes'))
+            """
+        ).lastrowid
+    assert _should_run_cns_sync(db_path, 24.0) is False
+
+    # Once past the 1-hour failure backoff, retry is allowed again
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE cns_sync_runs SET finished_at = datetime('now', '-2 hours') WHERE id = ?",
+            (fail_id,),
+        )
+    assert _should_run_cns_sync(db_path, 24.0) is True
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+    status = client.get("/api/cns/status").json()
+    assert status["auto_sync"]["enabled"] is True
+    assert status["auto_sync"]["interval_hours"] == 24.0
+
+
+def test_cns_monthly_trends_and_complete_months(tmp_path: Path) -> None:
+    """Verify _last_complete_months omits the current partial month and trend_lines return for global & CNS."""
+    from datetime import date
+    from backend.services.cns.sync import _last_complete_months
+
+    months = _last_complete_months(date(2026, 12, 11), 12)
+    assert len(months) == 12
+    assert months[0] == ("2025-12", "2025-12-01", "2025-12-31")
+    assert months[-1] == ("2026-11", "2026-11-01", "2026-11-30")
+    assert all(ym != "2026-12" for ym, _, _ in months)
+
+    db_path = tmp_path / "monthly_trends.db"
+    _seed_cns_db(db_path)
+    with get_connection(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO global_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_global, total_prev_global,
+                recent_share_pct, share_momentum_pct
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("6m", "T1", "Single-cell transcriptomics", "Biochemistry", "Life Sciences", 400, 200, 100000, 100000, 0.4, 100.0),
+            ],
+        )
+        conn.executemany(
+            """
+            INSERT INTO topic_monthly_trends (
+                scope, topic_id, topic_name, field_name, month, paper_count, total_scope_papers, share_pct
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("global", "T1", "Single-cell transcriptomics", "Biochemistry", "2026-10", 60, 10000, 0.6),
+                ("global", "T1", "Single-cell transcriptomics", "Biochemistry", "2026-11", 80, 10000, 0.8),
+                ("cns", "T1", "Single-cell transcriptomics", "Biochemistry", "2026-10", 12, 0, 0.0),
+                ("cns", "T1", "Single-cell transcriptomics", "Biochemistry", "2026-11", 15, 0, 0.0),
+            ],
+        )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    gl = client.get("/api/cns/global-topics?window=6m").json()
+    assert gl["trend_lines"]["months"] == ["2026-10", "2026-11"]
+    assert gl["trend_lines"]["series"][0]["shares"] == [0.6, 0.8]
+
+    fr = client.get("/api/cns/frontiers?window=3y").json()
+    assert fr["trend_lines"]["months"] == ["2026-10", "2026-11"]
+    assert fr["trend_lines"]["series"][0]["counts"] == [12, 15]

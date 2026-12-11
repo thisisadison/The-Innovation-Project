@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
 import threading
@@ -63,6 +64,8 @@ YTD_YEAR = 2026
 
 _CNS_SYNC_LOCK = threading.Lock()
 _ACTIVE_CNS_RUN_ID: int | None = None
+_CNS_SCHEDULER_STOP = threading.Event()
+_CNS_SCHEDULER_THREAD: threading.Thread | None = None
 
 
 def is_cns_sync_running() -> bool:
@@ -482,6 +485,104 @@ def _fetch_cns_topics(
     return records, meta_row
 
 
+def _last_complete_months(ref_date: date, count: int = 12) -> list[tuple[str, str, str]]:
+    """Return the last `count` complete calendar months prior to ref_date's current month, oldest to newest."""
+    year = ref_date.year
+    month = ref_date.month - 1
+    if month == 0:
+        year -= 1
+        month = 12
+
+    out: list[tuple[str, str, str]] = []
+    for _ in range(max(1, count)):
+        last_day = calendar.monthrange(year, month)[1]
+        ym = f"{year:04d}-{month:02d}"
+        out.append((ym, f"{ym}-01", f"{ym}-{last_day:02d}"))
+        month -= 1
+        if month == 0:
+            year -= 1
+            month = 12
+    out.reverse()
+    return out
+
+
+def _fetch_topic_monthly_trends(
+    scope: str,
+    seed_topics: list[dict[str, Any]],
+    *,
+    api_key: str | None,
+    email: str | None,
+    ref_date: date | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch exact 12-month monthly publication counts (and share % for global) for top seeded topics."""
+    unique_topics: list[tuple[str, str, str]] = []
+    seen_ids: set[str] = set()
+    for t in seed_topics:
+        tid = str(t.get("topic_id") or "")
+        tname = str(t.get("topic_name") or "")
+        if not tid or not tname or tid in seen_ids:
+            continue
+        seen_ids.add(tid)
+        unique_topics.append((tid, tname, str(t.get("field_name") or "Multidisciplinary")))
+        if len(unique_topics) >= 15:
+            break
+
+    if not unique_topics:
+        return []
+
+    today = ref_date or datetime.now(timezone.utc).date()
+    months = _last_complete_months(today, 12)
+    short_ids = "|".join(tid.rsplit("/", 1)[-1] for tid, _, _ in unique_topics)
+    cns_prefix = "primary_location.source.id:S110447773|S137773608|S3880285," if scope == "cns" else ""
+
+    def _fetch_month(ym: str, start_iso: str, end_iso: str) -> tuple[str, dict[str, int], int]:
+        base_f = f"{cns_prefix}from_publication_date:{start_iso},to_publication_date:{end_iso},{PEER_REVIEWED_FILTER}"
+        grp = _oa_get(
+            OPENALEX_WORKS_URL,
+            {"filter": f"primary_topic.id:{short_ids},{base_f}", "group_by": "primary_topic.id", "per-page": 50},
+            api_key=api_key,
+            email=email,
+        )
+        cnt_map = {str(g["key"]): int(g["count"]) for g in (grp.get("group_by") or []) if g.get("key")}
+        tot_cnt = 0
+        if scope == "global":
+            tot_res = _oa_get(
+                OPENALEX_WORKS_URL,
+                {"filter": base_f, "per-page": 1, "select": "id"},
+                api_key=api_key,
+                email=email,
+            )
+            tot_cnt = int((tot_res.get("meta") or {}).get("count") or 0)
+        return ym, cnt_map, tot_cnt
+
+    month_results: dict[str, tuple[dict[str, int], int]] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(_fetch_month, ym, start_iso, end_iso) for ym, start_iso, end_iso in months]
+        for fut in as_completed(futs):
+            ym, cnt_map, tot_cnt = fut.result()
+            month_results[ym] = (cnt_map, tot_cnt)
+
+    rows: list[dict[str, Any]] = []
+    for ym, _, _ in months:
+        cnt_map, tot_cnt = month_results.get(ym, ({}, 0))
+        for tid, tname, fname in unique_topics:
+            cnt = int(cnt_map.get(tid, 0))
+            share_pct = round((cnt / tot_cnt) * 100.0, 4) if tot_cnt > 0 else 0.0
+            rows.append(
+                {
+                    "scope": scope,
+                    "topic_id": tid,
+                    "topic_name": tname,
+                    "field_name": fname,
+                    "month": ym,
+                    "paper_count": cnt,
+                    "total_scope_papers": tot_cnt,
+                    "share_pct": share_pct,
+                }
+            )
+    return rows
+
+
 def _fetch_cns_top_papers_for_source(
     src: dict[str, Any],
     *,
@@ -588,7 +689,24 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             global_topics.extend(g_rows)
             window_meta_rows.append(g_meta)
 
-        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 88)
+        _update_run_progress(db_path, run_id, "Fetching 12-month topic trajectories...", 85)
+        global_seed = sorted(
+            [r for r in global_topics if r["time_window"] == "6m"],
+            key=lambda x: (x["share_momentum_pct"] if x["share_momentum_pct"] is not None else -9999.0, x["recent_count"]),
+            reverse=True,
+        )[:15]
+        cns_seed = sorted(
+            [r for r in topics if r["time_window"] == "12m"],
+            key=lambda x: x["cns_recent_count"],
+            reverse=True,
+        )[:15]
+        monthly_trends = _fetch_topic_monthly_trends(
+            "global", global_seed, api_key=api_key, email=email, ref_date=today
+        ) + _fetch_topic_monthly_trends(
+            "cns", cns_seed, api_key=api_key, email=email, ref_date=today
+        )
+
+        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
@@ -737,6 +855,20 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                 window_meta_rows,
             )
 
+            conn.execute("DELETE FROM topic_monthly_trends")
+            conn.executemany(
+                """
+                INSERT INTO topic_monthly_trends (
+                    scope, topic_id, topic_name, field_name, month,
+                    paper_count, total_scope_papers, share_pct
+                ) VALUES (
+                    :scope, :topic_id, :topic_name, :field_name, :month,
+                    :paper_count, :total_scope_papers, :share_pct
+                )
+                """,
+                monthly_trends,
+            )
+
             conn.execute(
                 """
                 UPDATE cns_sync_runs
@@ -799,3 +931,79 @@ def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True
         return {"status": "started", "run_id": run_id}
 
     return _run_cns_sync_job(run_id, target_db, settings.openalex_api_key, settings.unpaywall_email)
+
+
+def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
+    """Return True if an automatic CNS + Global Science sync is due."""
+    if interval_hours <= 0 or not db_path.exists() or is_cns_sync_running():
+        return False
+    from backend.services.citations.sync import is_sync_running
+
+    if is_sync_running():
+        return False
+
+    with get_connection(db_path) as conn:
+        recent_done = conn.execute(
+            """
+            SELECT 1 FROM cns_sync_runs
+            WHERE status = 'completed'
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < ?
+            LIMIT 1
+            """,
+            (float(interval_hours),),
+        ).fetchone()
+        if recent_done:
+            return False
+
+        recent_failed = conn.execute(
+            """
+            SELECT 1 FROM cns_sync_runs
+            WHERE status = 'failed'
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
+            LIMIT 1
+            """,
+        ).fetchone()
+        if recent_failed:
+            return False
+
+        return True
+
+
+def _cns_scheduler_loop(db_path: Path, interval_hours: float) -> None:
+    # Staggered 60s after the daily citation scheduler so OpenAlex / SQLite never collide at boot
+    if _CNS_SCHEDULER_STOP.wait(120):
+        return
+    while not _CNS_SCHEDULER_STOP.is_set():
+        try:
+            if _should_run_cns_sync(db_path, interval_hours=interval_hours):
+                start_cns_sync(db_path=db_path, background=True)
+        except Exception:
+            pass
+        if _CNS_SCHEDULER_STOP.wait(900):
+            return
+
+
+def start_cns_auto_scheduler(db_path: Path, interval_hours: float = 24.0) -> None:
+    """Start a quiet daemon thread that refreshes External Trends & CNS on schedule."""
+    global _CNS_SCHEDULER_THREAD
+    if _CNS_SCHEDULER_THREAD and _CNS_SCHEDULER_THREAD.is_alive():
+        return
+    _CNS_SCHEDULER_STOP.clear()
+    _CNS_SCHEDULER_THREAD = threading.Thread(
+        target=_cns_scheduler_loop,
+        args=(Path(db_path), float(interval_hours)),
+        daemon=True,
+        name="auto-cns-sync",
+    )
+    _CNS_SCHEDULER_THREAD.start()
+
+
+def stop_cns_auto_scheduler() -> None:
+    """Signal the CNS background auto-scheduler to exit cleanly."""
+    global _CNS_SCHEDULER_THREAD
+    _CNS_SCHEDULER_STOP.set()
+    if _CNS_SCHEDULER_THREAD and _CNS_SCHEDULER_THREAD.is_alive():
+        _CNS_SCHEDULER_THREAD.join(timeout=2.0)
+    _CNS_SCHEDULER_THREAD = None

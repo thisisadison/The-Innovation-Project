@@ -1198,6 +1198,8 @@ def get_internal_hot_topics(
     sort_by: str = "cites_ytd",
     field: str | None = None,
     q: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
 ) -> dict[str, Any]:
     """Exact OpenAlex primary-topic momentum and citation impact across The Innovation 15-journal catalog."""
     where_sql, params = _build_where(f, "p")
@@ -1223,6 +1225,7 @@ def get_internal_hot_topics(
     cut_12m = (today - timedelta(days=365)).isoformat()
     cut_24m = (today - timedelta(days=730)).isoformat()
 
+    present_years: set[int] = set()
     buckets: dict[str, dict[str, Any]] = {}
     for r in matched_rows:
         tid = r["topic_id"]
@@ -1241,14 +1244,28 @@ def get_internal_hot_topics(
                 "cites_list": [],
                 "cites_ytd": 0,
                 "journals": set(),
+                "papers_by_year": Counter(),
+                "cites_by_year": Counter(),
             }
             buckets[tid] = b
 
         b["papers"] += 1
         cites = int(r["cited_by_count"] or 0)
         b["cites_list"].append(cites)
+        if r["issue_year"] is not None:
+            yr = int(r["issue_year"])
+            b["papers_by_year"][yr] += 1
+            present_years.add(yr)
         cby = _safe_json_dict(r["counts_by_year_json"])
         b["cites_ytd"] += int(cby.get(str(ytd_year), 0) or 0)
+        for yr_str, cnt_val in cby.items():
+            try:
+                yi = int(yr_str)
+            except (TypeError, ValueError):
+                continue
+            if 2020 <= yi <= ytd_year:
+                b["cites_by_year"][yi] += int(cnt_val or 0)
+                present_years.add(yi)
         if r["journal_code"]:
             b["journals"].add(r["journal_code"])
 
@@ -1327,17 +1344,47 @@ def get_internal_hot_topics(
     )
     top_ytd = max(filtered, key=lambda x: (x["cites_ytd"], x["recent_12m_papers"]), default=None)
 
+    total = len(filtered)
+    safe_page_size = max(5, min(int(page_size), 100))
+    total_pages = max(1, (total + safe_page_size - 1) // safe_page_size) if total else 1
+    safe_page = max(1, min(int(page), total_pages))
+    start = (safe_page - 1) * safe_page_size
+    end = start + safe_page_size
+
+    years_axis = sorted(y for y in present_years if 2020 <= y <= ytd_year)
+    if not years_axis:
+        years_axis = list(range(2021, ytd_year + 1))
+
+    trend_series = []
+    for item in filtered[:6]:
+        b = buckets[item["topic_id"]]
+        trend_series.append(
+            {
+                "topic_id": item["topic_id"],
+                "topic_name": item["topic_name"],
+                "field_name": item["field_name"],
+                "cites": [int(b["cites_by_year"].get(y, 0)) for y in years_axis],
+                "papers": [int(b["papers_by_year"].get(y, 0)) for y in years_axis],
+            }
+        )
+
     return {
         "topics_synced": topics_synced,
         "years": {"full_year": full_year, "ytd_year": ytd_year},
         "fields": fields,
+        "total": total,
+        "page": safe_page,
+        "page_size": safe_page_size,
+        "total_pages": total_pages,
+        "top_chart_topics": filtered[:15],
+        "trend_lines": {"years": years_axis, "series": trend_series},
         "summary": {
-            "total_topics": len(filtered),
+            "total_topics": total,
             "cross_journal_topics": sum(1 for t in filtered if t["journal_count"] >= 2),
             "fastest_topic": fastest["topic_name"] if fastest else None,
             "fastest_growth_pct": fastest["growth_pct"] if fastest else None,
             "top_ytd_topic": top_ytd["topic_name"] if top_ytd else None,
             "top_ytd_cites": top_ytd["cites_ytd"] if top_ytd else 0,
         },
-        "topics": filtered[:80],
+        "topics": filtered[start:end],
     }
