@@ -1,6 +1,6 @@
 """Generate AI-written scientific passages from PMC papers with local open models (step B of the new classifier).
 
-    # GPU training environment (.venv-train), one model at a time; resumable
+    # one model at a time with llama.cpp (models/bin/llama.cpp, GGUF in models/gen/<model>/); resumable
     python scripts/ai_detection/generate_ai_set.py --model Qwen3-8B --split fit --shard 0/4
     python scripts/ai_detection/generate_ai_set.py --model Qwen3-8B --split fit --dry-run 3   # show prompts only
 
@@ -40,7 +40,7 @@ from backend.services.ai_detection.textutils import sentences, word_count  # noq
 
 PAPERS = PROJECT_ROOT / "data" / "ai_detection" / "datasets" / "pmc_baseline" / "papers.jsonl"
 GEN_DIR = PROJECT_ROOT / "data" / "ai_detection" / "gen"
-MODELS_DIR = PROJECT_ROOT / "models" / "gen"
+MODELS_DIR = PROJECT_ROOT / "models" / "gen"  # one folder per model, holding its GGUF
 PMC_PLAN = [("fit", 0.5), ("calib", 0.25), ("test", 0.25)]  # same as build_section_set.py
 SECTIONS = ("abstract", "introduction", "methods", "results", "discussion", "conclusion")
 TASKS = ("generate", "polish", "humanise", "continue")
@@ -198,7 +198,8 @@ def main() -> None:
     ap.add_argument("--shard", default="0/1", help="k/N: this model takes shard k of N")
     ap.add_argument("--tasks", default=",".join(TASKS))
     ap.add_argument("--limit", type=int, default=0, help="Stop after this many new outputs")
-    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--parallel", type=int, default=0, help="Concurrent requests (llama.cpp slots); 0 = model default")
+    ap.add_argument("--n-cpu-moe", type=int, default=0, help="MoE layers kept in system RAM; 0 = model default")
     ap.add_argument("--dry-run", type=int, default=0, help="Print N prompts and exit")
     args = ap.parse_args()
     k, n = (int(x) for x in args.shard.split("/"))
@@ -231,59 +232,89 @@ def main() -> None:
             print("-" * 80, f"\n[{j['id']}] T={j['temperature']} top_p={j['top_p']}\nSYSTEM: {j['system']}\n{j['prompt'][:1500]}")
         return
 
-    import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    run_llamacpp(args, todo, out_path)
 
-    path = MODELS_DIR / args.model
-    tok = AutoTokenizer.from_pretrained(path)
-    tok.padding_side = "left"
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-    model = AutoModelForCausalLM.from_pretrained(
-        path, device_map="cuda", dtype=torch.float16,
-        quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                                               bnb_4bit_compute_dtype=torch.float16))
-    model.eval()
 
-    def render(j: dict) -> str:
-        msgs = [{"role": "system", "content": j["system"]}, {"role": "user", "content": j["prompt"]}]
-        kw = {"enable_thinking": False} if "qwen3" in args.model.lower() else {}
-        try:
-            return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, **kw)
-        except Exception:  # templates without a system role
-            msgs = [{"role": "user", "content": j["system"] + "\n\n" + j["prompt"]}]
-            return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, **kw)
+# llama.cpp server settings per model. MoE models keep some expert layers in system RAM (--n-cpu-moe) so the rest
+# fits the 8 GB GPU; "system" False folds the system prompt into the user turn (templates without a system role).
+LLAMA_BIN = PROJECT_ROOT / "models" / "bin" / "llama.cpp" / "llama-server.exe"
+MODEL_OPTS = {
+    "Qwen3-8B": {"chat_kwargs": {"enable_thinking": False}},
+    "Qwen3-30B-A3B-Instruct-2507": {"n_cpu_moe": 30, "parallel": 4},
+    "gpt-oss-20b": {"n_cpu_moe": 12, "parallel": 4, "chat_kwargs": {"reasoning_effort": "low"}},
+    "Mistral-7B-Instruct-v0.3": {"system": False},
+}
 
-    # batches share sampling settings; group by (temperature, top_p) and similar prompt length
-    todo.sort(key=lambda j: (j["temperature"], j["top_p"], len(j["prompt"])))
-    batches = [todo[i: i + args.batch] for i in range(0, len(todo), args.batch)]
-    random.Random(1).shuffle(batches)
-    t0, n_out, n_tok = time.time(), 0, 0
-    with out_path.open("a", encoding="utf-8") as fh:
-        for b in batches:
+
+def run_llamacpp(args, todo: list[dict], out_path: Path) -> None:
+    import concurrent.futures as cf
+    import subprocess
+    import urllib.request
+
+    opts = MODEL_OPTS.get(args.model, {})
+    gguf = next((MODELS_DIR / args.model).glob("*.gguf"))
+    parallel = args.parallel or opts.get("parallel", 8)
+    port = 8090
+    cmd = [str(LLAMA_BIN), "-m", str(gguf), "--jinja", "-ngl", "99", "-np", str(parallel), "-c", str(2560 * parallel),
+           "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--port", str(port), "--host", "127.0.0.1", "--no-webui"]
+    if opts.get("n_cpu_moe"):
+        cmd += ["--n-cpu-moe", str(args.n_cpu_moe or opts["n_cpu_moe"])]
+    log = (out_path.parent / f"{args.model}.server.log").open("w", encoding="utf-8")
+    server = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(600):
+            if server.poll() is not None:
+                raise SystemExit(f"llama-server exited ({server.returncode}); see {log.name}")
+            try:
+                with urllib.request.urlopen(base + "/health", timeout=2) as r:
+                    if r.status == 200:
+                        break
+            except Exception:
+                time.sleep(1)
+
+        def call(j: dict) -> dict:
+            msgs = ([{"role": "system", "content": j["system"]}, {"role": "user", "content": j["prompt"]}]
+                    if opts.get("system", True) else [{"role": "user", "content": j["system"] + "\n\n" + j["prompt"]}])
+            max_new = int(min(900, max(300, j["target"] * 1.9)))
+            body = {"messages": msgs, "temperature": j["temperature"], "top_p": j["top_p"], "max_tokens": max_new,
+                    "chat_template_kwargs": opts.get("chat_kwargs", {})}
             t = time.time()
-            enc = tok([render(j) for j in b], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda")
-            max_new = int(min(900, max(300, max(j["target"] for j in b) * 1.9)))
-            with torch.inference_mode():
-                out = model.generate(**enc, do_sample=True, temperature=b[0]["temperature"], top_p=b[0]["top_p"],
-                                     max_new_tokens=max_new, pad_token_id=tok.pad_token_id)
-            gen = out[:, enc["input_ids"].shape[1]:]
-            per = (time.time() - t) / len(b)
-            for j, g in zip(b, gen):
-                ids = [i for i in g.tolist() if i != tok.pad_token_id]
-                truncated = len(ids) >= max_new
-                text = clean_output(tok.decode(ids, skip_special_tokens=True), j["section_type"])
-                n_tok += len(ids)
-                rec = {k2: v for k2, v in j.items() if not k2.startswith("_")}
-                rec.update({"model": args.model, "label": 1, "text": text, "words": word_count(text),
-                            "truncated": truncated, "max_new_tokens": max_new, "sec": round(per, 2)})
-                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                n_out += 1
-            fh.flush()
-            el = time.time() - t0
-            print(f"  {n_out}/{len(todo)}  {el:.0f}s  {n_tok / el:.0f} tok/s  ~{(len(todo) - n_out) * el / n_out / 3600:.1f} h left",
-                  flush=True)
+            req = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=1800) as r:
+                resp = json.loads(r.read())
+            ch = resp["choices"][0]
+            text = clean_output(ch["message"].get("content") or "", j["section_type"])
+            rec = {k2: v for k2, v in j.items() if not k2.startswith("_")}
+            rec.update({"model": args.model, "label": 1, "text": text, "words": word_count(text),
+                        "truncated": ch.get("finish_reason") == "length", "max_new_tokens": max_new,
+                        "tokens": resp.get("usage", {}).get("completion_tokens"), "sec": round(time.time() - t, 2)})
+            return rec
 
+        t0, n_out, n_tok = time.time(), 0, 0
+        with out_path.open("a", encoding="utf-8") as fh, cf.ThreadPoolExecutor(parallel) as pool:
+            for fut in cf.as_completed([pool.submit(call, j) for j in todo]):
+                try:
+                    rec = fut.result()
+                except Exception as exc:  # one failed request is retried on the next run
+                    print(f"  request failed: {type(exc).__name__}: {str(exc)[:120]}", flush=True)
+                    continue
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                fh.flush()
+                n_out += 1
+                n_tok += rec.get("tokens") or 0
+                if n_out % 20 == 0 or n_out == len(todo):
+                    el = time.time() - t0
+                    print(f"  {n_out}/{len(todo)}  {el:.0f}s  {n_tok / el:.0f} tok/s  "
+                          f"~{(len(todo) - n_out) * el / n_out / 3600:.1f} h left", flush=True)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=30)
+        except Exception:
+            server.kill()
+        log.close()
 
 if __name__ == "__main__":
     main()
