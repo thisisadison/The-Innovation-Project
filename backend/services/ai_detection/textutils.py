@@ -40,6 +40,8 @@ def sentences(text: str) -> list[str]:
 
 def normalize_whitespace(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    # A soft hyphen at a line end marks a word broken across lines ("investi\u00ad\ngations"): rejoin it.
+    text = re.sub("\u00ad[ \t]*\n[ \t]*", "", text)
     # Zero-width characters and soft hyphens (common in publisher PDFs, e.g. inside DOIs) carry no text.
     text = re.sub("[\u200b\u200c\u200d\u2060\ufeff\u00ad]", "", text)
     # No-break, em/en, thin and other typographic spaces are plain spaces.
@@ -53,6 +55,65 @@ def normalize_whitespace(text: str) -> str:
 def dehyphenate(text: str) -> str:
     """Join words broken across lines by a hyphen ("analy-\\nsis" -> "analysis")."""
     return re.sub(r"([a-z])-\n([a-z])", r"\1\2", text)
+
+
+# Typography that says how a file was typeset, not who wrote it. The calibration data confounds it with the label
+# (PMC human text mostly has curly quotes and en dashes; the AI sets mostly straight ones), so detectors only ever see
+# one canonical form. Em dashes are kept: they are a writing choice, not a typesetting one.
+_SCORING_MAP = str.maketrans({
+    "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"',
+    "\u2013": "-", "\u2010": "-", "\u2011": "-", "\u2212": "-",
+})
+
+
+def scoring_text(text: str) -> str:
+    """Ligatures, quotes and hyphen-like dashes in one canonical form."""
+    return text.translate(_SCORING_MAP)
+
+
+# Bumped whenever what detectors see changes; a fusion fitted on another input version is refused (no version key
+# in a fusion means input-v1: raw chunk text).
+SCORING_INPUT_VERSION = "input-v2"
+_SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]*$")
+
+
+def scoring_view(text: str) -> str:
+    """The text as detectors see it (input-v2): canonical typography, and no half-sentence at either end.
+
+    A passage that starts or ends mid-sentence (a chunk or column break) swings the encoder's score; the fragment
+    is dropped when at least 50 words remain. The passage keeps its offsets for display; only the scored text changes.
+    """
+    ss = sentences(scoring_text(text))
+    if len(ss) > 2 and ss[0][:1].islower() and word_count(" ".join(ss[1:])) >= 50:
+        ss = ss[1:]
+    if len(ss) > 2 and not _SENTENCE_END_RE.search(ss[-1]) and word_count(" ".join(ss[:-1])) >= 50:
+        ss = ss[:-1]
+    return " ".join(ss) or scoring_text(text)
+
+
+_TERMINAL_RE = re.compile(r"[.!?:;][\"'\u2019\u201d)\]]*$")
+
+
+def rejoin_split_paragraphs(paragraphs: list[str]) -> list[str]:
+    """Rejoin paragraphs that PDF extraction split mid-sentence at a column or page break.
+
+    A paragraph is continued by the next one when it does not end a sentence and either the next starts in lower
+    case or it is itself too long to be a heading (25+ words). Headings and captions are left alone.
+    """
+    out: list[str] = []
+    for para in paragraphs:
+        if out and not _TERMINAL_RE.search(out[-1].rstrip()):
+            prev = out[-1].rstrip()
+            if prev.endswith("-") and para[:1].islower():
+                out[-1] = prev[:-1] + para
+                continue
+            if para[:1].islower() or word_count(prev) >= 25:
+                out[-1] = prev + " " + para
+                continue
+        out.append(para)
+    return out
 
 
 def unwrap_paragraphs(text: str) -> str:

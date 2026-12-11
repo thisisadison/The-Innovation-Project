@@ -31,7 +31,13 @@ from backend.services.ai_detection.scoring.aggregate import (
 from backend.services.ai_detection.scoring.fusion import FusionModel
 from backend.services.ai_detection.sections import split_sections
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
-from backend.services.ai_detection.textutils import ENGLISH_MIN_SHARE, english_share, word_count
+from backend.services.ai_detection.textutils import (
+    ENGLISH_MIN_SHARE,
+    SCORING_INPUT_VERSION,
+    english_share,
+    scoring_view,
+    word_count,
+)
 
 log = logging.getLogger(__name__)
 
@@ -108,7 +114,7 @@ def analyze_document(
     warnings = list(doc.warnings)
     model = baseline.fusion
     if model is not None:
-        ok, why = model.compatible({d.name: d.version for d in available})
+        ok, why = model.compatible({d.name: d.version for d in available} | {"input": SCORING_INPUT_VERSION})
         if not ok:
             baseline = Baseline(version=baseline.version, rows=baseline.rows, usable=False)
             model = None
@@ -169,7 +175,7 @@ def analyze_document(
         for det in available:
             ctx = DetectorContext(sec.section_type, discipline, baseline.stats(discipline, sec.section_type, det.name))
             try:
-                per_detector[det.name] = det.score([c.text for c in scored_chunks], ctx)
+                per_detector[det.name] = det.score([scoring_view(c.text) for c in scored_chunks], ctx)
             except Exception as exc:  # one failing detector must not sink the analysis
                 log.exception("detector %s failed", det.name)
                 warnings.append(f"Detector {det.name} failed: {str(exc)[:120]}")

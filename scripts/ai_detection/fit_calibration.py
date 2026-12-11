@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection.evaluation import auroc, clopper_pearson_upper  # noqa: E402
 from backend.services.ai_detection.scoring import fusion  # noqa: E402
+from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION  # noqa: E402
 
 STYLO = ["stylometry.sent_len_cv", "stylometry.sent_len_mean", "stylometry.mattr", "stylometry.mtld",
          "stylometry.marker_rate"]
@@ -374,6 +375,7 @@ def main() -> None:
             det_versions["binoculars"] = build_detector("binoculars").version
         elif det == "stylometry":
             det_versions["stylometry"] = "stylometry-v1"
+    det_versions["input"] = SCORING_INPUT_VERSION  # scores came from run_eval.py, which scores scoring_view(text)
     model.detectors = det_versions
     model.version = args.version
     priors: dict[str, dict] = defaultdict(dict)

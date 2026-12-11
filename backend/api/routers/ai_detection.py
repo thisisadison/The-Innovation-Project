@@ -26,6 +26,7 @@ from backend.services.ai_detection.ingest import source_type_for
 from backend.services.ai_detection.jobs import JobQueue, ThreadJobQueue, get_default_queue
 from backend.services.ai_detection.pipeline import load_baseline
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
+from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION
 from backend.services.papers.repository import fetch_batch_rows
 
 router = APIRouter(prefix="/ai-detection", tags=["ai-detection"])
@@ -199,6 +200,7 @@ def models_health(
             running[d.name] = d.version
     # The same baseline an analysis would use: the one installed in the database, else the packaged one; it counts as
     # calibrated only if its fusion was fitted on the detectors that are running now.
+    running["input"] = SCORING_INPUT_VERSION
     baseline = load_baseline(db_path)
     calibrated = bool(baseline.rows) and (baseline.fusion is None or baseline.fusion.compatible(running)[0])
     return ModelsHealth(

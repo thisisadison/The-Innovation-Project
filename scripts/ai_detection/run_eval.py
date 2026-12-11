@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection.detectors.base import DetectorContext  # noqa: E402
+from backend.services.ai_detection.textutils import scoring_view  # noqa: E402
 from backend.services.ai_detection.evaluation import (  # noqa: E402
     auroc, bootstrap_auroc_ci, operating_point,
 )
@@ -85,7 +86,7 @@ def score_system(name: str, rows: list[dict], cache_path: Path, batch: int) -> N
         for i in range(0, len(todo), batch):
             part = todo[i : i + batch]
             t = time.perf_counter()
-            results = det.score([r["text"] for r in part], ctx)
+            results = det.score([scoring_view(r["text"]) for r in part], ctx)
             per = (time.perf_counter() - t) / len(part)
             for r, res in zip(part, results):
                 feats = {k: v for k, v in res.features.items() if isinstance(v, (int, float))}

@@ -13,7 +13,7 @@
  },
  "overall_band": "low",
  "reference_count": 11,
- "baseline_version": "pmc-20261210",
+ "baseline_version": "pmc-20261211",
  "detector_versions": {
   "stylometry": "stylometry-v1",
   "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
@@ -40,7 +40,7 @@
    "words": 597,
    "scored": true,
    "chunks": 2,
-   "score": 0.0013,
+   "score": 0.0009,
    "band": "low"
   },
   {

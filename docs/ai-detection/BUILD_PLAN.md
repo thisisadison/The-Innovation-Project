@@ -304,11 +304,29 @@ Build in this order, testing each step before the next:
     extraction splits paragraphs at column and page breaks. A spot check against GPTZero agreed: it called all
     three test papers human and an AI-written plain-style text AI, which we scored Low.
 
-### Next: stabilise the encoder (step A)
-Re-join paragraphs split at PDF column/page breaks; score each passage over several sentence-aligned views and
-average; refit the stage 5 calibration on the new scoring; re-run stage 6. Target: PDF and XML bands agree on at
-least 95% of papers and the Elevated rate on human papers is back near 1%. Steps B (current AI text: RAID plus
-local rewrites) and C (fine-tune our own classifier) follow.
+### Step A: stabilise the scoring input ✅ (baseline `pmc-20261211`, input-v2)
+- **Typography canonicalised before scoring** (`textutils.scoring_text`): ligatures to letters, curly to straight
+  quotes, en dashes to hyphens (em dashes kept). Human PMC text mostly has curly quotes and the AI sets straight
+  ones (`’` in 3,016 vs 543 PMC passages), so the encoder had learned typography as a cue: straight quotes alone moved
+  10 of 100 passages by more than 0.3.
+- **Half-sentences dropped at passage edges** (`textutils.scoring_view`) when ≥ 50 words remain. Averaging three
+  sentence-aligned readings was steadier but caught far fewer AI-polished passages at the strict threshold (48% vs
+  72%), so it was not used.
+- **PDF paragraphs split at column/page breaks re-joined** in scored sections, and soft-hyphen line breaks joined.
+- **`SCORING_INPUT_VERSION`** is stored in the fusion; a baseline fitted on another input version is refused.
+- **Results** (held-out test papers / passages):
+
+  | | `pmc-20261210` | `pmc-20261211` |
+  |---|---|---|
+  | Passage AUROC | 0.981 | 0.973 (typography cue removed) |
+  | Human papers Moderate / Elevated | 5.0% / 1.3% | 5.3% / 1.9% (≤ 6.9% / 3.0%) |
+  | AI-polished caught, Moderate / Elevated | 73.8% / 51.0% | 79.2% / 61.2% |
+  | GPT-3 abstracts caught | 95.2% / 80.7% | 90.0% / 77.9% |
+  | 28 stage 6 PDFs: Elevated; band equals XML band | 2; 24 of 28 | 1; 25 of 28 |
+
+- The remaining PDF/XML disagreements are the encoder swinging on nearly identical text. The encoder itself is the
+  limit, and it also misses current models writing naturally (GPTZero spot check). Next: our own classifier trained
+  on current AI text (steps B and C); see `scripts/ai_detection/generate_ai_set.py`.
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor

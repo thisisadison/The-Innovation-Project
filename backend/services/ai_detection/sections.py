@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from backend.services.ai_detection.textutils import word_count
+from backend.services.ai_detection.textutils import rejoin_split_paragraphs, word_count
 
 SCORED_TYPES = (
     "abstract", "introduction", "literature_review", "methods", "results", "discussion", "conclusion", "body",
@@ -231,6 +231,9 @@ def split_sections(blocks: list[str]) -> list[Section]:
     # Keep empty named sections (shown as 'too little prose'); an inferred body under 50 words is only a stray
     # label between the abstract and the first heading, too short to score anyway.
     # An empty duplicate (a bare "Highlights" heading after the abstract) is dropped too.
+    for s in merged:
+        if s.section_type in SCORED_TYPES:  # reference entries and front/back matter stay as extracted
+            s.paragraphs = rejoin_split_paragraphs(s.paragraphs)
     filled = {s.section_type for s in merged if s.paragraphs}
     return [s for s in merged
             if (s.word_count >= 50 if s.section_type == "body"
