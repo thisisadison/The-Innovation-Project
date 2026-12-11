@@ -250,7 +250,8 @@ def main() -> None:
             print("-" * 80, f"\n[{j['id']}] T={j['temperature']} top_p={j['top_p']}\nSYSTEM: {j['system']}\n{j['prompt'][:1500]}")
         return
 
-    run_llamacpp(args, todo, out_path)
+    if todo:  # nothing left: do not start the server (lets the plan skip finished jobs quickly)
+        run_llamacpp(args, todo, out_path)
 
 
 # llama.cpp server settings per model. MoE models keep some expert layers in system RAM (--n-cpu-moe) so the rest
