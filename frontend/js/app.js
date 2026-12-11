@@ -1819,11 +1819,81 @@
     }, true);
 
     const expRows = useMonthly ? tr.monthly : tr.annual;
+    const sameExpansionSeries =
+      expRows.length > 0 && expRows.every((d) => d.issues_count === d.active_journals);
+    const expDescEl = $("#card-expansion-desc");
+    if (expDescEl) {
+      expDescEl.textContent = sameExpansionSeries ? t("cardExpansionDescMonthly") : t("cardExpansionDesc");
+    }
+    const expYAxis = sameExpansionSeries
+      ? [
+          {
+            type: "value",
+            name: t("axisIssues"),
+            minInterval: 1,
+            nameGap: 14,
+            nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
+            splitLine: { lineStyle: { color: "#EEF3FA" } },
+            axisLabel: { color: "#6C7D99" },
+          },
+        ]
+      : [
+          {
+            type: "value",
+            name: t("axisIssues"),
+            minInterval: 1,
+            nameGap: 14,
+            nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" },
+            splitLine: { lineStyle: { color: "#EEF3FA" } },
+            axisLabel: { color: "#6C7D99" },
+          },
+          {
+            type: "value",
+            name: t("axisJournals"),
+            nameGap: 14,
+            nameTextStyle: { align: "right", padding: [0, -24, 0, 0], color: PALETTE.coral },
+            minInterval: 1,
+            max: (v) => Math.max(v.max + 3, Math.ceil(v.max * 1.2)),
+            splitLine: { show: false },
+            axisLabel: { color: PALETTE.coral },
+          },
+        ];
+    const expSeries = sameExpansionSeries
+      ? [
+          {
+            name: t("seriesIssues"),
+            type: "bar",
+            barMaxWidth: 36,
+            itemStyle: { color: PALETTE.electric, borderRadius: [6, 6, 0, 0] },
+            label: { show: true, position: "top", fontWeight: 700, color: PALETTE.navy },
+            data: expRows.map((d) => d.issues_count),
+          },
+        ]
+      : [
+          {
+            name: t("seriesIssues"),
+            type: "bar",
+            barMaxWidth: 36,
+            itemStyle: { color: PALETTE.mutedBar, borderRadius: [6, 6, 0, 0] },
+            data: expRows.map((d) => d.issues_count),
+          },
+          {
+            name: t("seriesActiveJournals"),
+            type: "line",
+            yAxisIndex: 1,
+            smooth: false,
+            symbolSize: 9,
+            itemStyle: { color: PALETTE.coral, borderColor: "#FFFFFF", borderWidth: 2 },
+            lineStyle: { width: 3, color: PALETTE.coral },
+            label: { show: true, position: "top", fontWeight: 700, color: PALETTE.coral },
+            data: expRows.map((d) => d.active_journals),
+          },
+        ];
     getChart("chart-overview-expansion").setOption({
       tooltip: { trigger: "axis" },
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave("innovation_expansion"),
-      grid: { top: 44, left: 52, right: 56, bottom: useMonthly ? 84 : 78 },
+      grid: { top: 44, left: 52, right: sameExpansionSeries ? 28 : 56, bottom: useMonthly ? 84 : 78 },
       xAxis: {
         type: "category",
         data: xLabels,
@@ -1831,30 +1901,8 @@
         axisLine: { lineStyle: { color: "#D6E2F5" } },
         axisLabel: { color: "#475874", rotate: useMonthly && xLabels.length > 8 ? 30 : 0 },
       },
-      yAxis: [
-        { type: "value", name: t("axisIssues"), nameGap: 14, nameTextStyle: { align: "left", padding: [0, 0, 0, -24], color: "#6C7D99" }, splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
-        { type: "value", name: t("axisJournals"), nameGap: 14, nameTextStyle: { align: "right", padding: [0, -24, 0, 0], color: "#6C7D99" }, minInterval: 1, max: (v) => Math.max(v.max + 3, Math.ceil(v.max * 1.2)), splitLine: { show: false }, axisLabel: { color: "#6C7D99" } },
-      ],
-      series: [
-        {
-          name: t("seriesIssues"),
-          type: "bar",
-          barMaxWidth: 36,
-          itemStyle: { color: PALETTE.mutedBar, borderRadius: [6, 6, 0, 0] },
-          data: expRows.map((d) => d.issues_count),
-        },
-        {
-          name: t("seriesActiveJournals"),
-          type: "line",
-          yAxisIndex: 1,
-          smooth: false,
-          symbolSize: 9,
-          itemStyle: { color: PALETTE.coral, borderColor: "#FFFFFF", borderWidth: 2 },
-          lineStyle: { width: 3, color: PALETTE.coral },
-          label: { show: true, position: "top", fontWeight: 700, color: PALETTE.coral },
-          data: expRows.map((d) => d.active_journals),
-        },
-      ],
+      yAxis: expYAxis,
+      series: expSeries,
     }, true);
 
     renderEditorialInsights(k, jr, wc, cols);
