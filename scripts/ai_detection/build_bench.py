@@ -30,9 +30,11 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection.textutils import word_count  # noqa: E402
+from generate_ai_set import is_degenerate, tidy  # noqa: E402
 
 AI = PROJECT_ROOT / "data" / "ai_detection"
 HELD_OUT = {"Mistral-7B-Instruct-v0.3", "Yi-1.5-9B-Chat"}  # generated for the benchmark only
@@ -64,13 +66,14 @@ def gen_rows() -> list[dict]:
                 g = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if g["words"] < MIN_WORDS:
+            text = tidy(g["text"])
+            if word_count(text) < MIN_WORDS or is_degenerate(text):
                 continue
             rows.append({
                 "id": f"bench:gen:{g['model']}:{g['id']}", "source": "gen", "label": 1, "generator": g["model"],
                 "held_out": g["model"] in HELD_OUT, "task": g["task"], "group": g["paper"], "paper": g["paper"],
                 "section_type": g["section_type"], "discipline": g["discipline"], "non_native": g["non_native"],
-                "split": "test", "words": g["words"], "text": g["text"],
+                "split": "test", "words": word_count(text), "text": text,
             })
     return rows
 

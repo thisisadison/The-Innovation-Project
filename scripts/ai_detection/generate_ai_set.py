@@ -186,9 +186,27 @@ def clean_output(text: str, section_type: str) -> str:
         lines.append(re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), ln))
     text = "\n".join(lines).strip()
     text = re.sub(r"\n{3,}", "\n\n", text)
-    # trailing notes such as "Note: ..." or "(Word count: 250)"
-    text = re.sub(r"\n+\s*(?:\(?word count[^\n]*|note:[^\n]*|---+[\s\S]*)$", "", text, flags=re.IGNORECASE).strip()
+    return tidy(text)
+
+
+_TRAILING_META = re.compile(
+    r"\n+\s*(?:[(\[]?\s*(?:word count|note)\b[^\n]*|---+[\s\S]*|references?:?\s*\n[\s\S]*|\[author[\s\S]*)$",
+    re.IGNORECASE)
+
+
+def tidy(text: str) -> str:
+    """Drop trailing meta paragraphs ("(Note: ...)", "[Note: ...]", "Word count: 250", placeholder reference lists).
+    Also used by the set builders on passages generated before a rule was added."""
+    prev = None
+    while prev != text:
+        prev, text = text, _TRAILING_META.sub("", text).strip()
     return text
+
+
+def is_degenerate(text: str) -> bool:
+    """A generation stuck in a loop: more than a fifth of its sentences are repeats."""
+    ss = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if len(x.split()) > 4]
+    return len(ss) >= 3 and 1 - len(set(ss)) / len(ss) > 0.2
 
 
 def main() -> None:

@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_bench import HELD_OUT, raid_split  # noqa: E402
 from build_eval_set import chunks_of  # noqa: E402
+from generate_ai_set import is_degenerate, tidy  # noqa: E402
 from train_classifier import view  # noqa: E402
 
 from backend.config import PROJECT_ROOT  # noqa: E402
@@ -78,7 +79,9 @@ def gen_ai() -> list[dict]:
                 g = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            text = normalize_whitespace(g["text"])
+            if is_degenerate(g["text"]):
+                continue
+            text = normalize_whitespace(tidy(g["text"]))
             parts = chunks_of(text) or ([text] if word_count(text) >= MIN_WORDS else [])
             for i, part in enumerate(parts):
                 rows.append({"id": f"train:gen:{g['model']}:{g['id']}:{i}", "label": 1, "source": "gen",
