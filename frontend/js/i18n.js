@@ -128,9 +128,6 @@
 
       cardGrowthTitle: "Portfolio Growth: Flagship vs. Sister Journals",
       cardGrowthDesc: "Annual publication volume with YoY growth trajectory",
-      cardExpansionTitle: "Journal Family Expansion",
-      cardExpansionDesc: "Active journals & issues published per year (2020–2026)",
-      cardExpansionDescMonthly: "Issues published per month (1 issue per active journal — counts are identical)",
       axisPapers: "Papers",
       axisYoy: "YoY %",
       axisIssues: "Issues",
@@ -863,9 +860,6 @@
 
       cardGrowthTitle: "刊群增长趋势：主刊 vs. 子刊",
       cardGrowthDesc: "年度发文量构成及刊群同比增长率变化",
-      cardExpansionTitle: "刊群扩容历程",
-      cardExpansionDesc: "2020–2026 年在办期刊数量与年度出版期数",
-      cardExpansionDescMonthly: "月度出版期数（各在办期刊每月最多出版 1 期，期数与在办刊数一致）",
       axisPapers: "篇数",
       axisYoy: "同比 %",
       axisIssues: "期数",
