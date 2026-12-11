@@ -41,8 +41,10 @@
     "cit-papers",
     "cit-geography",
     "wechat",
+    "trend-global",
+    "trend-cns",
+    "trend-internal",
     "cns-h2h",
-    "cns-frontiers",
     "cns-papers",
   ];
 
@@ -56,12 +58,14 @@
     "cit-papers": "citations",
     "cit-geography": "citations",
     wechat: "promotion",
+    "trend-global": "trends",
+    "trend-cns": "trends",
+    "trend-internal": "trends",
     "cns-h2h": "cns-h2h",
-    "cns-frontiers": "cns-frontiers",
     "cns-papers": "cns-papers",
   };
 
-  const CNS_VIEWS = new Set(["cns-h2h", "cns-frontiers", "cns-papers"]);
+  const CNS_VIEWS = new Set(["cns-h2h", "trend-global", "trend-cns", "cns-papers"]);
 
   const CNS_COLORS = {
     XINN: "#1E4FD8",
@@ -76,8 +80,8 @@
       innovation: "overview",
       citations: "cit-overview",
       promotion: "wechat",
+      trends: "trend-global",
       "cns-h2h": "cns-h2h",
-      "cns-frontiers": "cns-frontiers",
       "cns-papers": "cns-papers",
     },
     activeView: "overview",
@@ -93,7 +97,6 @@
     categoryData: null,
     leftJournalMode: "ranking",
     rightJournalMode: "mix_pct",
-    collectionsView: "vcs",
     internalTopics: {
       sortBy: "cites_ytd",
       field: "",
@@ -161,11 +164,14 @@
       yearTo: "2026",
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
+    trendGlobalFilters: {
+      window: "6m",
+      sortBy: "momentum",
+      field: "",
+      onlyGaps: false,
+    },
     cnsFrontiersFilters: {
-      scope: "cns",
       window: "12m",
-      globalWindow: "6m",
-      globalSort: "momentum",
       journal: "ALL",
       field: "",
       onlyWhitespace: false,
@@ -310,14 +316,19 @@
     if (CNS_VIEWS.has(state.activeView)) {
       const comps = (state.cnsH2hFilters?.competitors || []).join(", ");
       if (state.activeView === "cns-h2h") {
-        return `CNS Benchmarks · ${state.cnsH2hFilters.yearFrom}–${state.cnsH2hFilters.yearTo} · The Innovation vs ${comps}`;
+        return `Cell · Nature · Science · ${state.cnsH2hFilters.yearFrom}–${state.cnsH2hFilters.yearTo} · The Innovation vs ${comps}`;
       }
-      if (state.activeView === "cns-frontiers") {
+      if (state.activeView === "trend-global") {
+        const win = state.trendGlobalFilters?.window || "6m";
+        const fld = state.trendGlobalFilters?.field || t("cnsOptAllFields");
+        return `Trends · Global Science (${win}) · ${fld}`;
+      }
+      if (state.activeView === "trend-cns") {
         const jr = $("#cns-fr-journal")?.value || "ALL";
         const fld = $("#cns-fr-field")?.value || t("cnsOptAllFields");
-        return `CNS Research Frontiers · ${jr} · ${fld}`;
+        return `Trends · Cell / Nature / Science (${state.cnsFrontiersFilters?.window || "12m"}) · ${jr} · ${fld}`;
       }
-      return "CNS Top Papers (2024–2026)";
+      return "Cell · Nature · Science · Top Papers";
     }
     const mf = state.filters.monthFrom || "—";
     const mt = state.filters.monthTo || "—";
@@ -610,12 +621,18 @@
     } else if (v === "wechat") {
       titleEl.textContent = t("subtabWechat");
       subEl.textContent = t("promoSubtitle");
+    } else if (v === "trend-global") {
+      titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendGlobal")}`;
+      subEl.textContent = t("trendGlobalSub");
+    } else if (v === "trend-cns") {
+      titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendCns")}`;
+      subEl.textContent = t("cnsFrontiersSub");
+    } else if (v === "trend-internal") {
+      titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendInternal")}`;
+      subEl.textContent = t("trendInternalSub");
     } else if (v === "cns-h2h") {
       titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsH2h")}`;
       subEl.textContent = t("cnsH2hSub");
-    } else if (v === "cns-frontiers") {
-      titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsFrontiers")}`;
-      subEl.textContent = t("cnsFrontiersSub");
     } else if (v === "cns-papers") {
       titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsPapers")}`;
       subEl.textContent = t("cnsPapersSub");
@@ -891,20 +908,7 @@
       });
     });
 
-    // Collections sub-view toggle (Virtual Collections vs. Internal Trending Topics)
-    $$("#collections-view-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextView = btn.dataset.view || "vcs";
-        if (nextView === state.collectionsView) return;
-        $$("#collections-view-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.collectionsView = nextView;
-        $("#collections-vc-view").hidden = nextView !== "vcs";
-        $("#collections-topics-view").hidden = nextView !== "topics";
-        loadCollectionsPanel();
-      });
-    });
-
+    // Internal Trending Topics controls (under TRENDS -> The Innovation)
     $$("#internal-topics-sort-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#internal-topics-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
@@ -1170,8 +1174,8 @@
       innovation: "overview",
       citations: "cit-overview",
       promotion: "wechat",
+      trends: "trend-global",
       "cns-h2h": "cns-h2h",
-      "cns-frontiers": "cns-frontiers",
       "cns-papers": "cns-papers",
     };
     const sub = state.activeSubtab[pillar] || defaults[pillar] || "overview";
@@ -1189,8 +1193,9 @@
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
     $("#subtabs-innovation").hidden = pillar !== "innovation";
     $("#subtabs-citations").hidden = pillar !== "citations";
+    $("#subtabs-trends").hidden = pillar !== "trends";
 
-    const hasSubtabs = pillar === "innovation" || pillar === "citations";
+    const hasSubtabs = pillar === "innovation" || pillar === "citations" || pillar === "trends";
     $("#toolbar-subtabs-slot").hidden = !hasSubtabs;
     $("#hero-toolbar-row").classList.toggle("no-subtabs", !hasSubtabs);
 
@@ -1202,7 +1207,8 @@
 
     $("#global-filter-bar").hidden = isCns;
     $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
-    $("#cns-frontiers-filter-bar").hidden = view !== "cns-frontiers";
+    $("#trend-global-filter-bar").hidden = view !== "trend-global";
+    $("#cns-frontiers-filter-bar").hidden = view !== "trend-cns";
     $("#hero-toolbar-row").hidden = view === "cns-papers";
 
     $$(".subtab-pill-btn[data-subtab]").forEach((b) => b.classList.toggle("active", b.dataset.subtab === view));
@@ -1636,8 +1642,10 @@
       else if (v === "cit-papers") await loadCitTopPapers();
       else if (v === "cit-geography") await loadCitGeographyPanel();
       else if (v === "wechat") await loadWeChatPanel();
+      else if (v === "trend-global") await loadGlobalHotTopicsPanel();
+      else if (v === "trend-cns") await loadCnsFrontiersPanel();
+      else if (v === "trend-internal") await loadInternalTopicsPanel();
       else if (v === "cns-h2h") await loadCnsH2hPanel();
-      else if (v === "cns-frontiers") await loadCnsFrontiersPanel();
       else if (v === "cns-papers") await loadCnsTopPapersPanel();
     } catch (err) {
       console.error(err);
@@ -2098,16 +2106,15 @@
     });
   }
 
-  // ==================== VIEW 3: COLLECTIONS & INTERNAL TRENDING TOPICS ====================
-  async function loadCollectionsPanel() {
-    const isTopics = state.collectionsView === "topics";
-    $("#collections-vc-view").hidden = isTopics;
-    $("#collections-topics-view").hidden = !isTopics;
-    if (isTopics) {
-      await loadInternalTopicsPanel();
-      return;
+  // ==================== VIEW 3: COLLECTIONS ====================
+  function _topicLinkHtml(topicId, label) {
+    if (topicId && String(topicId).startsWith("http")) {
+      return `<a href="${esc(topicId)}" target="_blank" rel="noopener">${esc(label)}</a>`;
     }
+    return esc(label);
+  }
 
+  async function loadCollectionsPanel() {
     const data = await apiGet("/api/dashboard/collections", buildFilterParams());
     if (window.I18N.lang === "zh") {
       const untranslatedVcs = (data.collections || []).filter((v) => !v.name_zh).map((v) => v.name_en);
@@ -2335,7 +2342,7 @@
         return `
           <tr>
             <td>
-              <strong>${esc(lbl)}</strong>
+              <strong>${_topicLinkHtml(r.topic_id, lbl)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -4049,41 +4056,40 @@
       });
     });
 
-    // Frontiers filters (CNS vs. Global Science)
-    $$("#cns-fr-scope-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextScope = btn.dataset.scope || "cns";
-        if (nextScope === state.cnsFrontiersFilters.scope) return;
-        $$("#cns-fr-scope-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.cnsFrontiersFilters.scope = nextScope;
-        state.cnsFrontiersFilters.field = "";
-        loadCnsFrontiersPanel();
-      });
-    });
-    $$("#cns-fr-window-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $$("#cns-fr-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.cnsFrontiersFilters.window = btn.dataset.window || "12m";
-        state.cnsFrontiersFilters.field = "";
-        loadCnsFrontiersPanel();
-      });
-    });
+    // Global Science Trends filters
     $$("#cns-global-window-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#cns-global-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        state.cnsFrontiersFilters.globalWindow = btn.dataset.window || "6m";
-        state.cnsFrontiersFilters.field = "";
-        loadCnsFrontiersPanel();
+        state.trendGlobalFilters.window = btn.dataset.window || "6m";
+        state.trendGlobalFilters.field = "";
+        loadGlobalHotTopicsPanel();
       });
     });
     $$("#cns-global-sort-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#cns-global-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        state.cnsFrontiersFilters.globalSort = btn.dataset.sort || "momentum";
+        state.trendGlobalFilters.sortBy = btn.dataset.sort || "momentum";
+        loadGlobalHotTopicsPanel();
+      });
+    });
+    $("#trend-global-field").addEventListener("change", (e) => {
+      state.trendGlobalFilters.field = e.target.value;
+      loadGlobalHotTopicsPanel();
+    });
+    $("#trend-global-gaps").addEventListener("change", (e) => {
+      state.trendGlobalFilters.onlyGaps = e.target.checked;
+      loadGlobalHotTopicsPanel();
+    });
+
+    // Cell / Nature / Science Frontiers filters
+    $$("#cns-fr-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-fr-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsFrontiersFilters.window = btn.dataset.window || "12m";
+        state.cnsFrontiersFilters.field = "";
         loadCnsFrontiersPanel();
       });
     });
@@ -4422,26 +4428,8 @@
     }
   }
 
-  // ==================== VIEW 11: CNS -> RESEARCH FRONTIERS & GLOBAL SCIENCE ====================
+  // ==================== VIEW 11: TRENDS -> CELL / NATURE / SCIENCE ====================
   async function loadCnsFrontiersPanel() {
-    const isGlobal = state.cnsFrontiersFilters.scope === "global";
-    $("#cns-fr-window-toggle").hidden = isGlobal;
-    $("#cns-global-window-toggle").hidden = !isGlobal;
-    $("#cns-fr-journal-wrap").hidden = isGlobal;
-    $("#cns-fr-journal-divider").hidden = isGlobal;
-    $("#cns-global-sort-toggle").hidden = !isGlobal;
-    $("#cns-fr-whitespace-lbl").textContent = isGlobal ? t("chkGlobalGaps") : t("cnsChkWhitespace");
-
-    if (isGlobal) {
-      await loadGlobalHotTopicsPanel();
-      return;
-    }
-
-    $("#cns-fr-topics-desc").textContent = t("cardCnsTopicsDesc");
-    $("#cns-fr-table-title").textContent = t("cardCnsTopicsTableTitle");
-    $("#cns-fr-th-split").textContent = "Cell / Nature / Science";
-    $("#cns-fr-th-cov").textContent = t("thXinnCov");
-
     const win = state.cnsFrontiersFilters.window || "12m";
     const p = new URLSearchParams({
       window: win,
@@ -4555,7 +4543,7 @@
         return `
           <tr>
             <td>
-              <strong>${esc(tLabel)}</strong>
+              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -4571,14 +4559,14 @@
   }
 
   async function loadGlobalHotTopicsPanel() {
-    const win = state.cnsFrontiersFilters.globalWindow || "6m";
-    const sortBy = state.cnsFrontiersFilters.globalSort || "momentum";
+    const win = state.trendGlobalFilters.window || "6m";
+    const sortBy = state.trendGlobalFilters.sortBy || "momentum";
     const p = new URLSearchParams({
       window: win,
       sort_by: sortBy,
-      only_gaps: String(state.cnsFrontiersFilters.onlyWhitespace),
+      only_gaps: String(state.trendGlobalFilters.onlyGaps),
     });
-    if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
+    if (state.trendGlobalFilters.field) p.set("field", state.trendGlobalFilters.field);
 
     const data = await apiGet("/api/cns/global-topics", p);
     const isZh = window.I18N.lang === "zh";
@@ -4593,17 +4581,11 @@
 
     const winLblKey = `segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`;
     const winLbl = t(winLblKey);
-    $("#cns-fr-topics-title").textContent = t("cardGlobalTopicsTitle", winLbl);
-    $("#cns-fr-topics-desc").textContent = t("cardGlobalTopicsDesc");
-    $("#cns-fr-table-title").textContent = t("cardGlobalTableTitle");
-    $("#cns-fr-table-desc").textContent = t("cardGlobalTableDesc");
-    $("#cns-fr-th-recent").textContent = t("thGlobalPapers", winLbl);
-    $("#cns-fr-th-growth").textContent = t("thGlobalMomentum");
-    $("#cns-fr-th-split").textContent = t("thGlobalShare");
-    $("#cns-fr-th-cov").textContent = t("thInnPortfolio");
+    $("#trend-global-chart-title").textContent = t("cardGlobalTopicsTitle", winLbl);
+    $("#trend-global-th-papers").textContent = t("thGlobalPapers", winLbl);
 
-    const fSel = $("#cns-fr-field");
-    const curF = state.cnsFrontiersFilters.field;
+    const fSel = $("#trend-global-field");
+    const curF = state.trendGlobalFilters.field;
     fSel.innerHTML =
       `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
       (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
@@ -4616,7 +4598,7 @@
       ? t("kpiGlFastestSub", meta.prior_start, meta.period_end)
       : t("kpiGlFastestSub", winLbl, "Now");
 
-    const kpiBox = $("#cns-frontiers-kpis");
+    const kpiBox = $("#trend-global-kpis");
     kpiBox.innerHTML = `
       <div class="kpi-card kpi-card-featured">
         <div class="kpi-label"><span>${esc(t("kpiGlGaps"))}</span><span class="kpi-chip">${esc(t("kpiGlGapsTag"))}</span></div>
@@ -4644,7 +4626,7 @@
     const useVol = sortBy === "volume";
     const chartRows = (data.topics || []).filter((r) => useVol || r.share_momentum_pct !== null);
     const top15 = chartRows.slice(0, 15).reverse();
-    getChart("chart-cns-topics").setOption({
+    getChart("chart-trend-global").setOption({
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
@@ -4697,7 +4679,7 @@
       ],
     }, true);
 
-    const tbody = $("#table-cns-frontiers tbody");
+    const tbody = $("#table-trend-global tbody");
     const gRows = data.topics || [];
     if (!gRows.length && !(data.available_windows || []).includes(win)) {
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsWindowResync"))}</td></tr>`;
@@ -4719,7 +4701,7 @@
         return `
           <tr>
             <td>
-              <strong>${esc(tLabel)}</strong>
+              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
