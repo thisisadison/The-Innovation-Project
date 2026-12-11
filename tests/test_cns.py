@@ -447,3 +447,44 @@ def test_cns_monthly_trends_and_complete_months(tmp_path: Path) -> None:
     fr = client.get("/api/cns/frontiers?window=3y").json()
     assert fr["trend_lines"]["months"] == ["2026-10", "2026-11"]
     assert fr["trend_lines"]["series"][0]["counts"] == [12, 15]
+
+
+def test_cns_7d_weekly_windows_and_ordering(tmp_path: Path) -> None:
+    """Verify 7d window support on global hot topics and newest-first ordering on 7d CNS papers."""
+    db_path = tmp_path / "weekly_7d.db"
+    _seed_cns_db(db_path)
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO global_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_global, total_prev_global,
+                recent_share_pct, share_momentum_pct
+            ) VALUES ('7d', 'T_7D', 'Weekly Fusion Breakthroughs', 'Physics', 'Physical Sciences', 85, 40, 44000, 44000, 0.193, 112.5)
+            """
+        )
+        conn.executemany(
+            """
+            INSERT INTO cns_top_papers (
+                time_window, openalex_id, journal_code, journal_name, doi, doi_url, title,
+                publication_date, publication_year, cited_by_count, cites_ytd,
+                topic_name, field_name, countries_json, institutions_json, is_multi_country
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("7d", "W_OLDER_HI", "NATURE", "Nature", "10.1038/1", "https://doi.org/10.1038/1", "Dec 5 Higher Cited", "2026-12-05", 2026, 4, 4, "AI", "CS", "[]", "[]", 0),
+                ("7d", "W_NEWER_LO", "CELL", "Cell", "10.1016/2", "https://doi.org/10.1016/2", "Dec 10 Brand New", "2026-12-10", 2026, 0, 0, "Genomics", "Biology", "[]", "[]", 0),
+            ],
+        )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    gl7 = client.get("/api/cns/global-topics?window=7d").json()
+    assert gl7["window"] == "7d"
+    assert gl7["topics"][0]["topic_name"] == "Weekly Fusion Breakthroughs"
+
+    p7 = client.get("/api/cns/top-papers?window=7d").json()
+    assert p7["window"] == "7d"
+    assert [r["title"] for r in p7["items"]] == ["Dec 10 Brand New", "Dec 5 Higher Cited"]

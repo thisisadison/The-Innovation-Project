@@ -386,7 +386,7 @@ def get_cns_top_papers(
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
-    win = window if window in {"3m", "6m", "12m", "3y"} else "3y"
+    win = window if window in {"7d", "3m", "6m", "12m", "3y"} else "3y"
     clauses: list[str] = ["time_window = ?"]
     params: list[Any] = [win]
 
@@ -428,11 +428,12 @@ def get_cns_top_papers(
 
     total = conn.execute(f"SELECT COUNT(*) AS cnt FROM cns_top_papers {where_sql}", params).fetchone()["cnt"]
     offset = (max(page, 1) - 1) * page_size
+    order_clause = "ORDER BY publication_date DESC, cited_by_count DESC" if win == "7d" else "ORDER BY cited_by_count DESC, publication_date DESC"
     rows = conn.execute(
         f"""
         SELECT * FROM cns_top_papers
         {where_sql}
-        ORDER BY cited_by_count DESC, publication_date DESC
+        {order_clause}
         LIMIT ? OFFSET ?
         """,
         [*params, page_size, offset],
@@ -485,7 +486,7 @@ def get_global_hot_topics(
     only_gaps: bool = False,
 ) -> dict[str, Any]:
     """Exact global OpenAlex peer-reviewed hot topics matched against all 15 Innovation journals."""
-    win = window if window in {"3m", "6m", "12m"} else "6m"
+    win = window if window in {"7d", "3m", "6m", "12m"} else "6m"
     rows = [
         dict(r)
         for r in conn.execute(

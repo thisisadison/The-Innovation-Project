@@ -93,6 +93,7 @@ def test_weekly_brief_endpoint(tmp_path: Path) -> None:
     assert "generated_at" in data
     assert "freshness" in data
     assert data["summary"]["total_catalog_papers"] == 2
+    assert "recent_papers_7d_count" in data["summary"]
     assert len(data["wechat_pending"]) == 2
     assert isinstance(data["rising_papers"], list)
     assert isinstance(data["global_gaps"], list)

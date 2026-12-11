@@ -5059,7 +5059,12 @@
           .join("")
       : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptySpikes"))}</td></tr>`;
 
-    // 2. Surging Global Gaps
+    // 2. Surging Global Gaps (7d)
+    const gMeta = data.global_window_meta;
+    $("#wb-sec-gaps-desc").textContent =
+      gMeta?.period_start && gMeta?.period_end
+        ? t("wbSecGapsDescSpan", gMeta.period_start, gMeta.period_end)
+        : t("wbSecGapsDesc");
     const gBody = $("#table-wb-gaps tbody");
     const gaps = data.global_gaps || [];
     gBody.innerHTML = gaps.length
@@ -5087,7 +5092,12 @@
           .join("")
       : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyGaps"))}</td></tr>`;
 
-    // 3. Fresh CNS Breakthroughs
+    // 3. New in Cell / Nature / Science (7d)
+    const cMeta = data.cns_window_meta;
+    $("#wb-sec-cns-desc").textContent =
+      cMeta?.period_start && cMeta?.period_end
+        ? t("wbSecCnsDescSpan", cMeta.period_start, cMeta.period_end)
+        : t("wbSecCnsDesc");
     const cBody = $("#table-wb-cns tbody");
     const cnsList = data.cns_breakthroughs || [];
     cBody.innerHTML = cnsList.length
@@ -5115,7 +5125,7 @@
     $("#wb-sec-wechat-desc").textContent = t(
       "wbSecWechatDescLive",
       fmtNum(s.wechat_pending_count || 0),
-      fmtNum(s.recent_papers_30d_count || 0)
+      fmtNum(s.recent_papers_7d_count || 0)
     );
     const wBody = $("#table-wb-wechat tbody");
     const wcList = data.wechat_pending || [];

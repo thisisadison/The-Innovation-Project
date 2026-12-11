@@ -17,8 +17,8 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
     now_utc = datetime.now(timezone.utc)
 
     spikes = get_citation_spikes(conn, DashboardFilter(), window=win, page=1, page_size=8)
-    global_gaps = get_global_hot_topics(conn, window="3m", sort_by="momentum", only_gaps=True)
-    cns_recent = get_cns_top_papers(conn, window="3m", page=1, page_size=8)
+    global_gaps = get_global_hot_topics(conn, window="7d", sort_by="momentum", only_gaps=True)
+    cns_recent = get_cns_top_papers(conn, window="7d", page=1, page_size=12)
     wechat = get_wechat_analytics(conn, DashboardFilter())
     cit_status = get_citation_status(conn)
     cns_status = get_cns_status(conn)
@@ -30,6 +30,7 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
         """
     ).fetchone()
 
+    cutoff_7d = (now_utc.date() - timedelta(days=7)).isoformat()
     cutoff_30d = (now_utc.date() - timedelta(days=30)).isoformat()
     recent_pubs = [
         dict(r)
@@ -44,9 +45,19 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             ORDER BY issue_date DESC, id DESC
             LIMIT 8
             """,
-            (cutoff_30d,),
+            (cutoff_7d,),
             ).fetchall()
     ]
+    recent_7d_total = conn.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM publications
+        WHERE is_planned = 0
+          AND issue_date IS NOT NULL
+          AND issue_date >= ?
+        """,
+        (cutoff_7d,),
+    ).fetchone()["cnt"]
     recent_30d_total = conn.execute(
         """
         SELECT COUNT(*) AS cnt
@@ -88,6 +99,7 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             "cns_recent_count": int(cns_recent.get("total") or 0),
             "wechat_pending_count": int(wc_summary.get("pending") or 0),
             "wechat_coverage_pct": float(wc_summary.get("rate_pct") or 0.0),
+            "recent_papers_7d_count": int(recent_7d_total or 0),
             "recent_papers_30d_count": int(recent_30d_total or 0),
         },
         "rising_papers": spikes.get("items") or [],

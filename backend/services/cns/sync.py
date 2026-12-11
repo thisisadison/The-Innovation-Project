@@ -225,7 +225,7 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
 def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("7d", 7), ("3m", 90), ("6m", 180), ("12m", 365)):
         start_dt = today - timedelta(days=days)
         specs[code] = {
             "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",
@@ -241,9 +241,9 @@ def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
 
 
 def _build_global_topic_window_specs(today: date) -> dict[str, dict[str, str]]:
-    """Build rolling equal-length window specs (3m/6m/12m) for global peer-reviewed topics."""
+    """Build rolling equal-length window specs (7d/3m/6m/12m) for global peer-reviewed topics."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("7d", 6), ("3m", 90), ("6m", 180), ("12m", 365)):
         end_cur = today
         start_cur = today - timedelta(days=days)
         end_prev = start_cur - timedelta(days=1)
@@ -306,9 +306,10 @@ def _fetch_global_hot_topics(
         p_cnt = prev_map.get(tid, 0)
         r_share = (r_cnt / total_recent) if total_recent > 0 else 0.0
         p_share = (p_cnt / total_prev) if total_prev > 0 else 0.0
+        min_prev = 15 if window == "7d" else 50
         share_mom = (
             round(((r_share - p_share) / p_share) * 100.0, 1)
-            if p_cnt >= 50 and p_share > 0
+            if p_cnt >= min_prev and p_share > 0
             else None
         )
         candidates.append(
@@ -592,11 +593,12 @@ def _fetch_cns_top_papers_for_source(
     email: str | None,
 ) -> list[dict[str, Any]]:
     span_filter = date_filter or f"publication_year:2024-{YTD_YEAR}"
+    sort_order = "publication_date:desc" if window == "7d" else "cited_by_count:desc"
     data = _oa_get(
         OPENALEX_WORKS_URL,
         {
             "filter": f"primary_location.source.id:{src['source_id']},{span_filter},{PEER_REVIEWED_FILTER}",
-            "sort": "cited_by_count:desc",
+            "sort": sort_order,
             "per-page": 40,
             "select": "id,doi,title,publication_date,publication_year,cited_by_count,counts_by_year,primary_topic,authorships",
         },
@@ -682,9 +684,9 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             topics.extend(t_rows)
             window_meta_rows.append(t_meta)
 
-        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (3m / 6m / 12m)...", 78)
+        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (7d / 3m / 6m / 12m)...", 78)
         global_topics: list[dict[str, Any]] = []
-        for g_win in ("3m", "6m", "12m"):
+        for g_win in ("7d", "3m", "6m", "12m"):
             g_rows, g_meta = _fetch_global_hot_topics(window=g_win, api_key=api_key, email=email, ref_date=today)
             global_topics.extend(g_rows)
             window_meta_rows.append(g_meta)
@@ -706,7 +708,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "cns", cns_seed, api_key=api_key, email=email, ref_date=today
         )
 
-        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 92)
+        _update_run_progress(db_path, run_id, "Pulling CNS papers (7d / 3m / 6m / 12m / 2024–2026)...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
