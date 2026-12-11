@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +172,188 @@ def _fetch_openalex_batch(
     return {}
 
 
+def _fetch_weekly_citing_batch(
+    short_ids: list[str],
+    period_start: str,
+    period_end: str,
+    *,
+    api_key: str | None,
+    email: str | None,
+) -> tuple[dict[str, int], int]:
+    """Count verified citing works published within [period_start, period_end] per OpenAlex work ID."""
+    if not short_ids:
+        return {}, 0
+
+    target_set = {f"https://openalex.org/{sid}" for sid in short_ids}
+    headers = {"User-Agent": f"TheInnovationDashboard/1.0 (mailto:{email or 'editorial@the-innovation.org'})"}
+    counts: dict[str, int] = {}
+    works_seen = 0
+    cursor = "*"
+
+    for _page in range(20):
+        params: dict[str, Any] = {
+            "filter": f"cites:{'|'.join(short_ids)},from_publication_date:{period_start},to_publication_date:{period_end}",
+            "select": "id,referenced_works",
+            "per-page": 200,
+            "cursor": cursor,
+        }
+        if api_key:
+            params["api_key"] = api_key
+        if email:
+            params["mailto"] = email
+
+        payload: dict[str, Any] | None = None
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                resp = requests.get(OPENALEX_WORKS_URL, params=params, headers=headers, timeout=25)
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    break
+                if resp.status_code in (429, 500, 502, 503, 504):
+                    time.sleep(1.2 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+            except Exception as exc:
+                last_exc = exc
+                time.sleep(0.8 * (attempt + 1))
+
+        if payload is None:
+            if last_exc:
+                raise last_exc
+            break
+
+        results = payload.get("results") or []
+        if not results:
+            break
+
+        works_seen += len(results)
+        for work in results:
+            for ref in work.get("referenced_works") or []:
+                if ref in target_set:
+                    counts[ref] = counts.get(ref, 0) + 1
+
+        next_cursor = (payload.get("meta") or {}).get("next_cursor")
+        if not next_cursor or next_cursor == cursor:
+            break
+        cursor = str(next_cursor)
+
+    return counts, works_seen
+
+
+def sync_weekly_paper_citations(
+    db_path: Path | str | None = None,
+    *,
+    ref_date: date | None = None,
+    api_key: str | None = None,
+    email: str | None = None,
+) -> dict[str, Any]:
+    """Fetch exact 7-day citing works from OpenAlex for all matched catalog DOIs."""
+    settings = get_settings()
+    target_db = Path(db_path) if db_path is not None else settings.db_path
+    key = api_key if api_key is not None else settings.openalex_api_key
+    mailto = email if email is not None else settings.unpaywall_email
+    init_db(target_db)
+
+    end_dt = ref_date or datetime.now(timezone.utc).date()
+    start_dt = end_dt - timedelta(days=6)
+    period_start = start_dt.isoformat()
+    period_end = end_dt.isoformat()
+
+    with get_connection(target_db) as conn:
+        matched_rows = conn.execute(
+            """
+            SELECT doi, openalex_id
+            FROM publication_citations
+            WHERE matched = 1
+              AND openalex_id IS NOT NULL
+              AND openalex_id != ''
+              AND cited_by_count > 0
+            ORDER BY cited_by_count DESC
+            """
+        ).fetchall()
+
+    oid_to_doi: dict[str, str] = {}
+    short_ids: list[str] = []
+    for row in matched_rows:
+        raw_oid = str(row["openalex_id"]).strip()
+        short_id = raw_oid.rsplit("/", 1)[-1]
+        if not short_id:
+            continue
+        norm_oid = f"https://openalex.org/{short_id}"
+        if norm_oid not in oid_to_doi:
+            oid_to_doi[norm_oid] = str(row["doi"])
+            short_ids.append(short_id)
+
+    batches = [short_ids[i : i + BATCH_SIZE] for i in range(0, len(short_ids), BATCH_SIZE)]
+    counts_by_oid: dict[str, int] = {}
+    total_works_scanned = 0
+
+    if batches:
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+            futs = [
+                pool.submit(
+                    _fetch_weekly_citing_batch,
+                    batch,
+                    period_start,
+                    period_end,
+                    api_key=key,
+                    email=mailto,
+                )
+                for batch in batches
+            ]
+            for fut in as_completed(futs):
+                batch_counts, seen = fut.result()
+                total_works_scanned += seen
+                for oid, cnt in batch_counts.items():
+                    counts_by_oid[oid] = counts_by_oid.get(oid, 0) + cnt
+
+    weekly_rows = [
+        (oid_to_doi[oid], oid, int(cnt), period_start, period_end)
+        for oid, cnt in counts_by_oid.items()
+        if cnt > 0 and oid in oid_to_doi
+    ]
+    cited_papers_count = len(weekly_rows)
+    total_cites_7d = sum(r[2] for r in weekly_rows)
+
+    with get_connection(target_db) as conn:
+        conn.execute("DELETE FROM weekly_paper_citations")
+        if weekly_rows:
+            conn.executemany(
+                """
+                INSERT INTO weekly_paper_citations (
+                    doi, openalex_id, cites_7d, period_start, period_end, synced_at
+                ) VALUES (?, ?, ?, ?, ?, datetime('now'))
+                """,
+                weekly_rows,
+            )
+        conn.execute(
+            """
+            INSERT INTO weekly_citation_meta (
+                id, period_start, period_end, citing_works_scanned,
+                cited_papers_count, total_cites_7d, synced_at
+            ) VALUES (1, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(id) DO UPDATE SET
+                period_start = excluded.period_start,
+                period_end = excluded.period_end,
+                citing_works_scanned = excluded.citing_works_scanned,
+                cited_papers_count = excluded.cited_papers_count,
+                total_cites_7d = excluded.total_cites_7d,
+                synced_at = datetime('now')
+            """,
+            (period_start, period_end, total_works_scanned, cited_papers_count, total_cites_7d),
+        )
+
+    return {
+        "status": "completed",
+        "period_start": period_start,
+        "period_end": period_end,
+        "citing_works_scanned": total_works_scanned,
+        "cited_papers_count": cited_papers_count,
+        "total_cites_7d": total_cites_7d,
+    }
+
+
 def is_sync_running() -> bool:
     return _ACTIVE_SYNC_RUN_ID is not None
 
@@ -291,6 +473,11 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                         "UPDATE citation_sync_runs SET processed_dois = ?, matched_dois = ? WHERE id = ?",
                         (processed, matched_total, run_id),
                     )
+
+        try:
+            sync_weekly_paper_citations(db_path, api_key=api_key, email=email)
+        except Exception:
+            pass
 
         with get_connection(db_path) as conn:
             conn.execute(

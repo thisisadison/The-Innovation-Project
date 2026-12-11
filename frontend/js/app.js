@@ -111,6 +111,7 @@
     },
     weeklyBrief: {
       window: "7d",
+      weekCode: "",
     },
     catalogView: "papers",
     wechatData: null,
@@ -4242,7 +4243,12 @@
 
     // Weekly Brief PDF export
     $("#btn-export-weekly-pdf").addEventListener("click", () => {
+      const prevTitle = document.title;
+      document.title = state.weeklyBrief.weekCode
+        ? `The_Innovation_Weekly_Brief_${state.weeklyBrief.weekCode}`
+        : "The_Innovation_Weekly_Brief";
       window.print();
+      document.title = prevTitle;
     });
 
     // Cell / Nature / Science Frontiers filters
@@ -5013,34 +5019,40 @@
 
     const fr = data.freshness || {};
     const s = data.summary || {};
+    const rp = data.report_period || {};
+    state.weeklyBrief.weekCode = rp.week_code || "";
+    const periodText =
+      rp.iso_year && rp.iso_week && rp.start_date && rp.end_date
+        ? t("wbPeriodLabel", rp.iso_year, rp.iso_week, rp.start_date, rp.end_date)
+        : "";
     const citSynced = fr.citations_last_synced ? formatLocalSyncTime(fr.citations_last_synced) : "—";
     const cnsSynced = fr.cns_last_synced ? formatLocalSyncTime(fr.cns_last_synced) : "—";
-    const snapLine =
-      fr.snapshot_count >= 2 && fr.baseline_snapshot_date && fr.current_snapshot_date
-        ? `<div>${esc(t("wbMetaSnapRange", fr.baseline_snapshot_date, fr.current_snapshot_date, fr.delta_days || 1))}</div>`
-        : "";
+    const metaTop = periodText
+      ? `${periodText} · ${t("wbMetaGenerated", data.generated_at || "")}`
+      : t("wbMetaGenerated", data.generated_at || "");
     $("#wb-masthead-meta").innerHTML = `
-      <div><strong>${esc(t("wbMetaGenerated", data.generated_at || ""))}</strong></div>
+      <div><strong>${esc(metaTop)}</strong></div>
       <div>${esc(t("wbMetaSyncs", citSynced, cnsSynced))}</div>
-      ${snapLine}
     `;
 
-    const isSnapshotMode = s.spike_mode === "snapshot_delta";
+    const rMeta = data.rising_window_meta || {};
+    const isWeeklyReady = rMeta.mode === "weekly_citing_works";
     $("#wb-status-note").textContent =
-      isSnapshotMode && fr.baseline_snapshot_date && fr.current_snapshot_date
-        ? t("wbStatusDelta", fr.baseline_snapshot_date, fr.current_snapshot_date, fr.delta_days || 1, fmtNum(s.new_citations_total || 0))
-        : t("wbStatusBaseline");
+      isWeeklyReady && rMeta.period_start && rMeta.period_end
+        ? t("wbStatusWeeklyLive", rMeta.period_start, rMeta.period_end, fmtNum(s.new_citations_total || 0), fmtNum(s.spiking_papers || 0))
+        : t("wbStatusWeeklyPending");
 
-    // 1. Rising Papers
+    // 1. Most Cited Innovation Papers (Last 7 Days)
+    $("#wb-sec-spikes-desc").textContent =
+      isWeeklyReady && rMeta.period_start && rMeta.period_end
+        ? t("wbSecSpikesDescSpan", rMeta.period_start, rMeta.period_end)
+        : t("wbSecSpikesDesc");
     const spBody = $("#table-wb-spikes tbody");
     const spikes = data.rising_papers || [];
     spBody.innerHTML = spikes.length
       ? spikes
           .map((r) => {
-            const deltaTxt =
-              isSnapshotMode && r.delta !== null && r.delta !== undefined
-                ? `+${fmtNum(r.delta)}`
-                : `${r.cites_per_month || 0}${t("perMonthUnit")}`;
+            const deltaTxt = `+${fmtNum(r.cites_7d || 0)}`;
             const zhTitle = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
             return `
               <tr>
@@ -5057,7 +5069,7 @@
             `;
           })
           .join("")
-      : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptySpikes"))}</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:18px;">${esc(isWeeklyReady ? t("wbEmptySpikes") : t("wbEmptySpikesSync"))}</td></tr>`;
 
     // 2. Surging Global Gaps (7d)
     const gMeta = data.global_window_meta;

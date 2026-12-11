@@ -48,10 +48,30 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (snapshot_date, doi)
         );
 
+        CREATE TABLE IF NOT EXISTS weekly_paper_citations (
+            doi TEXT PRIMARY KEY,
+            openalex_id TEXT NOT NULL,
+            cites_7d INTEGER NOT NULL DEFAULT 0,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            synced_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS weekly_citation_meta (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            citing_works_scanned INTEGER NOT NULL DEFAULT 0,
+            cited_papers_count INTEGER NOT NULL DEFAULT 0,
+            total_cites_7d INTEGER NOT NULL DEFAULT 0,
+            synced_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
         CREATE INDEX IF NOT EXISTS idx_cit_count ON publication_citations(cited_by_count DESC);
         CREATE INDEX IF NOT EXISTS idx_cit_intl ON publication_citations(is_international, matched);
         CREATE INDEX IF NOT EXISTS idx_cit_snap_doi_date ON citation_snapshots(doi, snapshot_date DESC);
         CREATE INDEX IF NOT EXISTS idx_cit_snap_date ON citation_snapshots(snapshot_date DESC);
+        CREATE INDEX IF NOT EXISTS idx_weekly_cit_count ON weekly_paper_citations(cites_7d DESC);
         """
     )
 

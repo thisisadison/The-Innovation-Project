@@ -804,8 +804,14 @@ def get_citation_spikes(
         if c_ytd <= 0:
             continue
         pub_dt = _parse_pub_date_safe(r["issue_date"], r["issue_year"], ytd_year)
-        months_since_pub = max(1.0, (ref_today - pub_dt).days / 30.4375)
-        vel = round(c_ytd / months_since_pub, 1)
+        ytd_start = date(ytd_year, 1, 1)
+        has_prior_cites = any(
+            str(y).isdigit() and int(y) < ytd_year and int(cnt or 0) > 0
+            for y, cnt in cby.items()
+        )
+        effective_start = ytd_start if (has_prior_cites or pub_dt < ytd_start) else pub_dt
+        months_elapsed = max(1.0, (ref_today - effective_start).days / 30.4375)
+        vel = round(c_ytd / months_elapsed, 1)
         entry = {
             "row": r,
             "cby": cby,
@@ -1387,4 +1393,73 @@ def get_internal_hot_topics(
             "top_ytd_cites": top_ytd["cites_ytd"] if top_ytd else 0,
         },
         "topics": filtered[start:end],
+    }
+
+
+def get_weekly_rising_papers(conn: sqlite3.Connection, *, limit: int = 8) -> dict[str, Any]:
+    """Return strict 7-day citing-work counts for Innovation catalog papers (no /mo fallback)."""
+    meta = conn.execute(
+        """
+        SELECT period_start, period_end, citing_works_scanned,
+               cited_papers_count, total_cites_7d, synced_at
+        FROM weekly_citation_meta
+        WHERE id = 1
+        """
+    ).fetchone()
+
+    if meta is None:
+        return {
+            "mode": "uninitialized",
+            "period_start": None,
+            "period_end": None,
+            "synced_at": None,
+            "summary": {
+                "cited_papers_count": 0,
+                "total_cites_7d": 0,
+            },
+            "items": [],
+        }
+
+    rows = conn.execute(
+        """
+        SELECT p.id, p.journal_code, p.journal_name,
+               p.title, p.chinese_title, p.category, p.doi, p.doi_url,
+               w.cites_7d, pc.cited_by_count
+        FROM weekly_paper_citations w
+        JOIN publications p ON p.doi = w.doi
+        JOIN publication_citations pc ON pc.doi = w.doi
+        WHERE w.cites_7d > 0
+        ORDER BY w.cites_7d DESC, pc.cited_by_count DESC, p.issue_date DESC, p.id ASC
+        LIMIT ?
+        """,
+        (max(1, int(limit)),),
+    ).fetchall()
+
+    items = [
+        {
+            "rank": idx,
+            "id": r["id"],
+            "journal_code": r["journal_code"],
+            "journal_name": r["journal_name"],
+            "title": r["title"],
+            "chinese_title": r["chinese_title"],
+            "category": r["category"],
+            "doi": r["doi"],
+            "doi_url": r["doi_url"],
+            "cites_7d": int(r["cites_7d"] or 0),
+            "cited_by_count": int(r["cited_by_count"] or 0),
+        }
+        for idx, r in enumerate(rows, start=1)
+    ]
+
+    return {
+        "mode": "weekly_citing_works",
+        "period_start": meta["period_start"],
+        "period_end": meta["period_end"],
+        "synced_at": meta["synced_at"],
+        "summary": {
+            "cited_papers_count": int(meta["cited_papers_count"] or 0),
+            "total_cites_7d": int(meta["total_cites_7d"] or 0),
+        },
+        "items": items,
     }

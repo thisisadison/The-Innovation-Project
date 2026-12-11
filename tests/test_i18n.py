@@ -106,3 +106,26 @@ def test_sqlite_cache_glossary_and_overrides(tmp_path: Path) -> None:
     assert body["translations"]["Materials Science"] == "材料科学"
     assert body["cache_hits"] == 1
     assert body["api_translated"] == 0
+
+
+def test_mymemory_circuit_breaker_aborts_fast_on_network_failure() -> None:
+    """When MyMemory is blocked/unreachable, fail fast after 2 consecutive errors rather than hanging."""
+    import requests as req_lib
+    from backend.services.i18n.translator import _translate_via_mymemory
+
+    calls = 0
+
+    def fake_get(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        raise req_lib.ConnectionError("Blocked network")
+
+    with patch("backend.services.i18n.translator.requests.get", side_effect=fake_get):
+        out = _translate_via_mymemory(
+            [f"Uncached research term {i}" for i in range(20)],
+            "en",
+            "zh",
+            Settings(),
+        )
+    assert out == {}
+    assert calls <= 5

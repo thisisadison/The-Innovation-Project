@@ -15,9 +15,11 @@ from backend.services.citations.analytics import (
     get_citation_drivers,
     get_citation_geography,
     get_citation_overview,
+    get_citation_spikes,
     get_top_cited_papers,
+    get_weekly_rising_papers,
 )
-from backend.services.citations.sync import _parse_openalex_work, start_citation_sync
+from backend.services.citations.sync import _parse_openalex_work, start_citation_sync, sync_weekly_paper_citations
 from backend.services.publications.analytics import DashboardFilter
 
 
@@ -240,11 +242,20 @@ def test_mocked_sync_and_api_endpoints(tmp_path: Path, monkeypatch) -> None:
         }
     }
 
-    with patch("backend.services.citations.sync._fetch_openalex_batch", return_value=fake_batch_result):
+    with (
+        patch("backend.services.citations.sync._fetch_openalex_batch", return_value=fake_batch_result),
+        patch("backend.services.citations.sync._fetch_weekly_citing_batch", return_value=({"https://openalex.org/W999": 3}, 3)),
+    ):
         res = start_citation_sync(db_path=db_path, background=False)
         assert res["status"] == "completed"
         assert res["total_dois"] == 6
         assert res["matched_dois"] == 1
+
+    with get_connection(db_path) as conn:
+        row_7d = conn.execute(
+            "SELECT cites_7d FROM weekly_paper_citations WHERE doi = '10.1016/j.xinn.2023.100001'"
+        ).fetchone()
+        assert row_7d is not None and row_7d["cites_7d"] == 3
 
     app = create_app()
     app.dependency_overrides[get_db_path] = lambda: db_path
@@ -581,3 +592,72 @@ def test_internal_topics_pagination_and_trend_lines(tmp_path: Path) -> None:
     assert p1["trend_lines"]["years"]
     assert len(p1["trend_lines"]["series"]) == 6
     assert len(p1["trend_lines"]["series"][0]["cites"]) == len(p1["trend_lines"]["years"])
+
+
+def test_weekly_citing_works_strict_and_ytd_velocity_fix(tmp_path: Path) -> None:
+    """Weekly Brief never falls back to /mo, uses exact 7d citing works, and fixes YTD prior-citation pace."""
+    from datetime import date
+
+    db_path = tmp_path / "weekly_strict.db"
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, doi_url, wechat_status
+            ) VALUES (?, 'The Innovation', 'XINN', 1, 7, 6, '2026-06-01', 2026, 6, 0,
+                      'A Survey on LLM-as-a-Judge', 'A Survey on LLM-as-a-Judge',
+                      'Article', 'Original Research', '10.1016/j.xinn.2025.101253',
+                      'https://doi.org/10.1016/j.xinn.2025.101253', 'promoted')
+            """,
+            (jid,),
+        )
+        conn.execute(
+            """
+            INSERT INTO publication_citations (
+                doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
+                countries_json, institutions_json, authors_json, is_international, is_multi_country, matched, synced_at
+            ) VALUES ('10.1016/j.xinn.2025.101253', 'https://openalex.org/W7120088840', 2418,
+                      '{"2024": 9, "2025": 738, "2026": 1668}', 12.0, '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-10 00:00:00')
+            """
+        )
+        conn.execute(
+            "INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count) VALUES ('2026-12-10', '10.1016/j.xinn.2025.101253', 2418)"
+        )
+
+        # 1. Strict weekly: uninitialized weekly_citation_meta returns empty list (no /mo proxy)
+        uninit = get_weekly_rising_papers(conn, limit=8)
+        assert uninit["mode"] == "uninitialized"
+        assert uninit["items"] == []
+
+        # 2. Day-1 YTD pace uses 2026-01-01 when paper already has prior-year citations
+        spikes = get_citation_spikes(conn, DashboardFilter(), window="7d")
+        assert spikes["mode"] == "ytd_velocity"
+        assert spikes["items"][0]["cites_per_month"] < 155.0
+
+    # 3. Sync exact 7d citing works (mocked) and verify API output
+    with patch(
+        "backend.services.citations.sync._fetch_weekly_citing_batch",
+        return_value=({"https://openalex.org/W7120088840": 8}, 12),
+    ):
+        sync_res = sync_weekly_paper_citations(db_path=db_path, ref_date=date(2026, 12, 11))
+    assert sync_res["period_start"] == "2026-12-05"
+    assert sync_res["period_end"] == "2026-12-11"
+    assert sync_res["cited_papers_count"] == 1
+    assert sync_res["total_cites_7d"] == 8
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+    brief = client.get("/api/dashboard/weekly-brief?window=7d").json()
+    assert brief["rising_window_meta"]["mode"] == "weekly_citing_works"
+    assert brief["rising_window_meta"]["period_start"] == "2026-12-05"
+    assert brief["rising_window_meta"]["period_end"] == "2026-12-11"
+    assert len(brief["rising_papers"]) == 1
+    assert brief["rising_papers"][0]["cites_7d"] == 8
+    assert brief["rising_papers"][0]["cited_by_count"] == 2418

@@ -91,10 +91,15 @@ def test_weekly_brief_endpoint(tmp_path: Path) -> None:
     data = resp.json()
     assert data["window"] == "7d"
     assert "generated_at" in data
+    assert "report_period" in data
+    assert data["report_period"]["week_code"].startswith(str(data["report_period"]["iso_year"]) + "-W")
+    assert 1 <= data["report_period"]["iso_week"] <= 53
+    assert data["report_period"]["start_date"] <= data["report_period"]["end_date"]
     assert "freshness" in data
     assert data["summary"]["total_catalog_papers"] == 2
     assert "recent_papers_7d_count" in data["summary"]
     assert len(data["wechat_pending"]) == 2
-    assert isinstance(data["rising_papers"], list)
+    assert data["rising_window_meta"]["mode"] == "uninitialized"
+    assert data["rising_papers"] == []
     assert isinstance(data["global_gaps"], list)
     assert isinstance(data["cns_breakthroughs"], list)

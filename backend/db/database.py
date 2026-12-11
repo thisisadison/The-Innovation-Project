@@ -13,9 +13,8 @@ def get_connection(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=30.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
-    conn.execute("PRAGMA busy_timeout=5000;")
+    conn.execute("PRAGMA busy_timeout=15000;")
     return conn
 
 
@@ -28,6 +27,7 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     from backend.services.publications.repository import init_publication_tables
 
     with get_connection(db_path) as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
         init_paper_tables(conn)
         init_publication_tables(conn)
         init_citation_tables(conn)

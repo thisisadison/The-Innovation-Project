@@ -225,7 +225,7 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
 def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("7d", 7), ("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("7d", 6), ("3m", 90), ("6m", 180), ("12m", 365)):
         start_dt = today - timedelta(days=days)
         specs[code] = {
             "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",

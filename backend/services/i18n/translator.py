@@ -6,6 +6,8 @@ import html
 import logging
 import re
 import sqlite3
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -298,17 +300,20 @@ def _translate_via_mymemory(
     target_lang: str,
     cfg: Settings,
 ) -> dict[str, str]:
-    """Free zero-key deterministic NMT fallback (MyMemory: 5k/day anonymous, 50k/day with email)."""
+    """Free zero-key deterministic NMT fallback with fail-fast circuit breaker and time budget."""
     if not texts:
         return {}
     mm_src = "en" if source_lang.startswith("en") else source_lang
     mm_dst = "zh-CN" if target_lang.startswith("zh") else target_lang
     langpair = f"{mm_src}|{mm_dst}"
-    quota_exhausted = False
+    stop_event = threading.Event()
+    lock = threading.Lock()
+    consecutive_errors = 0
+    deadline = time.monotonic() + 6.0
 
     def fetch_one(src: str) -> tuple[str, str | None]:
-        nonlocal quota_exhausted
-        if quota_exhausted:
+        nonlocal consecutive_errors
+        if stop_event.is_set() or time.monotonic() >= deadline:
             return src, None
         masked, repls = _protect_terms(src)
         # MyMemory enforces 500-byte single query cap; keep clean margin
@@ -321,21 +326,27 @@ def _translate_via_mymemory(
             resp = requests.get(
                 "https://api.mymemory.translated.net/get",
                 params=params,
-                timeout=8,
+                timeout=(2.5, 4.0),
             )
             if resp.status_code == 429:
-                quota_exhausted = True
+                stop_event.set()
                 return src, None
             resp.raise_for_status()
             data = resp.json()
             raw_trans = (data.get("responseData") or {}).get("translatedText") or ""
             if "MYMEMORY WARNING" in raw_trans.upper() or data.get("responseStatus") == 429:
-                quota_exhausted = True
+                stop_event.set()
                 return src, None
+            with lock:
+                consecutive_errors = 0
             restored = _restore_terms(raw_trans, repls)
             if _is_valid_translation(src, restored):
                 return src, restored
         except Exception as exc:
+            with lock:
+                consecutive_errors += 1
+                if consecutive_errors >= 2:
+                    stop_event.set()
             logger.debug("MyMemory lookup failed for %r: %s", src[:40], exc)
         return src, None
 

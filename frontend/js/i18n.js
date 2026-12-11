@@ -520,8 +520,11 @@
       btnExportPdf: "↓ Export PDF",
       wbStatusDelta: (base, cur, days, newCites) => `7-day snapshot delta active (${base} → ${cur}, ${days}d) · +${newCites} new citations across spiking papers`,
       wbStatusBaseline: "Baseline citation snapshot captured — next daily sync activates 7-day Innovation citation deltas; Global Science gaps and CNS papers already reflect the last 7 days.",
+      wbStatusWeeklyLive: (start, end, cites, papers) => `7-day verified citing papers active (${start} → ${end}) · +${cites} new citations across ${papers} Innovation papers`,
+      wbStatusWeeklyPending: "7-day citing papers have not been synced yet — click Refresh Citations to pull verified citations from the past 7 days.",
       wbMastheadKicker: "THE INNOVATION · EDITORIAL INTELLIGENCE BRIEF",
       wbMastheadTitle: "Weekly Trends & Editorial Brief",
+      wbPeriodLabel: (yr, wk, start, end) => `Week ${wk}, ${yr} · ${start} – ${end}`,
       wbMetaGenerated: (dt) => `Generated: ${dt}`,
       wbMetaSyncs: (cit, cns) => `Citations synced: ${cit} · CNS/Global synced: ${cns}`,
       wbMetaSnapRange: (base, cur, days) => `Spike window: ${base} → ${cur} (${days}d)`,
@@ -534,8 +537,9 @@
       wbKpiGapsSub: "Fast-rising global topics with 0–2 Innovation papers",
       wbKpiCns: "CNS Breakthroughs (3m)",
       wbKpiCnsSub: (wcPend, rate) => `${wcPend} pending WeChat · ${rate}% portfolio coverage`,
-      wbSecSpikesTitle: "1. Rising Papers in The Innovation",
-      wbSecSpikesDesc: "Biggest verified citation movers across your 15-journal catalog",
+      wbSecSpikesTitle: "1. Most Cited Innovation Papers (Last 7 Days)",
+      wbSecSpikesDesc: "Verified citing papers published in the last 7 days across your 15-journal catalog",
+      wbSecSpikesDescSpan: (start, end) => `Exact citing papers published ${start} → ${end} across your 15-journal catalog (via OpenAlex)`,
       wbSecGapsTitle: "2. Surging Global Research Gaps (Last 7 Days)",
       wbSecGapsDesc: "Fast-rising topics across global peer-reviewed science over the last 7 days with 0–2 Innovation papers",
       wbSecGapsDescSpan: (start, end) => `Fast-rising global peer-reviewed topics (${start} → ${end} vs. prior 7d) with 0–2 Innovation papers`,
@@ -547,8 +551,11 @@
       wbSecWechatDescLive: (pend, recent7) => `${pend} articles pending WeChat · ${recent7} new Innovation papers published in the last 7 days`,
       thTitle: "Title",
       thDeltaCites: "New Cites",
+      wbThCites7d: "7d Cites",
+      wbThAllTimeCites: "All-Time Cites",
       wbThGlobal7d: "Global (7d)",
-      wbEmptySpikes: "No citation movers recorded for this period yet.",
+      wbEmptySpikes: "No citing papers published in this 7-day window were found in OpenAlex.",
+      wbEmptySpikesSync: "7-day citing data not synced yet — click Refresh Citations to fetch verified citations from the last 7 days.",
       wbEmptyGaps: "Click Refresh CNS Data to populate Global Science hot gaps.",
       wbEmptyCns: "Click Refresh CNS Data to populate recent Cell / Nature / Science papers.",
       wbEmptyWechat: "No papers currently marked pending WeChat promotion.",
@@ -1246,8 +1253,11 @@
       btnExportPdf: "↓ 导出 PDF",
       wbStatusDelta: (base, cur, days, newCites) => `已启用近 7 天增量快照（${base} → ${cur}，共 ${days} 天）· 上升论文共新增 ${newCites} 次被引`,
       wbStatusBaseline: "已建立首日基线快照 — 下次每日自动同步后将自动计算近 7 天引文增量；全球趋势与 CNS 榜单已实时切换为近 7 天最新动态。",
+      wbStatusWeeklyLive: (start, end, cites, papers) => `已同步近 7 天真实施引文献（${start} → ${end}）· 本刊群 ${papers} 篇论文共获 +${cites} 次新增被引`,
+      wbStatusWeeklyPending: "尚未同步近 7 天施引文献 — 点击“刷新引文数据”即可从 OpenAlex 拉取近 7 天真实新增被引。",
       wbMastheadKicker: "THE INNOVATION · 编辑部每周情报简报",
       wbMastheadTitle: "科研前沿与编辑部周报简报",
+      wbPeriodLabel: (yr, wk, start, end) => `${yr} 年第 ${wk} 周 · ${start} 至 ${end}`,
       wbMetaGenerated: (dt) => `生成时间：${dt}`,
       wbMetaSyncs: (cit, cns) => `引文同步：${cit} · CNS/全球趋势同步：${cns}`,
       wbMetaSnapRange: (base, cur, days) => `波动区间：${base} → ${cur}（${days} 天）`,
@@ -1260,8 +1270,9 @@
       wbKpiGapsSub: "全球快速上升但本刊群仅 0–2 篇的方向",
       wbKpiCns: "CNS 最新突破 (近 3m)",
       wbKpiCnsSub: (wcPend, rate) => `${wcPend} 篇待推微信 · 全刊群微信率 ${rate}%`,
-      wbSecSpikesTitle: "1. The Innovation 引文飙升论文",
-      wbSecSpikesDesc: "全系列 15 本期刊中经 OpenAlex 核验的近期新增被引领跑论文",
+      wbSecSpikesTitle: "1. The Innovation 近 7 天新增被引领跑论文",
+      wbSecSpikesDesc: "全系列 15 本期刊近 7 天内经 OpenAlex 核验的新发表施引文献统计",
+      wbSecSpikesDescSpan: (start, end) => `${start} → ${end} 期间新发表的施引文献精确统计（全系列 15 刊 · OpenAlex 核验）`,
       wbSecGapsTitle: "2. 全球飙升科研空白（近 7 天 · 约稿建议）",
       wbSecGapsDesc: "近 7 天全球增速最快的科研方向中，The Innovation 15 刊仅 0–2 篇的空白主题",
       wbSecGapsDescSpan: (start, end) => `近 7 天（${start} → ${end} 对比前 7 天）全球飙升但本刊群仅 0–2 篇的空白主题`,
@@ -1273,8 +1284,11 @@
       wbSecWechatDescLive: (pend, recent7) => `当前 ${pend} 篇待推送微信 · 近 7 天内新发表 ${recent7} 篇本刊论文`,
       thTitle: "标题",
       thDeltaCites: "新增被引",
+      wbThCites7d: "近7天被引",
+      wbThAllTimeCites: "累计被引",
       wbThGlobal7d: "全球 (近7天)",
-      wbEmptySpikes: "该时间窗内暂未记录到被引飙升论文。",
+      wbEmptySpikes: "该 7 天时间窗内 OpenAlex 暂未收录到新的施引文献。",
+      wbEmptySpikesSync: "尚未同步近 7 天施引数据 — 请点击“刷新引文数据”拉取近 7 天真实被引。",
       wbEmptyGaps: "点击“刷新 CNS 数据”即可生成近 7 天全球热点约稿空白榜单。",
       wbEmptyCns: "点击“刷新 CNS 数据”即可获取近 7 天 Cell / Nature / Science 新发论文。",
       wbEmptyWechat: "当前暂无待推送微信稿件。",
@@ -1529,11 +1543,14 @@
       const resolved = {};
       for (let i = 0; i < missing.length; i += 120) {
         const chunk = missing.slice(i, i + 120);
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
         try {
           const resp = await fetch("/api/i18n/translate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ texts: chunk, source_lang: "en", target_lang: lang }),
+            signal: ctrl ? ctrl.signal : undefined,
           });
           if (!resp.ok) continue;
           const data = await resp.json();
@@ -1546,6 +1563,8 @@
           }
         } catch (_err) {
           // Graceful fallback: keep original strings if backend/network unavailable
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       }
       return resolved;
