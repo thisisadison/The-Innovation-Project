@@ -197,7 +197,7 @@ def main() -> None:
     ap.add_argument("--split", choices=["fit", "calib", "test"], required=True)
     ap.add_argument("--shard", default="0/1", help="k/N: this model takes shard k of N")
     ap.add_argument("--tasks", default=",".join(TASKS))
-    ap.add_argument("--limit", type=int, default=0, help="Stop after this many new outputs")
+    ap.add_argument("--limit", type=int, default=0, help="Cap on total outputs for this model and split (resume-safe)")
     ap.add_argument("--parallel", type=int, default=0, help="Concurrent requests (llama.cpp slots); 0 = model default")
     ap.add_argument("--n-cpu-moe", type=int, default=0, help="MoE layers kept in system RAM; 0 = model default")
     ap.add_argument("--dry-run", type=int, default=0, help="Print N prompts and exit")
@@ -224,7 +224,7 @@ def main() -> None:
         if p:
             todo.append({**j, **p})
     if args.limit:
-        todo = todo[: args.limit]
+        todo = todo[: max(0, args.limit - len(done))]
     print(f"{args.model} {args.split} shard {args.shard}: {len(jobs)} jobs, {len(done)} done, {len(todo)} to run",
           flush=True)
     if args.dry_run:
@@ -240,9 +240,10 @@ def main() -> None:
 LLAMA_BIN = PROJECT_ROOT / "models" / "bin" / "llama.cpp" / "llama-server.exe"
 MODEL_OPTS = {
     "Qwen3-8B": {"chat_kwargs": {"enable_thinking": False}},
-    "Qwen3-30B-A3B-Instruct-2507": {"n_cpu_moe": 30, "parallel": 4},
-    "gpt-oss-20b": {"n_cpu_moe": 12, "parallel": 4, "chat_kwargs": {"reasoning_effort": "low"}},
+    "Qwen3-30B-A3B-Instruct-2507": {"n_cpu_moe": 36, "parallel": 4},
+    "gpt-oss-20b": {"n_cpu_moe": 14, "parallel": 4, "chat_kwargs": {"reasoning_effort": "low"}},
     "Mistral-7B-Instruct-v0.3": {"system": False},
+    "OLMo-2-1124-7B-Instruct": {"parallel": 4},  # no grouped-query attention: 8 slots of KV cache overflow 8 GB
 }
 
 
@@ -255,9 +256,10 @@ def run_llamacpp(args, todo: list[dict], out_path: Path) -> None:
     gguf = next((MODELS_DIR / args.model).glob("*.gguf"))
     parallel = args.parallel or opts.get("parallel", 8)
     port = 8090
-    cmd = [str(LLAMA_BIN), "-m", str(gguf), "--jinja", "-ngl", "99", "-np", str(parallel), "-c", str(2560 * parallel),
+    cmd = [str(LLAMA_BIN), "-m", str(gguf), "--jinja", "-np", str(parallel), "-c", str(2560 * parallel),
            "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--port", str(port), "--host", "127.0.0.1", "--no-webui"]
-    if opts.get("n_cpu_moe"):
+    cmd += ["-ngl", "99"]
+    if args.n_cpu_moe or opts.get("n_cpu_moe"):  # measured with llama-bench on the 3070: fewer spills into shared memory
         cmd += ["--n-cpu-moe", str(args.n_cpu_moe or opts["n_cpu_moe"])]
     log = (out_path.parent / f"{args.model}.server.log").open("w", encoding="utf-8")
     server = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
