@@ -100,14 +100,27 @@ def raid_rows() -> list[dict]:
 
 
 def file_rows(folder: Path, source: str) -> list[dict]:
+    """Frontier passages are <provider>/<NN>.txt answering prompt NN of PROMPTS.md (index in prompts.jsonl)."""
+    index = {}
+    if (folder / "prompts.jsonl").exists():
+        for line in (folder / "prompts.jsonl").read_text(encoding="utf-8").splitlines():
+            m = json.loads(line)
+            index[m["n"]] = m
     rows = []
     for path in sorted(folder.rglob("*.txt")):
+        if path.name == "models.txt":
+            continue
         text = path.read_text(encoding="utf-8").strip()
+        if word_count(text) < MIN_WORDS:
+            continue
+        meta = index.get(path.stem, {})
         gen = path.parent.name if source == "frontier" else "probe"
         rows.append({
             "id": f"bench:{source}:{path.relative_to(folder).as_posix()}", "source": source, "label": 1,
             "generator": f"{source}-{gen}" if source == "frontier" else path.stem, "held_out": True,
-            "group": path.stem, "split": "test", "words": word_count(text), "text": text,
+            "task": meta.get("task"), "section_type": meta.get("section_type"),
+            "group": meta.get("paper", path.stem), "paper": meta.get("paper"),
+            "split": "test", "words": word_count(text), "text": text,
         })
     return rows
 

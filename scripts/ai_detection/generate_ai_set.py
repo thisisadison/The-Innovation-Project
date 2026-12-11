@@ -278,7 +278,7 @@ def run_llamacpp(args, todo: list[dict], out_path: Path) -> None:
         def call(j: dict) -> dict:
             msgs = ([{"role": "system", "content": j["system"]}, {"role": "user", "content": j["prompt"]}]
                     if opts.get("system", True) else [{"role": "user", "content": j["system"] + "\n\n" + j["prompt"]}])
-            max_new = int(min(900, max(300, j["target"] * 1.9)))
+            max_new = int(min(1200, max(400, j["target"] * 2.6)))  # some tokenizers spend ~2 tokens per word here
             body = {"messages": msgs, "temperature": j["temperature"], "top_p": j["top_p"], "max_tokens": max_new,
                     "chat_template_kwargs": opts.get("chat_kwargs", {})}
             t = time.time()
