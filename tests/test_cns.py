@@ -256,3 +256,86 @@ def test_cns_legacy_schema_migrates_to_3y_window(tmp_path: Path) -> None:
         p_row = conn.execute("SELECT time_window, openalex_id FROM cns_top_papers").fetchone()
         assert dict(t_row) == {"time_window": "3y", "topic_id": "T_OLD"}
         assert dict(p_row) == {"time_window": "3y", "openalex_id": "W_OLD"}
+
+
+def test_global_hot_topics_share_momentum_and_15_journal_match(tmp_path: Path) -> None:
+    """Verify share-adjusted global momentum AND live cross-matching against all 15 Innovation journals."""
+    db_path = tmp_path / "global_topics.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        j1 = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship) VALUES ('The Innovation', 'XINN', 1, 1)"
+        ).lastrowid
+        j2 = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship) VALUES ('The Innovation Medicine', 'TIM', 2, 0)"
+        ).lastrowid
+
+        # 2 sister/flagship papers already cover T_GAP_1 (2 papers -> 'opportunity' since >=5% momentum & <=2 papers)
+        # 0 papers cover T_UNTAPPED (0 papers -> 'high_opportunity')
+        for idx, (jid, jcode, jname, doi) in enumerate(
+            [
+                (j1, "XINN", "The Innovation", "10.1016/j.xinn.2026.1"),
+                (j2, "TIM", "The Innovation Medicine", "10.1016/j.tim.2026.2"),
+            ],
+            start=1,
+        ):
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned, title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (?, ?, ?, ?, 1, 1, '2026-10-01', 2026, 10, 0, ?, ?, 'Article', 'Original Research', ?, 'promoted')
+                """,
+                (jid, jname, jcode, idx, f"Paper {idx}", f"Paper {idx}", doi),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, cited_by_count, topic_id, topic_name, field_name, matched
+                ) VALUES (?, 10, 'https://openalex.org/T_COV', 'Covered Horizon', 'Medicine', 1)
+                """,
+                (doi,),
+            )
+
+        conn.executemany(
+            """
+            INSERT INTO global_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_global, total_prev_global,
+                recent_share_pct, share_momentum_pct
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("6m", "https://openalex.org/T_GAP", "Quantum Bio-Sensing", "Physics", "Physical Sciences", 400, 200, 100000, 100000, 0.4, 100.0),
+                ("6m", "https://openalex.org/T_COV", "Covered Horizon", "Medicine", "Health Sciences", 900, 750, 100000, 100000, 0.9, 20.0),
+            ],
+        )
+        conn.execute(
+            """
+            INSERT INTO cns_window_meta (entity, time_window, period_start, period_end, prior_start, prior_end)
+            VALUES ('global_topics', '6m', '2026-06-13', '2026-12-10', '2025-12-14', '2026-06-12')
+            """
+        )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    mom = client.get("/api/cns/global-topics?window=6m&sort_by=momentum").json()
+    assert mom["window"] == "6m"
+    assert mom["innovation_topics_synced"] is True
+    assert mom["summary"]["total_topics"] == 2
+    assert mom["summary"]["gap_count"] == 2
+    assert mom["summary"]["fastest_topic"] == "Quantum Bio-Sensing"
+    assert mom["topics"][0]["topic_name"] == "Quantum Bio-Sensing"
+    assert mom["topics"][0]["innovation_papers"] == 0
+    assert mom["topics"][0]["signal"] == "high_opportunity"
+
+    cov_row = next(r for r in mom["topics"] if r["topic_name"] == "Covered Horizon")
+    assert cov_row["innovation_papers"] == 2
+    assert cov_row["innovation_journals"] == ["TIM", "XINN"]
+    assert cov_row["signal"] == "opportunity"
+
+    vol = client.get("/api/cns/global-topics?window=6m&sort_by=volume").json()
+    assert vol["topics"][0]["topic_name"] == "Covered Horizon"

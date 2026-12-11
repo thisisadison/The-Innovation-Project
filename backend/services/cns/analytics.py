@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.services.citations.analytics import _country_label
@@ -401,4 +402,120 @@ def get_cns_top_papers(
         "fields": fields,
         "years": years,
         "items": items,
+    }
+
+
+def get_global_hot_topics(
+    conn: sqlite3.Connection,
+    *,
+    window: str = "6m",
+    field: str | None = None,
+    sort_by: str = "momentum",
+    only_gaps: bool = False,
+) -> dict[str, Any]:
+    """Exact global OpenAlex peer-reviewed hot topics matched against all 15 Innovation journals."""
+    win = window if window in {"3m", "6m", "12m"} else "6m"
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM global_hot_topics WHERE time_window = ?",
+            (win,),
+        ).fetchall()
+    ]
+    available_windows = [
+        r["time_window"]
+        for r in conn.execute("SELECT DISTINCT time_window FROM global_hot_topics ORDER BY time_window ASC").fetchall()
+    ]
+    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
+
+    # Live coverage map across ALL 15 Innovation journals in SQLite
+    cut_12m = (datetime.now(timezone.utc).date() - timedelta(days=365)).isoformat()
+    pub_topic_rows = conn.execute(
+        """
+        SELECT pc.topic_id,
+               COUNT(DISTINCT p.id) AS total_papers,
+               SUM(CASE WHEN COALESCE(p.issue_date, printf('%04d-06-15', COALESCE(p.issue_year, 2020))) >= ? THEN 1 ELSE 0 END) AS recent_12m,
+               GROUP_CONCAT(DISTINCT p.journal_code) AS journals_csv
+        FROM publications p
+        JOIN publication_citations pc ON pc.doi = p.doi
+        WHERE COALESCE(pc.matched, 0) = 1 AND pc.topic_id IS NOT NULL
+        GROUP BY pc.topic_id
+        """,
+        (cut_12m,),
+    ).fetchall()
+    inn_map = {
+        r["topic_id"]: {
+            "total": int(r["total_papers"] or 0),
+            "recent_12m": int(r["recent_12m"] or 0),
+            "journals": sorted(j for j in str(r["journals_csv"] or "").split(",") if j),
+        }
+        for r in pub_topic_rows
+    }
+    inn_topics_synced = len(inn_map) > 0
+
+    enriched: list[dict[str, Any]] = []
+    for r in rows:
+        if field and r["field_name"] != field:
+            continue
+        cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
+        inn_total = cov["total"]
+        mom = r["share_momentum_pct"]
+        mom_val = mom if mom is not None else 0.0
+
+        if inn_total == 0 and mom_val >= 10.0:
+            signal = "high_opportunity"
+        elif inn_total <= 2 and mom_val >= 5.0:
+            signal = "opportunity"
+        elif inn_total >= 3:
+            signal = "strong_presence"
+        else:
+            signal = "active"
+
+        if only_gaps and signal not in {"high_opportunity", "opportunity"}:
+            continue
+
+        enriched.append(
+            {
+                **r,
+                "innovation_papers": inn_total,
+                "innovation_recent_12m": cov["recent_12m"],
+                "innovation_journals": cov["journals"],
+                "signal": signal,
+            }
+        )
+
+    if sort_by == "volume":
+        enriched.sort(key=lambda x: (x["recent_count"], x["share_momentum_pct"] or -9999.0), reverse=True)
+    else:
+        enriched.sort(
+            key=lambda x: (
+                1 if x["share_momentum_pct"] is not None else 0,
+                x["share_momentum_pct"] if x["share_momentum_pct"] is not None else -9999.0,
+                x["recent_count"],
+            ),
+            reverse=True,
+        )
+
+    fastest = max(
+        [t for t in enriched if t["share_momentum_pct"] is not None],
+        key=lambda x: (x["share_momentum_pct"], x["recent_count"]),
+        default=None,
+    )
+    meta = _get_window_meta(conn, "global_topics", win)
+    return {
+        "window": win,
+        "window_meta": meta,
+        "available_windows": available_windows,
+        "innovation_topics_synced": inn_topics_synced,
+        "fields": fields,
+        "summary": {
+            "total_topics": len(enriched),
+            "gap_count": sum(1 for t in enriched if t["signal"] in {"high_opportunity", "opportunity"}),
+            "covered_count": sum(1 for t in enriched if t["innovation_papers"] > 0),
+            "fastest_topic": fastest["topic_name"] if fastest else None,
+            "fastest_momentum_pct": fastest["share_momentum_pct"] if fastest else None,
+            "total_recent_global": rows[0]["total_recent_global"] if rows else 0,
+            "total_prev_global": rows[0]["total_prev_global"] if rows else 0,
+        },
+        "topics": enriched,
     }

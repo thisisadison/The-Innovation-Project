@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,8 @@ MAX_WORKERS = 4
 
 _SYNC_LOCK = threading.Lock()
 _ACTIVE_SYNC_RUN_ID: int | None = None
+_SCHEDULER_STOP = threading.Event()
+_SCHEDULER_THREAD: threading.Thread | None = None
 
 
 def _clean_doi(raw: str | None) -> str | None:
@@ -102,6 +105,11 @@ def _parse_openalex_work(work: dict[str, Any]) -> dict[str, Any] | None:
     fwci_val = work.get("fwci")
     fwci = round(float(fwci_val), 3) if isinstance(fwci_val, (int, float)) else None
 
+    pt = work.get("primary_topic") or {}
+    topic_id = str(pt["id"]).strip() if pt.get("id") else None
+    topic_name = str(pt["display_name"]).strip() if pt.get("display_name") else None
+    field_name = str((pt.get("field") or {}).get("display_name") or "").strip() or None
+
     return {
         "doi": doi,
         "openalex_id": work.get("id"),
@@ -111,6 +119,9 @@ def _parse_openalex_work(work: dict[str, Any]) -> dict[str, Any] | None:
         "countries_json": json.dumps(countries),
         "institutions_json": json.dumps(institutions_list[:20], ensure_ascii=False),
         "authors_json": json.dumps(authors_list, ensure_ascii=False),
+        "topic_id": topic_id,
+        "topic_name": topic_name,
+        "field_name": field_name,
         "is_international": is_international,
         "is_multi_country": is_multi_country,
         "matched": 1,
@@ -129,7 +140,7 @@ def _fetch_openalex_batch(
     params: dict[str, Any] = {
         "filter": f"doi:{doi_filter}",
         "per-page": len(dois),
-        "select": "id,doi,cited_by_count,counts_by_year,fwci,authorships",
+        "select": "id,doi,cited_by_count,counts_by_year,fwci,authorships,primary_topic",
     }
     if api_key:
         params["api_key"] = api_key
@@ -189,6 +200,7 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
             return {"run_id": run_id, "status": "completed", "total_dois": 0, "matched_dois": 0}
 
         batches = [dois[i : i + BATCH_SIZE] for i in range(0, len(dois), BATCH_SIZE)]
+        snap_date = datetime.now(timezone.utc).date().isoformat()
         processed = 0
         matched_total = 0
 
@@ -205,7 +217,7 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                 for doi in batch:
                     rec = matched_map.get(doi)
                     if rec is not None:
-                        records.append({"authors_json": "[]", **rec})
+                        records.append({"authors_json": "[]", "topic_id": None, "topic_name": None, "field_name": None, **rec})
                         matched_total += 1
                     else:
                         records.append(
@@ -218,6 +230,9 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                                 "countries_json": "[]",
                                 "institutions_json": "[]",
                                 "authors_json": "[]",
+                                "topic_id": None,
+                                "topic_name": None,
+                                "field_name": None,
                                 "is_international": 0,
                                 "is_multi_country": 0,
                                 "matched": 0,
@@ -231,12 +246,12 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                         """
                         INSERT INTO publication_citations (
                             doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
-                            countries_json, institutions_json, authors_json, is_international, is_multi_country,
-                            matched, source, synced_at
+                            countries_json, institutions_json, authors_json, topic_id, topic_name, field_name,
+                            is_international, is_multi_country, matched, source, synced_at
                         ) VALUES (
                             :doi, :openalex_id, :cited_by_count, :counts_by_year_json, :fwci,
-                            :countries_json, :institutions_json, :authors_json, :is_international, :is_multi_country,
-                            :matched, :source, datetime('now')
+                            :countries_json, :institutions_json, :authors_json, :topic_id, :topic_name, :field_name,
+                            :is_international, :is_multi_country, :matched, :source, datetime('now')
                         )
                         ON CONFLICT(doi) DO UPDATE SET
                             openalex_id = excluded.openalex_id,
@@ -246,6 +261,9 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                             countries_json = excluded.countries_json,
                             institutions_json = excluded.institutions_json,
                             authors_json = excluded.authors_json,
+                            topic_id = excluded.topic_id,
+                            topic_name = excluded.topic_name,
+                            field_name = excluded.field_name,
                             is_international = excluded.is_international,
                             is_multi_country = excluded.is_multi_country,
                             matched = excluded.matched,
@@ -254,6 +272,21 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                         """,
                         records,
                     )
+                    matched_snaps = [
+                        (snap_date, r["doi"], r["cited_by_count"])
+                        for r in records
+                        if r["matched"] == 1
+                    ]
+                    if matched_snaps:
+                        conn.executemany(
+                            """
+                            INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT(snapshot_date, doi) DO UPDATE SET
+                                cited_by_count = excluded.cited_by_count
+                            """,
+                            matched_snaps,
+                        )
                     conn.execute(
                         "UPDATE citation_sync_runs SET processed_dois = ?, matched_dois = ? WHERE id = ?",
                         (processed, matched_total, run_id),
@@ -324,3 +357,68 @@ def start_citation_sync(db_path: Path | str | None = None, *, background: bool =
         return {"status": "started", "run_id": run_id, "total_dois": total}
 
     return _run_sync_job(run_id, target_db, settings.openalex_api_key, settings.unpaywall_email)
+
+
+def _should_run_daily_sync(db_path: Path) -> bool:
+    if not db_path.exists() or is_sync_running():
+        return False
+    today_utc = datetime.now(timezone.utc).date().isoformat()
+    with get_connection(db_path) as conn:
+        has_dois = conn.execute(
+            "SELECT 1 FROM publications WHERE doi IS NOT NULL AND doi != '' LIMIT 1"
+        ).fetchone()
+        if not has_dois:
+            return False
+        has_today_snap = conn.execute(
+            "SELECT 1 FROM citation_snapshots WHERE snapshot_date = ? LIMIT 1",
+            (today_utc,),
+        ).fetchone()
+        if has_today_snap:
+            return False
+        recent_run = conn.execute(
+            """
+            SELECT 1 FROM citation_sync_runs
+            WHERE status IN ('running', 'completed')
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < 20.0
+            LIMIT 1
+            """
+        ).fetchone()
+        return recent_run is None
+
+
+def _daily_scheduler_loop(db_path: Path) -> None:
+    if _SCHEDULER_STOP.wait(60):
+        return
+    while not _SCHEDULER_STOP.is_set():
+        try:
+            if _should_run_daily_sync(db_path):
+                start_citation_sync(db_path=db_path, background=True)
+        except Exception:
+            pass
+        if _SCHEDULER_STOP.wait(900):
+            return
+
+
+def start_daily_citation_scheduler(db_path: Path) -> None:
+    """Start a quiet daemon thread that records one OpenAlex snapshot per UTC day."""
+    global _SCHEDULER_THREAD
+    if _SCHEDULER_THREAD and _SCHEDULER_THREAD.is_alive():
+        return
+    _SCHEDULER_STOP.clear()
+    _SCHEDULER_THREAD = threading.Thread(
+        target=_daily_scheduler_loop,
+        args=(Path(db_path),),
+        daemon=True,
+        name="daily-citation-sync",
+    )
+    _SCHEDULER_THREAD.start()
+
+
+def stop_daily_citation_scheduler() -> None:
+    """Signal the daily background citation scheduler to exit cleanly."""
+    global _SCHEDULER_THREAD
+    _SCHEDULER_STOP.set()
+    if _SCHEDULER_THREAD and _SCHEDULER_THREAD.is_alive():
+        _SCHEDULER_THREAD.join(timeout=2.0)
+    _SCHEDULER_THREAD = None

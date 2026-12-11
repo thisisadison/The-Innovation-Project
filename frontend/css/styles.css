@@ -2496,3 +2496,84 @@ html, body {
 [data-theme="dark"] .modal-backdrop {
   background: rgba(0, 0, 0, 0.72);
 }
+
+/* Citation Spikes banner, delta pill, and milestone tags */
+.spikes-info-banner {
+  margin: 0 2px 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-chip);
+  border: 1px solid #d6e2f5;
+  background: #f5f8ff;
+  color: #1e3a5f;
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.spike-delta-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: var(--radius-chip);
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.spike-velocity-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.milestone-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: var(--radius-chip);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(30, 79, 216, 0.12);
+  color: #1e4fd8;
+  vertical-align: middle;
+}
+
+.milestone-badge.crossed_100 {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+}
+
+.milestone-badge.first_cited {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+[data-theme="dark"] .spikes-info-banner {
+  background: #141923;
+  border-color: #253047;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .spike-delta-pill {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .milestone-badge {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .milestone-badge.crossed_100 {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .milestone-badge.first_cited {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}

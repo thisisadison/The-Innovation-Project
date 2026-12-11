@@ -19,6 +19,9 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             countries_json TEXT NOT NULL DEFAULT '[]',
             institutions_json TEXT NOT NULL DEFAULT '[]',
             authors_json TEXT NOT NULL DEFAULT '[]',
+            topic_id TEXT,
+            topic_name TEXT,
+            field_name TEXT,
             is_international INTEGER NOT NULL DEFAULT 0,
             is_multi_country INTEGER NOT NULL DEFAULT 0,
             matched INTEGER NOT NULL DEFAULT 0,
@@ -38,14 +41,42 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             finished_at TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS citation_snapshots (
+            snapshot_date TEXT NOT NULL,
+            doi TEXT NOT NULL,
+            cited_by_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (snapshot_date, doi)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_cit_count ON publication_citations(cited_by_count DESC);
         CREATE INDEX IF NOT EXISTS idx_cit_intl ON publication_citations(is_international, matched);
+        CREATE INDEX IF NOT EXISTS idx_cit_snap_doi_date ON citation_snapshots(doi, snapshot_date DESC);
+        CREATE INDEX IF NOT EXISTS idx_cit_snap_date ON citation_snapshots(snapshot_date DESC);
         """
     )
 
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(publication_citations)").fetchall()}
     if "authors_json" not in cols:
         conn.execute("ALTER TABLE publication_citations ADD COLUMN authors_json TEXT NOT NULL DEFAULT '[]'")
+    if "topic_id" not in cols:
+        conn.execute("ALTER TABLE publication_citations ADD COLUMN topic_id TEXT")
+    if "topic_name" not in cols:
+        conn.execute("ALTER TABLE publication_citations ADD COLUMN topic_name TEXT")
+    if "field_name" not in cols:
+        conn.execute("ALTER TABLE publication_citations ADD COLUMN field_name TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_cit_topic ON publication_citations(topic_id)")
+
+    # Seed initial Day-1 baseline snapshot from existing matched citations if snapshots table is empty
+    snap_exists = conn.execute("SELECT 1 FROM citation_snapshots LIMIT 1").fetchone()
+    if snap_exists is None:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO citation_snapshots (snapshot_date, doi, cited_by_count)
+            SELECT DATE(COALESCE(synced_at, datetime('now'))), doi, cited_by_count
+            FROM publication_citations
+            WHERE matched = 1
+            """
+        )
 
 
 def get_latest_sync_run(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -74,9 +105,18 @@ def get_citation_cache_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         WHERE p.doi IS NOT NULL AND p.doi != ''
         """
     ).fetchone()
+    snap_row = conn.execute(
+        """
+        SELECT COUNT(DISTINCT snapshot_date) AS snapshot_count,
+               MAX(snapshot_date) AS latest_snapshot_date
+        FROM citation_snapshots
+        """
+    ).fetchone()
     return {
         "catalog_dois": row["catalog_dois"] or 0,
         "synced_dois": row["synced_dois"] or 0,
         "matched_dois": row["matched_dois"] or 0,
         "last_synced_at": row["last_synced_at"],
+        "snapshot_count": snap_row["snapshot_count"] or 0,
+        "latest_snapshot_date": snap_row["latest_snapshot_date"],
     }

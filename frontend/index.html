@@ -307,12 +307,22 @@
 
           <!-- Isolated CNS Filter Bar (Research Frontiers) -->
           <div class="filter-pill-bar" id="cns-frontiers-filter-bar" hidden>
+            <div class="segmented" id="cns-fr-scope-toggle" role="group" aria-label="Research Frontiers Scope">
+              <button type="button" class="seg-btn active" data-scope="cns" data-i18n="segScopeCns">CNS (Cell/Nature/Science)</button>
+              <button type="button" class="seg-btn" data-scope="global" data-i18n="segScopeGlobal">Global Science</button>
+            </div>
+            <span class="filter-divider"></span>
             <div class="segmented" id="cns-fr-window-toggle" role="group" aria-label="Time Window">
               <button type="button" class="seg-btn active" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
               <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3y">3-Year (2024–26)</button>
             </div>
-            <span class="filter-divider"></span>
-            <label class="filter-field">
+            <div class="segmented" id="cns-global-window-toggle" role="group" aria-label="Global Window" hidden>
+              <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
+              <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+              <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
+            </div>
+            <span class="filter-divider" id="cns-fr-journal-divider"></span>
+            <label class="filter-field" id="cns-fr-journal-wrap">
               <span data-i18n="cnsFilterJournal">Journal</span>
               <select id="cns-fr-journal">
                 <option value="ALL" data-i18n="cnsOptAllCns">All CNS</option>
@@ -321,6 +331,10 @@
                 <option value="SCIENCE">Science</option>
               </select>
             </label>
+            <div class="segmented" id="cns-global-sort-toggle" role="group" aria-label="Global Sort" hidden>
+              <button type="button" class="seg-btn active" data-sort="momentum" data-i18n="segGlobalMomentum">Fastest Rising</button>
+              <button type="button" class="seg-btn" data-sort="volume" data-i18n="segGlobalVolume">Highest Volume</button>
+            </div>
             <span class="filter-divider"></span>
             <label class="filter-field">
               <span data-i18n="cnsFilterField">Field</span>
@@ -329,7 +343,7 @@
             <span class="filter-divider"></span>
             <label class="filter-check">
               <input type="checkbox" id="cns-fr-whitespace" />
-              <span data-i18n="cnsChkWhitespace">White-Space Targets Only</span>
+              <span id="cns-fr-whitespace-lbl" data-i18n="cnsChkWhitespace">White-Space Targets Only</span>
             </label>
           </div>
         </div>
@@ -455,24 +469,96 @@
 
         <!-- VIEW 3: THEMES & COLLECTIONS -->
         <section class="tab-panel" id="panel-collections">
-          <div class="card card-elevated">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title" data-i18n="cardVcBarsTitle">Virtual Collections (I–XV): Flagship vs. Sister Journals</h2>
-                <p class="card-desc" data-i18n="cardVcBarsDesc">Unique papers in each curated Virtual Collection</p>
-              </div>
+          <div class="catalog-switch-bar">
+            <div class="segmented" id="collections-view-toggle">
+              <button type="button" class="seg-btn active" data-view="vcs" data-i18n="segVcMatrix">Virtual Collections (I–XV)</button>
+              <button type="button" class="seg-btn" data-view="topics" data-i18n="segInternalTopics">Trending Topics</button>
             </div>
-            <div class="chart-box chart-tall" id="chart-vc-bars"></div>
           </div>
 
-          <div class="card card-elevated">
-            <div class="card-header">
+          <div id="collections-vc-view">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardVcBarsTitle">Virtual Collections (I–XV): Flagship vs. Sister Journals</h2>
+                  <p class="card-desc" data-i18n="cardVcBarsDesc">Unique papers in each curated Virtual Collection</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-vc-bars"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardVcHeatmapTitle">Journal × Virtual Collection Heatmap</h2>
+                  <p class="card-desc" data-i18n="cardVcHeatmapDesc">Thematic focus of sister journals vs. multidisciplinary reach of the flagship</p>
+                </div>
+              </div>
+              <div class="chart-box chart-heatmap" id="chart-vc-heatmap"></div>
+            </div>
+          </div>
+
+          <div id="collections-topics-view" hidden>
+            <div class="empty-sync-banner" id="internal-topics-sync-hint" hidden>
               <div>
-                <h2 class="card-title" data-i18n="cardVcHeatmapTitle">Journal × Virtual Collection Heatmap</h2>
-                <p class="card-desc" data-i18n="cardVcHeatmapDesc">Thematic focus of sister journals vs. multidisciplinary reach of the flagship</p>
+                <h3 data-i18n="internalTopicsUnsyncedTitle">Refresh Live Data once to unlock OpenAlex Topic Analytics</h3>
+                <p data-i18n="internalTopicsUnsyncedDesc">Click Refresh Live Data in the top bar once to populate exact OpenAlex research topics across your 15-journal catalog.</p>
               </div>
             </div>
-            <div class="chart-box chart-heatmap" id="chart-vc-heatmap"></div>
+
+            <div class="kpi-grid kpi-grid-4" id="internal-topics-kpis"></div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="cardInternalTopicsChartTitle">Top 15 Hot Topics in The Innovation Family</h2>
+                  <p class="card-desc" data-i18n="cardInternalTopicsChartDesc">Exact OpenAlex research topics ranked by 2026 citations, recent 12-month output, or avg citations</p>
+                </div>
+                <div class="card-controls">
+                  <div class="segmented" id="internal-topics-sort-toggle">
+                    <button type="button" class="seg-btn active" data-sort="cites_ytd" data-i18n="segTopicYtdCites">2026 Cites</button>
+                    <button type="button" class="seg-btn" data-sort="recent_12m" data-i18n="segTopicRecent12m">Last 12m Papers</button>
+                    <button type="button" class="seg-btn" data-sort="avg_citations" data-i18n="segAvgCites">Avg / Paper</button>
+                    <button type="button" class="seg-btn" data-sort="papers" data-i18n="segPapers">Papers</button>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-internal-topics"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header explorer-controls">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:100%;">
+                  <div>
+                    <h2 class="card-title" data-i18n="cardInternalTopicsTableTitle">Topic Momentum &amp; Citation Scorecard</h2>
+                    <p class="card-desc" data-i18n="cardInternalTopicsTableDesc">Active topics across flagship and sister journals within your current filters</p>
+                  </div>
+                  <div class="explorer-meta" id="internal-topics-count">—</div>
+                </div>
+                <div class="search-row">
+                  <input type="search" id="internal-topics-search" class="search-input" data-i18n-placeholder="internalTopicsSearchPlaceholder" placeholder="Search OpenAlex topic or field..." />
+                  <select id="internal-topics-field" class="inline-select"></select>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-internal-topics">
+                  <thead>
+                    <tr>
+                      <th data-i18n="thTopic">Research Topic</th>
+                      <th data-i18n="cnsFilterField">Field</th>
+                      <th data-i18n="thJournals">Journals</th>
+                      <th class="num" data-i18n="thPapers">Papers</th>
+                      <th class="num" data-i18n="thRecent12mPapers">Last 12m</th>
+                      <th class="num" data-i18n="thYoY12m">12m Trend</th>
+                      <th class="num" id="th-int-topic-ytd">2026 Cites</th>
+                      <th class="num" data-i18n="thAvgCites">Avg / Paper</th>
+                      <th class="num" data-i18n="thTotalCites">Total Cites</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -686,6 +772,20 @@
         <section class="tab-panel" id="panel-cit-papers">
           <div class="card card-elevated">
             <div class="card-header explorer-controls">
+              <div class="cns-papers-toolbar">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <div class="segmented" id="cit-paper-mode-toggle" role="group" aria-label="View Mode">
+                    <button type="button" class="seg-btn active" data-mode="spikes" data-i18n="segCitSpikes">Citation Spikes</button>
+                    <button type="button" class="seg-btn" data-mode="all_time" data-i18n="segCitAllTime">All-Time Top Cited</button>
+                  </div>
+                  <div class="segmented" id="cit-spike-window-toggle" role="group" aria-label="Spike Window" hidden>
+                    <button type="button" class="seg-btn" data-window="prev" data-i18n="segSpikePrev">Since Last Sync</button>
+                    <button type="button" class="seg-btn active" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
+                    <button type="button" class="seg-btn" data-window="30d" data-i18n="segSpike30d">Last 30 Days</button>
+                  </div>
+                </div>
+                <div class="explorer-meta" id="cit-paper-count-label">—</div>
+              </div>
               <div class="search-row">
                 <input type="search" id="cit-paper-search" class="search-input" data-i18n-placeholder="citSearchPlaceholder" placeholder="Search title, 中文标题, DOI, or institution..." />
                 <select id="cit-paper-cat-filter" class="inline-select"></select>
@@ -694,8 +794,9 @@
                   <span data-i18n="chkIntlOnly">International Co-Authors Only</span>
                 </label>
               </div>
-              <div class="explorer-meta" id="cit-paper-count-label">—</div>
             </div>
+
+            <div class="spikes-info-banner" id="cit-spikes-banner" hidden></div>
 
             <div class="table-wrap">
               <table class="data-table" id="table-top-cited">
@@ -970,7 +1071,7 @@
           <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title" data-i18n="cardCnsTopicsTableTitle">Research Frontiers &amp; Commissioning Opportunities</h2>
+                <h2 class="card-title" id="cns-fr-table-title" data-i18n="cardCnsTopicsTableTitle">Research Frontiers &amp; Commissioning Opportunities</h2>
                 <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare CNS 2024–2026 volume and momentum against The Innovation Flagship coverage</p>
               </div>
             </div>
@@ -982,8 +1083,8 @@
                     <th data-i18n="cnsFilterField">Field</th>
                     <th class="num" id="cns-fr-th-recent" data-i18n="thCnsRecent">CNS (2024–26)</th>
                     <th class="num" id="cns-fr-th-growth" data-i18n="thCnsGrowth">Growth vs 21–23</th>
-                    <th class="num">Cell / Nature / Science</th>
-                    <th class="num" data-i18n="thXinnCov">The Innovation</th>
+                    <th class="num" id="cns-fr-th-split">Cell / Nature / Science</th>
+                    <th class="num" id="cns-fr-th-cov" data-i18n="thXinnCov">The Innovation</th>
                     <th data-i18n="thSignal">Editorial Signal</th>
                   </tr>
                 </thead>

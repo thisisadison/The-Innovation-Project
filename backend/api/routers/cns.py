@@ -14,6 +14,7 @@ from backend.services.cns.analytics import (
     get_cns_head_to_head,
     get_cns_status,
     get_cns_top_papers,
+    get_global_hot_topics,
 )
 from backend.services.cns.sync import start_cns_sync
 
@@ -88,4 +89,22 @@ def cns_top_papers(
             q=q,
             page=page,
             page_size=page_size,
+        )
+
+
+@router.get("/global-topics")
+def cns_global_topics(
+    window: str = Query(default="6m"),
+    field: str | None = Query(default=None),
+    sort_by: str = Query(default="momentum"),
+    only_gaps: bool = Query(default=False),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_global_hot_topics(
+            conn,
+            window=window,
+            field=field or None,
+            sort_by=sort_by,
+            only_gaps=only_gaps,
         )

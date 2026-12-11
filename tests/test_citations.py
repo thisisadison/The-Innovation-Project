@@ -359,3 +359,176 @@ def test_geography_multi_metric_union_preserves_volume_leaders(tmp_path: Path) -
     assert authors_by_name["Prolific Lead"]["lead_total_citations"] == 450
     assert max(geo["top_authors"], key=lambda r: r["lead_papers"])["name"] == "Prolific Lead"
     assert max(geo["top_authors"], key=lambda r: r["lead_total_citations"])["name"] == "Prolific Lead"
+
+
+def test_citation_snapshots_and_spikes_modes(tmp_path: Path) -> None:
+    """Verify Day-1 baseline seeding + ytd_velocity fallback AND multi-snapshot exact deltas."""
+    db_path = tmp_path / "spikes.db"
+    _seed_sample_db(db_path)
+
+    with get_connection(db_path) as conn:
+        # Clear snapshots and insert a 2026 paper with 0 cites + 45 cites + 95 cites to test crossings
+        conn.execute("DELETE FROM citation_snapshots")
+        jid = conn.execute("SELECT id FROM journals LIMIT 1").fetchone()["id"]
+        extra_pubs = [
+            ("10.1016/j.xinn.2026.200001", 2026, "Article", 0, {"2026": 0}),
+            ("10.1016/j.xinn.2026.200002", 2026, "Article", 45, {"2026": 45}),
+            ("10.1016/j.xinn.2025.200003", 2025, "Review", 95, {"2025": 40, "2026": 55}),
+        ]
+        for idx, (doi, yr, cat, cites, cby) in enumerate(extra_pubs, start=20):
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, ?, ?, 3, 0, ?, ?, ?, 'Original Research', ?, ?, 'promoted')
+                """,
+                (jid, idx, f"{yr}-03-01", yr, f"Spike Test {doi}", f"Spike Test {doi}", cat, doi, f"https://doi.org/{doi}"),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
+                    countries_json, institutions_json, authors_json, is_international, is_multi_country, matched, synced_at
+                ) VALUES (?, ?, ?, ?, 1.0, '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-01 00:00:00')
+                """,
+                (doi, f"https://openalex.org/W{idx}", cites, json.dumps(cby)),
+            )
+        conn.execute("UPDATE publication_citations SET synced_at = '2026-12-01 00:00:00'")
+
+    # init_db must seed Day-1 snapshot baseline from publication_citations
+    init_db(db_path)
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    st = client.get("/api/citations/status").json()
+    assert st["cache"]["snapshot_count"] == 1
+    assert st["cache"]["latest_snapshot_date"] == "2026-12-01"
+
+    day1 = client.get("/api/citations/spikes").json()
+    assert day1["mode"] == "ytd_velocity"
+    assert day1["snapshots"]["count"] == 1
+    assert day1["summary"]["top_velocity"] > 0
+
+    # Record a second snapshot 7 days later (+2 on 0-cited, +10 on 45->55, +13 on 95->108)
+    # PLUS a newly added DOI present ONLY in snapshot #2 (must NOT produce a fake +500 spike!)
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, doi_url, wechat_status
+            ) VALUES (
+                (SELECT id FROM journals LIMIT 1), 'The Innovation', 'XINN', 99, 5, 1,
+                '2024-01-01', 2024, 1, 0, 'Newly Backfilled Historical Paper',
+                'Newly Backfilled Historical Paper', 'Article', 'Original Research',
+                '10.1016/j.xinn.2024.999999', 'https://doi.org/10.1016/j.xinn.2024.999999', 'promoted'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO publication_citations (
+                doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
+                countries_json, institutions_json, authors_json, is_international, is_multi_country, matched, synced_at
+            ) VALUES (
+                '10.1016/j.xinn.2024.999999', 'https://openalex.org/W9999', 500, '{"2026": 200}', 5.0,
+                '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-08 00:00:00'
+            )
+            """
+        )
+        # Copy snapshot #1 DOIs to 2026-12-08 and apply gains on the 3 test papers + backfilled DOI
+        conn.execute(
+            """
+            INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count)
+            SELECT '2026-12-08', doi, cited_by_count FROM citation_snapshots WHERE snapshot_date = '2026-12-01'
+            """
+        )
+        conn.execute(
+            "UPDATE citation_snapshots SET cited_by_count = 2 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2026.200001'"
+        )
+        conn.execute(
+            "UPDATE citation_snapshots SET cited_by_count = 55 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2026.200002'"
+        )
+        conn.execute(
+            "UPDATE citation_snapshots SET cited_by_count = 108 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2025.200003'"
+        )
+        conn.execute(
+            "INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count) VALUES ('2026-12-08', '10.1016/j.xinn.2024.999999', 500)"
+        )
+
+    sp = client.get("/api/citations/spikes?window=7d").json()
+    assert sp["mode"] == "snapshot_delta"
+    assert sp["snapshots"]["count"] == 2
+    assert sp["snapshots"]["baseline_date"] == "2026-12-01"
+    assert sp["snapshots"]["latest_date"] == "2026-12-08"
+    assert sp["snapshots"]["actual_days"] == 7
+    assert sp["total"] == 3
+    assert sp["summary"]["total_new_citations"] == 25  # 13 + 10 + 2
+    assert sp["summary"]["milestones_crossed"] == 3
+    assert sp["summary"]["top_mover_delta"] == 13
+
+    by_doi = {item["doi"]: item for item in sp["items"]}
+    assert "10.1016/j.xinn.2024.999999" not in by_doi
+    assert by_doi["10.1016/j.xinn.2025.200003"]["delta"] == 13
+    assert by_doi["10.1016/j.xinn.2025.200003"]["milestone"] == "crossed_100"
+    assert by_doi["10.1016/j.xinn.2026.200002"]["delta"] == 10
+    assert by_doi["10.1016/j.xinn.2026.200002"]["milestone"] == "crossed_50"
+    assert by_doi["10.1016/j.xinn.2026.200001"]["delta"] == 2
+    assert by_doi["10.1016/j.xinn.2026.200001"]["milestone"] == "first_cited"
+
+
+def test_internal_hot_topics_parsing_and_analytics(tmp_path: Path) -> None:
+    """Verify primary_topic parsing and exact /api/citations/topics aggregation & sorting."""
+    parsed = _parse_openalex_work(
+        {
+            "id": "https://openalex.org/W555",
+            "doi": "https://doi.org/10.1016/j.xinn.2026.555",
+            "cited_by_count": 12,
+            "primary_topic": {
+                "id": "https://openalex.org/T99",
+                "display_name": "LLM Reasoning",
+                "field": {"display_name": "Computer Science"},
+            },
+            "authorships": [],
+        }
+    )
+    assert parsed is not None
+    assert parsed["topic_id"] == "https://openalex.org/T99"
+    assert parsed["topic_name"] == "LLM Reasoning"
+    assert parsed["field_name"] == "Computer Science"
+
+    db_path = tmp_path / "topics.db"
+    _seed_sample_db(db_path)
+
+    with get_connection(db_path) as conn:
+        # Assign topics across existing 6 papers cleanly
+        conn.execute(
+            "UPDATE publication_citations SET topic_id = 'https://openalex.org/T_AI', topic_name = 'AI Agents', field_name = 'Computer Science' WHERE doi IN ('10.1016/j.xinn.2023.100001', '10.1016/j.xinn.2024.100003')"
+        )
+        conn.execute(
+            "UPDATE publication_citations SET topic_id = 'https://openalex.org/T_BIO', topic_name = 'Spatial Genomics', field_name = 'Biochemistry' WHERE doi IN ('10.1016/j.xinn.2023.100002', '10.1016/j.xinn.2024.100004', '10.1016/j.xinn.2024.100005')"
+        )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    resp = client.get("/api/citations/topics?sort_by=papers").json()
+    assert resp["topics_synced"] is True
+    assert resp["summary"]["total_topics"] == 2
+    assert resp["topics"][0]["topic_name"] == "Spatial Genomics"
+    assert resp["topics"][0]["papers"] == 3
+    assert resp["topics"][0]["total_citations"] == 35  # 20 + 10 + 5
+
+    by_cites = client.get("/api/citations/topics?sort_by=cites_ytd").json()
+    assert by_cites["topics"][0]["topic_name"] == "AI Agents"
+    assert by_cites["topics"][0]["cites_ytd"] == 17  # 5 + 12
+
+    filtered = client.get("/api/citations/topics?q=spatial").json()
+    assert len(filtered["topics"]) == 1
+    assert filtered["topics"][0]["topic_name"] == "Spatial Genomics"

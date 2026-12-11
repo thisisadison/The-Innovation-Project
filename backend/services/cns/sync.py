@@ -237,6 +237,137 @@ def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     return specs
 
 
+def _build_global_topic_window_specs(today: date) -> dict[str, dict[str, str]]:
+    """Build rolling equal-length window specs (3m/6m/12m) for global peer-reviewed topics."""
+    specs: dict[str, dict[str, str]] = {}
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+        end_cur = today
+        start_cur = today - timedelta(days=days)
+        end_prev = start_cur - timedelta(days=1)
+        start_prev = end_prev - timedelta(days=days)
+        specs[code] = {
+            "recent_filter": f"from_publication_date:{start_cur.isoformat()},to_publication_date:{end_cur.isoformat()}",
+            "prior_filter": f"from_publication_date:{start_prev.isoformat()},to_publication_date:{end_prev.isoformat()}",
+            "period_start": start_cur.isoformat(),
+            "period_end": end_cur.isoformat(),
+            "prior_start": start_prev.isoformat(),
+            "prior_end": end_prev.isoformat(),
+        }
+    return specs
+
+
+def _fetch_global_hot_topics(
+    *,
+    window: str = "6m",
+    api_key: str | None,
+    email: str | None,
+    ref_date: date | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Fetch all-science OpenAlex topic counts & share-momentum (lag-adjusted) for a rolling window."""
+    today = ref_date or datetime.now(timezone.utc).date()
+    spec = _build_global_topic_window_specs(today)[window]
+
+    recent_params = {
+        "filter": f"{spec['recent_filter']},{PEER_REVIEWED_FILTER}",
+        "group_by": "primary_topic.id",
+        "per-page": 200,
+    }
+    prior_params = {
+        "filter": f"{spec['prior_filter']},{PEER_REVIEWED_FILTER}",
+        "group_by": "primary_topic.id",
+        "per-page": 200,
+    }
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_recent = pool.submit(_oa_get, OPENALEX_WORKS_URL, recent_params, api_key=api_key, email=email)
+        f_prior = pool.submit(_oa_get, OPENALEX_WORKS_URL, prior_params, api_key=api_key, email=email)
+        recent_payload = f_recent.result()
+        prior_payload = f_prior.result()
+
+    total_recent = int((recent_payload.get("meta") or {}).get("count") or 0)
+    total_prev = int((prior_payload.get("meta") or {}).get("count") or 0)
+
+    prev_map = {
+        str(g["key"]): int(g["count"])
+        for g in (prior_payload.get("group_by") or [])
+        if g.get("key")
+    }
+
+    candidates: list[dict[str, Any]] = []
+    for g in recent_payload.get("group_by") or []:
+        tid = str(g.get("key") or "")
+        tname = str(g.get("key_display_name") or "").strip()
+        if not tid or not tname:
+            continue
+        r_cnt = int(g["count"])
+        p_cnt = prev_map.get(tid, 0)
+        r_share = (r_cnt / total_recent) if total_recent > 0 else 0.0
+        p_share = (p_cnt / total_prev) if total_prev > 0 else 0.0
+        share_mom = (
+            round(((r_share - p_share) / p_share) * 100.0, 1)
+            if p_cnt >= 50 and p_share > 0
+            else None
+        )
+        candidates.append(
+            {
+                "time_window": window,
+                "topic_id": tid,
+                "topic_name": tname,
+                "recent_count": r_cnt,
+                "prev_count": p_cnt,
+                "total_recent_global": total_recent,
+                "total_prev_global": total_prev,
+                "recent_share_pct": round(r_share * 100.0, 3),
+                "share_momentum_pct": share_mom,
+            }
+        )
+
+    # Multi-metric union: top 35 by share momentum + top 35 by volume so both tabs are exact
+    selected: dict[str, dict[str, Any]] = {}
+    by_mom = sorted(
+        [c for c in candidates if c["share_momentum_pct"] is not None],
+        key=lambda x: (x["share_momentum_pct"], x["recent_count"]),
+        reverse=True,
+    )[:35]
+    by_vol = sorted(candidates, key=lambda x: x["recent_count"], reverse=True)[:35]
+    for row in [*by_mom, *by_vol]:
+        selected[row["topic_id"]] = row
+
+    chosen = list(selected.values())
+    short_ids = [r["topic_id"].rsplit("/", 1)[-1] for r in chosen]
+    topic_meta: dict[str, tuple[str | None, str | None]] = {}
+    for start in range(0, len(short_ids), 50):
+        chunk = short_ids[start : start + 50]
+        if not chunk:
+            continue
+        t_data = _oa_get(
+            "https://api.openalex.org/topics",
+            {"filter": "openalex:" + "|".join(chunk), "per-page": len(chunk), "select": "id,display_name,field,domain"},
+            api_key=api_key,
+            email=email,
+        )
+        for tm in t_data.get("results") or []:
+            tid = str(tm.get("id") or "")
+            field = (tm.get("field") or {}).get("display_name")
+            domain = (tm.get("domain") or {}).get("display_name")
+            topic_meta[tid] = (field, domain)
+
+    for row in chosen:
+        f_name, d_name = topic_meta.get(row["topic_id"], (None, None))
+        row["field_name"] = f_name or "Multidisciplinary"
+        row["domain_name"] = d_name or "Science"
+
+    meta_row = {
+        "entity": "global_topics",
+        "time_window": window,
+        "period_start": spec["period_start"],
+        "period_end": spec["period_end"],
+        "prior_start": spec["prior_start"],
+        "prior_end": spec["prior_end"],
+    }
+    return chosen, meta_row
+
+
 def _fetch_cns_topics(
     *,
     window: str = "3y",
@@ -450,7 +581,14 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             topics.extend(t_rows)
             window_meta_rows.append(t_meta)
 
-        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 85)
+        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (3m / 6m / 12m)...", 78)
+        global_topics: list[dict[str, Any]] = []
+        for g_win in ("3m", "6m", "12m"):
+            g_rows, g_meta = _fetch_global_hot_topics(window=g_win, api_key=api_key, email=email, ref_date=today)
+            global_topics.extend(g_rows)
+            window_meta_rows.append(g_meta)
+
+        _update_run_progress(db_path, run_id, "Pulling top CNS papers (3m / 6m / 12m / 2024–2026)...", 88)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
@@ -571,6 +709,22 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                 top_papers,
             )
 
+            conn.execute("DELETE FROM global_hot_topics")
+            conn.executemany(
+                """
+                INSERT INTO global_hot_topics (
+                    time_window, topic_id, topic_name, field_name, domain_name,
+                    recent_count, prev_count, total_recent_global, total_prev_global,
+                    recent_share_pct, share_momentum_pct
+                ) VALUES (
+                    :time_window, :topic_id, :topic_name, :field_name, :domain_name,
+                    :recent_count, :prev_count, :total_recent_global, :total_prev_global,
+                    :recent_share_pct, :share_momentum_pct
+                )
+                """,
+                global_topics,
+            )
+
             conn.execute("DELETE FROM cns_window_meta")
             conn.executemany(
                 """
@@ -597,6 +751,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "status": "completed",
             "journals_synced": len(journal_metas),
             "topics_synced": len(topics),
+            "global_topics_synced": len(global_topics),
             "top_papers_synced": len(top_papers),
         }
     except Exception as exc:

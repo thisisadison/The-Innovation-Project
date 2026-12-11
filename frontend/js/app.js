@@ -93,6 +93,12 @@
     categoryData: null,
     leftJournalMode: "ranking",
     rightJournalMode: "mix_pct",
+    collectionsView: "vcs",
+    internalTopics: {
+      sortBy: "cites_ytd",
+      field: "",
+      q: "",
+    },
     catalogView: "papers",
     wechatData: null,
     wechatQueueMode: "pending",
@@ -115,6 +121,8 @@
     citGeoAuthorSort: "avg_citations",
     citGeoAuthorMinPapers: 3,
     citPaperState: {
+      mode: "spikes",
+      window: "7d",
       q: "",
       category: "",
       internationalOnly: false,
@@ -154,7 +162,10 @@
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
     cnsFrontiersFilters: {
+      scope: "cns",
       window: "12m",
+      globalWindow: "6m",
+      globalSort: "momentum",
       journal: "ALL",
       field: "",
       onlyWhitespace: false,
@@ -880,6 +891,43 @@
       });
     });
 
+    // Collections sub-view toggle (Virtual Collections vs. Internal Trending Topics)
+    $$("#collections-view-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextView = btn.dataset.view || "vcs";
+        if (nextView === state.collectionsView) return;
+        $$("#collections-view-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.collectionsView = nextView;
+        $("#collections-vc-view").hidden = nextView !== "vcs";
+        $("#collections-topics-view").hidden = nextView !== "topics";
+        loadCollectionsPanel();
+      });
+    });
+
+    $$("#internal-topics-sort-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#internal-topics-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.internalTopics.sortBy = btn.dataset.sort || "cites_ytd";
+        loadInternalTopicsPanel();
+      });
+    });
+
+    let intTopicsSearchTimer = null;
+    $("#internal-topics-search").addEventListener("input", (e) => {
+      clearTimeout(intTopicsSearchTimer);
+      intTopicsSearchTimer = setTimeout(() => {
+        state.internalTopics.q = e.target.value;
+        loadInternalTopicsPanel();
+      }, 240);
+    });
+
+    $("#internal-topics-field").addEventListener("change", (e) => {
+      state.internalTopics.field = e.target.value;
+      loadInternalTopicsPanel();
+    });
+
     // Catalog inline toggle
     $$("#catalog-view-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1002,6 +1050,25 @@
         btn.classList.add("active");
         state.citDriverWcStat = btn.dataset.stat;
         if (state.citDriversData) renderCitDriverWechatChart(state.citDriversData);
+      });
+    });
+
+    $$("#cit-paper-mode-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cit-paper-mode-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citPaperState.mode = btn.dataset.mode || "spikes";
+        state.citPaperState.page = 1;
+        loadCitTopPapers();
+      });
+    });
+    $$("#cit-spike-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cit-spike-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citPaperState.window = btn.dataset.window || "7d";
+        state.citPaperState.page = 1;
+        loadCitTopPapers();
       });
     });
 
@@ -2031,8 +2098,16 @@
     });
   }
 
-  // ==================== VIEW 3: COLLECTIONS ====================
+  // ==================== VIEW 3: COLLECTIONS & INTERNAL TRENDING TOPICS ====================
   async function loadCollectionsPanel() {
+    const isTopics = state.collectionsView === "topics";
+    $("#collections-vc-view").hidden = isTopics;
+    $("#collections-topics-view").hidden = !isTopics;
+    if (isTopics) {
+      await loadInternalTopicsPanel();
+      return;
+    }
+
     const data = await apiGet("/api/dashboard/collections", buildFilterParams());
     if (window.I18N.lang === "zh") {
       const untranslatedVcs = (data.collections || []).filter((v) => !v.name_zh).map((v) => v.name_en);
@@ -2126,6 +2201,155 @@
         },
       ],
     }, true);
+  }
+
+  async function loadInternalTopicsPanel() {
+    const p = buildFilterParams();
+    p.set("sort_by", state.internalTopics.sortBy || "cites_ytd");
+    if (state.internalTopics.field) p.set("field", state.internalTopics.field);
+    if (state.internalTopics.q) p.set("q", state.internalTopics.q);
+
+    const data = await apiGet("/api/citations/topics", p);
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const toTranslate = [
+        ...(data.fields || []),
+        ...(data.topics || []).slice(0, 60).map((r) => r.topic_name),
+        data.summary?.top_ytd_topic,
+        data.summary?.fastest_topic,
+      ].filter(Boolean);
+      if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
+    }
+
+    $("#internal-topics-sync-hint").hidden = Boolean(data.topics_synced);
+
+    const fSel = $("#internal-topics-field");
+    const curF = state.internalTopics.field;
+    fSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
+    fSel.value = curF;
+
+    const ytdYr = data.years?.ytd_year || 2026;
+    const s = data.summary || {};
+    $("#th-int-topic-ytd").textContent = t("thYtdCites", ytdYr);
+    $("#internal-topics-count").textContent = t("internalTopicsShowing", fmtNum(s.total_topics || 0));
+
+    const topYtdLbl = s.top_ytd_topic ? window.I18N.dyn(s.top_ytd_topic) : "—";
+    const fastLbl = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
+    const kpiBox = $("#internal-topics-kpis");
+    kpiBox.innerHTML = `
+      <div class="kpi-card kpi-card-featured">
+        <div class="kpi-label"><span>${esc(t("kpiIntTopYtd"))}</span><span class="kpi-chip">${fmtNum(s.top_ytd_cites || 0)} (${ytdYr})</span></div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.top_ytd_topic || "")}">${esc(topYtdLbl)}</div>
+        <div class="kpi-sub">${esc(t("kpiIntTopicsSub", fmtNum(s.cross_journal_topics || 0)))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiIntTopicsTotal"))}</span><span class="kpi-chip chip-blue">OpenAlex</span></div>
+        <div class="kpi-value" data-count-to="${s.total_topics || 0}" data-count-decimals="0">${fmtNum(s.total_topics || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiIntTopicsSub", fmtNum(s.cross_journal_topics || 0)))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiIntFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_growth_pct !== null && s.fastest_growth_pct !== undefined ? `${s.fastest_growth_pct >= 0 ? "+" : ""}${s.fastest_growth_pct}%` : "—"}</span></div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.fastest_topic || "")}">${esc(fastLbl)}</div>
+        <div class="kpi-sub">${esc(t("kpiIntFastestSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiIntCoverage"))}</span><span class="kpi-chip chip-sky">2+</span></div>
+        <div class="kpi-value">${fmtNum(s.cross_journal_topics || 0)} / ${fmtNum(s.total_topics || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiIntCoverageSub"))}</div>
+      </div>
+    `;
+    animateCounters(kpiBox);
+
+    const sortKey = state.internalTopics.sortBy || "cites_ytd";
+    const fieldMap = {
+      cites_ytd: "cites_ytd",
+      recent_12m: "recent_12m_papers",
+      avg_citations: "avg_citations",
+      papers: "papers",
+    };
+    const metricKey = fieldMap[sortKey] || "cites_ytd";
+    const axisLabelMap = {
+      cites_ytd: t("thYtdCites", ytdYr),
+      recent_12m: t("thRecent12mPapers"),
+      avg_citations: t("axisAvgCites"),
+      papers: t("axisPapers"),
+    };
+    const top15 = (data.topics || []).slice(0, 15).reverse();
+    getChart("chart-internal-topics").setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const r = top15[items[0].dataIndex];
+          if (!r) return "";
+          const lbl = window.I18N.dyn(r.topic_name);
+          const sub = isZh && lbl !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
+          return `<strong>${esc(lbl)}</strong>${sub}<br/>
+            ${esc(t("thPapers"))}: <b>${fmtNum(r.papers)}</b> (${esc(t("thRecent12mPapers"))}: <b>${r.recent_12m_papers}</b>)<br/>
+            ${esc(t("thYtdCites", ytdYr))}: <b>${fmtNum(r.cites_ytd)}</b> · ${esc(t("thAvgCites"))}: <b>${r.avg_citations}</b>`;
+        },
+      },
+      toolbox: toolboxSave(`innovation_hot_topics_${sortKey}`),
+      grid: { top: 18, left: 300, right: 64, bottom: 54 },
+      xAxis: { type: "value", ...xAxisTitle(axisLabelMap[sortKey] || t("axisCitations"), 28), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      yAxis: {
+        type: "category",
+        data: top15.map((r) => window.I18N.dyn(r.topic_name)),
+        axisLabel: { fontSize: 11, color: "#1A2332", width: 280, overflow: "truncate" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 20,
+          itemStyle: { color: PALETTE.primary, borderRadius: [0, 6, 6, 0] },
+          label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: PALETTE.navy, formatter: (p) => fmtNum(p.value) },
+          data: top15.map((r) => r[metricKey] ?? 0),
+        },
+      ],
+    }, true);
+
+    const tbody = $("#table-internal-topics tbody");
+    const rows = data.topics || [];
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyInternalTopics"))}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((r) => {
+        const lbl = window.I18N.dyn(r.topic_name);
+        const showEnSub = isZh && lbl !== r.topic_name;
+        const jBadges = (r.journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ${jc === "XINN" ? "flagship" : ""}" style="font-size:10px;padding:1px 5px;margin-right:3px;">${esc(jc)}</span>`)
+          .join("");
+        const extraJ = (r.journals || []).length > 3 ? `<span class="tag">+${r.journals.length - 3}</span>` : "";
+        let trendHtml = `<span style="color:#94a3b8">—</span>`;
+        if (r.growth_pct !== null) {
+          trendHtml = `<span class="kpi-chip ${r.growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${r.growth_pct >= 0 ? "+" : ""}${r.growth_pct}%</span>`;
+        } else if (r.is_new_surge) {
+          trendHtml = `<span class="tag tag-promoted">${esc(t("newSurgeBadge"))}</span>`;
+        }
+        return `
+          <tr>
+            <td>
+              <strong>${esc(lbl)}</strong>
+              ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
+            </td>
+            <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
+            <td>${jBadges}${extraJ}</td>
+            <td class="num"><strong>${fmtNum(r.papers)}</strong></td>
+            <td class="num">${fmtNum(r.recent_12m_papers)}</td>
+            <td class="num">${trendHtml}</td>
+            <td class="num"><span class="cite-count-pill ${r.cites_ytd >= 100 ? "high" : ""}">${fmtNum(r.cites_ytd)}</span></td>
+            <td class="num">${r.avg_citations}</td>
+            <td class="num">${fmtNum(r.total_citations)}</td>
+          </tr>
+        `;
+      })
+      .join("");
   }
 
   // ==================== VIEW 5: PROMOTION -> WECHAT ====================
@@ -2907,25 +3131,78 @@
     }, true);
   }
 
-  // ==================== VIEW 7: CITATIONS -> TOP CITED PAPERS ====================
+  // ==================== VIEW 7: CITATIONS -> TOP CITED PAPERS & SPIKES ====================
+  function _milestoneBadgeHtml(milestone) {
+    if (!milestone) return "";
+    const keyMap = {
+      crossed_100: "milestone100",
+      crossed_50: "milestone50",
+      first_cited: "milestoneFirst",
+    };
+    const key = keyMap[milestone];
+    if (!key) return "";
+    return `<span class="milestone-badge ${esc(milestone)}">${esc(t(key))}</span>`;
+  }
+
   async function loadCitTopPapers() {
+    const mode = state.citPaperState.mode || "spikes";
+    const isSpikes = mode === "spikes";
     const p = buildFilterParams();
+    if (isSpikes) p.set("window", state.citPaperState.window || "7d");
     if (state.citPaperState.q) p.set("q", state.citPaperState.q);
     if (state.citPaperState.category) p.set("category", state.citPaperState.category);
     if (state.citPaperState.internationalOnly) p.set("international_only", "true");
     p.set("page", String(state.citPaperState.page));
     p.set("page_size", String(state.citPaperState.pageSize));
 
-    const data = await apiGet("/api/citations/top-papers", p);
-    $("#th-top-ytd-cites").textContent = t("thYtdCites", data.years?.ytd_year || 2026);
-    $("#cit-paper-count-label").textContent = t("citShowing", data.items.length, fmtNum(data.total));
+    const data = await apiGet(isSpikes ? "/api/citations/spikes" : "/api/citations/top-papers", p);
+    const ytdYr = data.years?.ytd_year || 2026;
+    const isDeltaMode = isSpikes && data.mode === "snapshot_delta";
+    const isVelocityMode = isSpikes && data.mode === "ytd_velocity";
+
+    $("#cit-spike-window-toggle").hidden = !isDeltaMode;
+    const bannerEl = $("#cit-spikes-banner");
+    if (isDeltaMode) {
+      const snaps = data.snapshots || {};
+      const sum = data.summary || {};
+      bannerEl.hidden = false;
+      bannerEl.textContent = t(
+        "spikesBannerDelta",
+        snaps.baseline_date,
+        snaps.latest_date,
+        snaps.actual_days,
+        fmtNum(sum.spiking_papers || 0),
+        fmtNum(sum.total_new_citations || 0),
+        fmtNum(sum.milestones_crossed || 0)
+      );
+      $("#th-top-ytd-cites").textContent = t("thSpikeGain");
+      const span = `${snaps.baseline_date} → ${snaps.latest_date}`;
+      $("#cit-paper-count-label").textContent = t(
+        "citSpikesShowing",
+        data.items.length,
+        fmtNum(data.total),
+        fmtNum(sum.total_new_citations || 0),
+        span
+      );
+    } else if (isVelocityMode) {
+      const snaps = data.snapshots || {};
+      bannerEl.hidden = false;
+      bannerEl.textContent = t("spikesBannerDay1", snaps.latest_date || "", Boolean(snaps.auto_sync_enabled));
+      $("#th-top-ytd-cites").textContent = t("thYtdVelocity", ytdYr);
+      $("#cit-paper-count-label").textContent = t("citVelocityShowing", data.items.length, fmtNum(data.total), ytdYr);
+    } else {
+      bannerEl.hidden = true;
+      $("#th-top-ytd-cites").textContent = t("thYtdCites", ytdYr);
+      $("#cit-paper-count-label").textContent = t("citShowing", data.items.length, fmtNum(data.total));
+    }
+
     $("#cit-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
     $("#cit-paper-prev").disabled = data.page <= 1;
     $("#cit-paper-next").disabled = data.page >= data.pages;
 
     const tbody = $("#table-top-cited tbody");
     if (!data.items.length) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyTopCited"))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t(isDeltaMode ? "emptySpikes" : "emptyTopCited"))}</td></tr>`;
       return;
     }
 
@@ -2943,6 +3220,16 @@
         const extraCountries = (r.countries || []).length > 4 ? `<span class="tag">+${r.countries.length - 4}</span>` : "";
         const instLine = (r.institutions || []).slice(0, 2).join(" · ");
         const zhSub = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
+        const milestoneHtml = isDeltaMode ? _milestoneBadgeHtml(r.milestone) : "";
+
+        let metricCellHtml = fmtNum(r.cites_ytd_year);
+        if (isDeltaMode) {
+          const pctSub = r.delta_pct !== null ? ` (+${r.delta_pct}%)` : "";
+          metricCellHtml = `<span class="spike-delta-pill">+${fmtNum(r.delta)}</span><div class="spike-velocity-sub">${r.cites_per_day}${esc(t("perDayUnit"))}${esc(pctSub)}</div>`;
+        } else if (isVelocityMode) {
+          metricCellHtml = `<span class="spike-delta-pill">${r.cites_per_month}${esc(t("perMonthUnit"))}</span><div class="spike-velocity-sub">${fmtNum(r.cites_ytd_year)} (${ytdYr})</div>`;
+        }
+
         return `
           <tr>
             <td class="num" style="color:#6c7d99;font-weight:700;">${r.rank}</td>
@@ -2955,14 +3242,14 @@
             </td>
             <td>
               <div class="pub-title">
-                ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
+                ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}${milestoneHtml}
               </div>
               ${zhSub ? `<div class="pub-zh">${esc(zhSub)}</div>` : ""}
               ${instLine ? `<div class="pub-inst">${esc(instLine)}</div>` : ""}
             </td>
             <td style="white-space:nowrap"><span class="tag">${esc(r.category)}</span></td>
             <td><div class="tag-list">${regionTags}${extraCountries || (!regionTags ? `<span style="color:#94a3b8">—</span>` : "")}</div></td>
-            <td class="num">${fmtNum(r.cites_ytd_year)}</td>
+            <td class="num">${metricCellHtml}</td>
             <td class="num"><span class="cite-count-pill ${r.cited_by_count >= 100 ? "high" : ""}">${fmtNum(r.cited_by_count)}</span></td>
           </tr>
         `;
@@ -3762,13 +4049,41 @@
       });
     });
 
-    // Frontiers filters
+    // Frontiers filters (CNS vs. Global Science)
+    $$("#cns-fr-scope-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextScope = btn.dataset.scope || "cns";
+        if (nextScope === state.cnsFrontiersFilters.scope) return;
+        $$("#cns-fr-scope-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsFrontiersFilters.scope = nextScope;
+        state.cnsFrontiersFilters.field = "";
+        loadCnsFrontiersPanel();
+      });
+    });
     $$("#cns-fr-window-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#cns-fr-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.cnsFrontiersFilters.window = btn.dataset.window || "12m";
         state.cnsFrontiersFilters.field = "";
+        loadCnsFrontiersPanel();
+      });
+    });
+    $$("#cns-global-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-global-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsFrontiersFilters.globalWindow = btn.dataset.window || "6m";
+        state.cnsFrontiersFilters.field = "";
+        loadCnsFrontiersPanel();
+      });
+    });
+    $$("#cns-global-sort-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cns-global-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cnsFrontiersFilters.globalSort = btn.dataset.sort || "momentum";
         loadCnsFrontiersPanel();
       });
     });
@@ -4107,8 +4422,26 @@
     }
   }
 
-  // ==================== VIEW 11: CNS -> RESEARCH FRONTIERS ====================
+  // ==================== VIEW 11: CNS -> RESEARCH FRONTIERS & GLOBAL SCIENCE ====================
   async function loadCnsFrontiersPanel() {
+    const isGlobal = state.cnsFrontiersFilters.scope === "global";
+    $("#cns-fr-window-toggle").hidden = isGlobal;
+    $("#cns-global-window-toggle").hidden = !isGlobal;
+    $("#cns-fr-journal-wrap").hidden = isGlobal;
+    $("#cns-fr-journal-divider").hidden = isGlobal;
+    $("#cns-global-sort-toggle").hidden = !isGlobal;
+    $("#cns-fr-whitespace-lbl").textContent = isGlobal ? t("chkGlobalGaps") : t("cnsChkWhitespace");
+
+    if (isGlobal) {
+      await loadGlobalHotTopicsPanel();
+      return;
+    }
+
+    $("#cns-fr-topics-desc").textContent = t("cardCnsTopicsDesc");
+    $("#cns-fr-table-title").textContent = t("cardCnsTopicsTableTitle");
+    $("#cns-fr-th-split").textContent = "Cell / Nature / Science";
+    $("#cns-fr-th-cov").textContent = t("thXinnCov");
+
     const win = state.cnsFrontiersFilters.window || "12m";
     const p = new URLSearchParams({
       window: win,
@@ -4230,6 +4563,170 @@
             <td class="num">${gHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
             <td class="num"><strong>${r.xinn_count}</strong></td>
+            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadGlobalHotTopicsPanel() {
+    const win = state.cnsFrontiersFilters.globalWindow || "6m";
+    const sortBy = state.cnsFrontiersFilters.globalSort || "momentum";
+    const p = new URLSearchParams({
+      window: win,
+      sort_by: sortBy,
+      only_gaps: String(state.cnsFrontiersFilters.onlyWhitespace),
+    });
+    if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
+
+    const data = await apiGet("/api/cns/global-topics", p);
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const toTranslate = [
+        ...(data.fields || []),
+        ...(data.topics || []).map((r) => r.topic_name),
+        data.summary?.fastest_topic,
+      ].filter(Boolean);
+      if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
+    }
+
+    const winLblKey = `segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`;
+    const winLbl = t(winLblKey);
+    $("#cns-fr-topics-title").textContent = t("cardGlobalTopicsTitle", winLbl);
+    $("#cns-fr-topics-desc").textContent = t("cardGlobalTopicsDesc");
+    $("#cns-fr-table-title").textContent = t("cardGlobalTableTitle");
+    $("#cns-fr-table-desc").textContent = t("cardGlobalTableDesc");
+    $("#cns-fr-th-recent").textContent = t("thGlobalPapers", winLbl);
+    $("#cns-fr-th-growth").textContent = t("thGlobalMomentum");
+    $("#cns-fr-th-split").textContent = t("thGlobalShare");
+    $("#cns-fr-th-cov").textContent = t("thInnPortfolio");
+
+    const fSel = $("#cns-fr-field");
+    const curF = state.cnsFrontiersFilters.field;
+    fSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
+    fSel.value = curF;
+
+    const s = data.summary || {};
+    const fastLbl = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
+    const meta = data.window_meta;
+    const spanSub = meta?.prior_start && meta?.period_end
+      ? t("kpiGlFastestSub", meta.prior_start, meta.period_end)
+      : t("kpiGlFastestSub", winLbl, "Now");
+
+    const kpiBox = $("#cns-frontiers-kpis");
+    kpiBox.innerHTML = `
+      <div class="kpi-card kpi-card-featured">
+        <div class="kpi-label"><span>${esc(t("kpiGlGaps"))}</span><span class="kpi-chip">${esc(t("kpiGlGapsTag"))}</span></div>
+        <div class="kpi-value" data-count-to="${s.gap_count || 0}" data-count-decimals="0">${fmtNum(s.gap_count || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiGlGapsSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiGlSurging"))}</span><span class="kpi-chip chip-blue">${esc(winLbl)}</span></div>
+        <div class="kpi-value" data-count-to="${s.total_topics || 0}" data-count-decimals="0">${fmtNum(s.total_topics || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiGlSurgingSub", fmtNum(s.total_recent_global || 0)))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiGlFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_momentum_pct !== null && s.fastest_momentum_pct !== undefined ? `${s.fastest_momentum_pct >= 0 ? "+" : ""}${s.fastest_momentum_pct}%` : "—"}</span></div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.fastest_topic || "")}">${esc(fastLbl)}</div>
+        <div class="kpi-sub">${esc(spanSub)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiGlCovered"))}</span><span class="kpi-chip chip-sky">${esc(t("kpiGlCoveredTag"))}</span></div>
+        <div class="kpi-value">${s.covered_count || 0} / ${s.total_topics || 0}</div>
+        <div class="kpi-sub">${esc(t("kpiGlCoveredSub"))}</div>
+      </div>
+    `;
+    animateCounters(kpiBox);
+
+    const useVol = sortBy === "volume";
+    const chartRows = (data.topics || []).filter((r) => useVol || r.share_momentum_pct !== null);
+    const top15 = chartRows.slice(0, 15).reverse();
+    getChart("chart-cns-topics").setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const r = top15[items[0].dataIndex];
+          if (!r) return "";
+          const lbl = window.I18N.dyn(r.topic_name);
+          const sub = isZh && lbl !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
+          const momTxt = r.share_momentum_pct !== null ? `${r.share_momentum_pct >= 0 ? "+" : ""}${r.share_momentum_pct}%` : "—";
+          return `<strong>${esc(lbl)}</strong>${sub}<br/>
+            ${esc(t("thGlobalPapers", winLbl))}: <b>${fmtNum(r.recent_count)}</b> (prev: ${fmtNum(r.prev_count)})<br/>
+            ${esc(t("thGlobalMomentum"))}: <b>${momTxt}</b> · ${esc(t("thGlobalShare"))}: <b>${r.recent_share_pct}%</b><br/>
+            ${esc(t("thInnPortfolio"))}: <b>${r.innovation_papers}</b> ${esc(t("papersUnit"))}`;
+        },
+      },
+      toolbox: toolboxSave(`global_science_hot_topics_${win}_${sortBy}`),
+      grid: { top: 18, left: 300, right: 68, bottom: 54 },
+      xAxis: {
+        type: "value",
+        ...xAxisTitle(useVol ? t("axisGlobalPapers") : t("axisGlobalMomentumPct"), 28),
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { formatter: useVol ? "{value}" : "{value}%", color: "#6C7D99" },
+      },
+      yAxis: {
+        type: "category",
+        data: top15.map((r) => window.I18N.dyn(r.topic_name)),
+        axisLabel: { fontSize: 11, color: "#1A2332", width: 280, overflow: "truncate" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 20,
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 11,
+            fontWeight: 700,
+            color: PALETTE.navy,
+            formatter: (p) => (useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+          },
+          data: top15.map((r) => ({
+            value: useVol ? r.recent_count : r.share_momentum_pct,
+            itemStyle: {
+              color: r.innovation_papers <= 2 ? "#D97706" : PALETTE.primary,
+              borderRadius: [0, 6, 6, 0],
+            },
+          })),
+        },
+      ],
+    }, true);
+
+    const tbody = $("#table-cns-frontiers tbody");
+    const gRows = data.topics || [];
+    if (!gRows.length && !(data.available_windows || []).includes(win)) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsWindowResync"))}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = gRows
+      .map((r) => {
+        const momHtml =
+          r.share_momentum_pct === null
+            ? `<span style="color:#94a3b8">—</span>`
+            : `<span class="kpi-chip ${r.share_momentum_pct >= 0 ? "chip-blue" : "chip-rose"}">${r.share_momentum_pct >= 0 ? "+" : ""}${r.share_momentum_pct}%</span>`;
+        const tLabel = window.I18N.dyn(r.topic_name);
+        const showEnSub = isZh && tLabel !== r.topic_name;
+        const jTags = (r.innovation_journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ${jc === "XINN" ? "flagship" : ""}" style="font-size:10px;padding:1px 5px;margin-right:3px;">${esc(jc)}</span>`)
+          .join("");
+        const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
+        return `
+          <tr>
+            <td>
+              <strong>${esc(tLabel)}</strong>
+              ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
+            </td>
+            <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
+            <td class="num"><strong>${fmtNum(r.recent_count)}</strong></td>
+            <td class="num">${momHtml}</td>
+            <td class="num">${r.recent_share_pct}%</td>
+            <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
             <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
           </tr>
         `;

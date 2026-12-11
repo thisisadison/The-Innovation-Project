@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from starlette.types import Scope
 from backend.api.routers import citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
 from backend.db.database import get_connection, init_db
+from backend.services.citations.sync import start_daily_citation_scheduler, stop_daily_citation_scheduler
 from backend.services.publications.importer import import_excel_workbook
 
 
@@ -34,7 +36,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_db(settings.db_path)
     _auto_seed_default_workbook()
-    yield
+    if settings.auto_sync_daily and not os.environ.get("PYTEST_CURRENT_TEST"):
+        start_daily_citation_scheduler(settings.db_path)
+    try:
+        yield
+    finally:
+        stop_daily_citation_scheduler()
 
 
 def create_app() -> FastAPI:

@@ -31,6 +31,9 @@ class Settings:
     unpaywall_email: str | None = field(default_factory=lambda: os.getenv("UNPAYWALL_EMAIL") or None)
     openalex_api_key: str | None = field(default_factory=lambda: os.getenv("OPENALEX_API_KEY") or None)
     core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
+    auto_sync_daily: bool = field(
+        default_factory=lambda: (os.getenv("AUTO_SYNC_DAILY") or "true").strip().lower() not in {"0", "false", "no"}
+    )
     # Pluggable deterministic NMT translation settings (auto: azure -> deepl -> mymemory)
     translate_provider: str = field(default_factory=lambda: (os.getenv("TRANSLATE_PROVIDER") or "auto").strip().lower())
     azure_translator_key: str | None = field(default_factory=lambda: os.getenv("AZURE_TRANSLATOR_KEY") or None)

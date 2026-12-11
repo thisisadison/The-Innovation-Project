@@ -325,17 +325,17 @@ def _sync_collections_for_pub(
 def _upsert_citation_record(conn: sqlite3.Connection, cit: dict[str, Any] | None) -> None:
     if not cit or not cit.get("doi"):
         return
-    rec = {"authors_json": "[]", **cit}
+    rec = {"authors_json": "[]", "topic_id": None, "topic_name": None, "field_name": None, **cit}
     conn.execute(
         """
         INSERT INTO publication_citations (
             doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
-            countries_json, institutions_json, authors_json, is_international, is_multi_country,
-            matched, source, synced_at
+            countries_json, institutions_json, authors_json, topic_id, topic_name, field_name,
+            is_international, is_multi_country, matched, source, synced_at
         ) VALUES (
             :doi, :openalex_id, :cited_by_count, :counts_by_year_json, :fwci,
-            :countries_json, :institutions_json, :authors_json, :is_international, :is_multi_country,
-            :matched, :source, datetime('now')
+            :countries_json, :institutions_json, :authors_json, :topic_id, :topic_name, :field_name,
+            :is_international, :is_multi_country, :matched, :source, datetime('now')
         )
         ON CONFLICT(doi) DO UPDATE SET
             openalex_id = excluded.openalex_id,
@@ -345,6 +345,9 @@ def _upsert_citation_record(conn: sqlite3.Connection, cit: dict[str, Any] | None
             countries_json = excluded.countries_json,
             institutions_json = excluded.institutions_json,
             authors_json = excluded.authors_json,
+            topic_id = excluded.topic_id,
+            topic_name = excluded.topic_name,
+            field_name = excluded.field_name,
             is_international = excluded.is_international,
             is_multi_country = excluded.is_multi_country,
             matched = excluded.matched,

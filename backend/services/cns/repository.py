@@ -199,9 +199,25 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
 
     conn.executescript(
         """
+        CREATE TABLE IF NOT EXISTS global_hot_topics (
+            time_window TEXT NOT NULL,
+            topic_id TEXT NOT NULL,
+            topic_name TEXT NOT NULL,
+            field_name TEXT,
+            domain_name TEXT,
+            recent_count INTEGER NOT NULL DEFAULT 0,
+            prev_count INTEGER NOT NULL DEFAULT 0,
+            total_recent_global INTEGER NOT NULL DEFAULT 0,
+            total_prev_global INTEGER NOT NULL DEFAULT 0,
+            recent_share_pct REAL NOT NULL DEFAULT 0.0,
+            share_momentum_pct REAL,
+            PRIMARY KEY (time_window, topic_id)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_cns_topics_window_recent ON cns_topics(time_window, cns_recent_count DESC);
         CREATE INDEX IF NOT EXISTS idx_cns_papers_window_cites ON cns_top_papers(time_window, cited_by_count DESC);
         CREATE INDEX IF NOT EXISTS idx_cns_papers_window_journal ON cns_top_papers(time_window, journal_code, publication_year);
+        CREATE INDEX IF NOT EXISTS idx_global_topics_window ON global_hot_topics(time_window, share_momentum_pct DESC);
         """
     )
 
@@ -226,6 +242,7 @@ def get_cns_cache_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         "SELECT COALESCE(SUM(peer_reviewed_count), 0) AS cnt FROM cns_annual_metrics"
     ).fetchone()["cnt"]
     t_cnt = conn.execute("SELECT COUNT(DISTINCT topic_id) AS cnt FROM cns_topics").fetchone()["cnt"]
+    g_cnt = conn.execute("SELECT COUNT(DISTINCT topic_id) AS cnt FROM global_hot_topics").fetchone()["cnt"]
     p_cnt = conn.execute("SELECT COUNT(DISTINCT openalex_id) AS cnt FROM cns_top_papers").fetchone()["cnt"]
     has_12m_topics = conn.execute(
         "SELECT 1 FROM cns_topics WHERE time_window = '12m' LIMIT 1"
@@ -237,6 +254,7 @@ def get_cns_cache_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         "journals_count": j_row["cnt"] or 0,
         "census_papers_count": c_cnt or 0,
         "topics_count": t_cnt or 0,
+        "global_topics_count": g_cnt or 0,
         "top_papers_count": p_cnt or 0,
         "has_recency_windows": has_12m_topics and has_6m_papers,
         "last_synced_at": j_row["last_synced_at"],
