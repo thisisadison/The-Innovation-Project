@@ -69,16 +69,6 @@
           <span class="nav-text" data-i18n="pillarCitations">Impact &amp; Reach</span>
         </button>
 
-        <button class="nav-item" data-pillar="promotion">
-          <span class="nav-svg" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 2L11 13"></path>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-            </svg>
-          </span>
-          <span class="nav-text" data-i18n="pillarPromotion">Promotional Effectiveness</span>
-        </button>
-
         <button class="nav-item" data-pillar="weekly-brief">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -103,6 +93,16 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarTrends">Research Topics</span>
+        </button>
+
+        <button class="nav-item" data-pillar="promotion">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 2L11 13"></path>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarPromotion">Promotional Effectiveness</span>
         </button>
       </nav>
 
@@ -1150,32 +1150,8 @@
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-promo-reach-year"></div>
+              <p class="estif-note" id="promo-compare-note"></p>
             </div>
-          </div>
-
-          <div class="card card-elevated">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title" data-i18n="promoCardCompareTitle">WeChat-Promoted vs Not Promoted: Reach Elsewhere</h2>
-                <p class="card-desc" data-i18n="promoCardCompareDesc">All-time Altmetric figures. Editors choose what to promote, so read this as association, not proof of cause.</p>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table" id="table-promo-compare">
-                <thead>
-                  <tr>
-                    <th data-i18n="thPromoGroup">Group</th>
-                    <th class="num" data-i18n="thPromoPapersChecked">Papers Checked</th>
-                    <th class="num" data-i18n="thPromoOtherPct">Mentioned Beyond WeChat</th>
-                    <th class="num" data-i18n="thPromoMeanPlatforms">Platforms per Paper</th>
-                    <th class="num" data-i18n="thPromoMeanAttention">Avg. Attention Score</th>
-                    <th class="num has-tip" data-tip-i18n="tipPromoAttentionRank" data-i18n="thPromoAttentionRank">Attention Rank</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-            <p class="estif-note" id="promo-compare-note"></p>
           </div>
 
           <div class="card card-elevated">

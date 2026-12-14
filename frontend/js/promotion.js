@@ -139,17 +139,8 @@
       promoAxisPapers: "Papers",
       promoAxisShare: "% with mentions",
       promoTipShare: (pct, n) => `${pct}% of ${n} papers`,
-      promoCardCompareTitle: "WeChat-Promoted vs Not Promoted: Reach Elsewhere",
-      promoCardCompareDesc: "All-time Altmetric figures. Editors choose what to promote, so read this as association, not proof of cause.",
-      thPromoGroup: "Group",
-      thPromoPapersChecked: "Papers Checked",
-      thPromoOtherPct: "Mentioned Beyond WeChat",
-      thPromoMeanPlatforms: "Platforms per Paper",
-      thPromoMeanAttention: "Avg. Attention Score",
-      thPromoAttentionRank: "Attention Rank",
-      tipPromoAttentionRank:
-        "Average rank (0–100) of the Altmetric Attention Score among papers from the same journal, article group and online year. 50 = typical.",
-      promoCompareNote: (d, lo, hi) => `Attention rank, promoted minus not promoted: ${d} points (95% range ${lo} to ${hi}).`,
+      promoCompareNote: (d, lo, hi) =>
+        `Attention rank, promoted minus not promoted: ${d} points (95% range ${lo} to ${hi}). Each paper is ranked only against papers from the same journal, article type and online year. Editors choose what to promote, and Altmetric also counts the journal's own posts, so read this as association, not proof of cause.`,
       promoCompareNoteSmall: "Too few papers checked for a reliable comparison yet.",
       promoTopTitle: "Most-Discussed Papers",
       promoTopDesc: "Ranked by Altmetric Attention Score",
@@ -286,16 +277,8 @@
       promoAxisPapers: "论文数",
       promoAxisShare: "有提及占比 %",
       promoTipShare: (pct, n) => `${n} 篇中 ${pct}%`,
-      promoCardCompareTitle: "微信推送 vs 未推送：在其他平台的传播",
-      promoCardCompareDesc: "全部时间的 Altmetric 数据。推送论文由编辑挑选，请将其视为相关性，而非因果证明。",
-      thPromoGroup: "分组",
-      thPromoPapersChecked: "已查询论文",
-      thPromoOtherPct: "微信以外有提及",
-      thPromoMeanPlatforms: "篇均平台数",
-      thPromoMeanAttention: "平均关注度得分",
-      thPromoAttentionRank: "关注度排名",
-      tipPromoAttentionRank: "Altmetric 关注度得分在同期刊、同文章大类、同上线年份论文中的平均排名（0–100），50 为中等水平。",
-      promoCompareNote: (d, lo, hi) => `关注度排名（推送减未推送）：${d} 分（95% 区间 ${lo} 至 ${hi}）。`,
+      promoCompareNote: (d, lo, hi) =>
+        `关注度排名（推送减未推送）：${d} 分（95% 区间 ${lo} 至 ${hi}）。每篇论文仅与同期刊、同文章类型、同上线年份的论文比较。推送论文由编辑挑选，且 Altmetric 也统计期刊自身账号的发帖，因此应视为相关性，而非因果证明。`,
       promoCompareNoteSmall: "已查询的论文太少，暂无法可靠比较。",
       promoTopTitle: "讨论最多的论文",
       promoTopDesc: "按 Altmetric 关注度得分排序",
@@ -855,7 +838,7 @@
     renderPlatformKpis(data);
     renderReachChart(data);
     renderReachYearChart(data);
-    renderCompareTable(data);
+    renderCompareNote(data);
     renderTopTable(data);
   }
 
@@ -954,18 +937,7 @@
       );
   }
 
-  function renderCompareTable(data) {
-    const pv = data.promoted_vs_not || {};
-    const row = (label, g) => `
-      <tr>
-        <td><strong>${esc(label)}</strong></td>
-        <td class="num">${K().fmtNum(g.n || 0)}</td>
-        <td class="num">${g.with_other_platform_pct === null || g.with_other_platform_pct === undefined ? "—" : K().fmtPct(g.with_other_platform_pct)}</td>
-        <td class="num">${num(g.mean_platforms, 2)}</td>
-        <td class="num">${num(g.mean_attention)}</td>
-        <td class="num">${num(g.attention_rank)}</td>
-      </tr>`;
-    $("#table-promo-compare tbody").innerHTML = row(t("promoSeriesPromoted"), pv.promoted || {}) + row(t("promoSeriesNotPromoted"), pv.not_promoted || {});
+  function renderCompareNote(data) {
     const c = data.attention_compare || {};
     const note = $("#promo-compare-note");
     if (!data.sources_active?.altmetric) note.textContent = "";
