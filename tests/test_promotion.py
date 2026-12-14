@@ -39,7 +39,7 @@ def _seed_promo_db(db_path: Path) -> None:
 
     1-5   promoted 10 days after going online, 5 citations each
     6-10  promoted 40 days after going online, 5 citations each
-    11-18 not promoted, 1 citation each
+    11-18 not promoted (NA in the Excel), 1 citation each
     19    promoted 200 days after going online, 3 citations
     20    pending, no citations
     """
@@ -61,16 +61,17 @@ def _seed_promo_db(db_path: Path) -> None:
             else:
                 status, lag, cites = "pending", None, 0
             wechat_date = (ONLINE + timedelta(days=lag)).isoformat() if lag is not None else None
+            wechat_raw = {"promoted": (wechat_date or "").replace("-", ""), "not_promoted": "NA", "pending": "待推送"}[status]
             conn.execute(
                 """
                 INSERT INTO publications (
                     journal_id, journal_name, journal_code, sheet_row, volume, issue,
                     issue_date, issue_year, issue_month, is_planned,
-                    title_raw, title, category, macro_category, doi, doi_url, wechat_status, wechat_date
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_raw, wechat_status, wechat_date
                 ) VALUES (?, 'The Innovation', 'XINN', ?, 5, 1, '2024-05-01', 2024, 5, 0, ?, ?, 'Article',
-                          'Original Research', ?, ?, ?, ?)
+                          'Original Research', ?, ?, ?, ?, ?)
                 """,
-                (jid, i + 1, f"Paper {i}", f"Paper {i}", _doi(i), f"https://doi.org/{_doi(i)}", status, wechat_date),
+                (jid, i + 1, f"Paper {i}", f"Paper {i}", _doi(i), f"https://doi.org/{_doi(i)}", wechat_raw, status, wechat_date),
             )
             conn.execute(
                 "INSERT INTO promo_paper_dates (doi, openalex_id, online_date, cited_by_count, citing_fetched_count, "
@@ -155,6 +156,9 @@ def test_online_date_prefers_real_openalex_then_crossref_then_issue() -> None:
     assert A.resolve_online_date(placeholder, crossref, issue) == (crossref, "crossref")
     assert A.resolve_online_date(placeholder, None, issue) == (issue, "issue")
     assert A.resolve_online_date(None, None, None) == (None, "none")
+    # A paper is online by the time its issue is out: a DOI registered after the issue gives way to the issue date
+    assert A.resolve_online_date(placeholder, date(2024, 8, 4), issue) == (issue, "issue")
+    assert A.resolve_online_date(date(2024, 5, 20), crossref, issue) == (issue, "issue")
 
 
 def test_crossref_dates_read_flagship_and_sister_journals() -> None:
@@ -224,45 +228,47 @@ def test_effectiveness_skips_windows_that_have_not_finished(promo_db: Path) -> N
     assert e["overall"]["diff_pts"] is None
 
 
-# ------------------------------------------------------------------ score
-def test_score_uses_available_parts_and_needs_half_the_weight(promo_db: Path) -> None:
+def test_blank_wechat_cells_are_left_out_not_counted_as_not_promoted(promo_db: Path) -> None:
     with get_connection(promo_db) as conn:
-        res = A.get_score_table(conn, DashboardFilter(), today=TODAY, page_size=50)
-        rows = {r["doi"]: r for r in res["rows"]}
-        assert res["total"] == 11
-        assert res["available"] == {"timeliness": True, "spread": False, "attention": False, "impact": True}
-        first = rows[_doi(1)]
-        # Lags 10 (x5), 40 (x5), 200 (x1): a 10-day lag ranks 22.7 -> timeliness 77.3; impact is the 1y rank 75
-        assert first["components"]["timeliness"] == pytest.approx(77.3)
-        assert first["components"]["impact"] == 75.0
-        assert first["impact_window"] == "1y"
-        assert first["score"] == pytest.approx((77.3 + 75.0) / 2, abs=0.06)
-        assert first["score_partial"] is False  # spread and attention are not connected, so nothing is missing
-        assert res["rows"][0]["score"] >= res["rows"][-1]["score"]
-
-        # Before any citation window finishes, timeliness alone carries only half of the connected weight: unscored
-        early = A.get_score_table(conn, DashboardFilter(), today=date(2024, 3, 1))
-        assert all(r["score"] is None for r in early["rows"])
-
-        # Impact only (timeliness weight 0, social sources not connected): scored on impact alone, not partial
-        impact_only = A.get_score_table(
-            conn, DashboardFilter(), weights={"timeliness": 0, "spread": 25, "attention": 25, "impact": 25}, today=TODAY,
-            page_size=50,
-        )
-        r_imp = next(r for r in impact_only["rows"] if r["doi"] == _doi(1))
-        assert r_imp["score"] == 75.0 and r_imp["score_partial"] is False
-
-        # Timeliness only: carries all the weight, so the score is the timeliness part
-        res_t = A.get_score_table(
-            conn, DashboardFilter(), weights={"timeliness": 100, "spread": 0, "attention": 0, "impact": 0}, today=TODAY,
-            page_size=50,
-        )
-        r1 = next(r for r in res_t["rows"] if r["doi"] == _doi(1))
-        assert r1["score"] == r1["components"]["timeliness"]
-        assert r1["score_partial"] is False
+        conn.execute("UPDATE publications SET wechat_raw = NULL WHERE title IN ('Paper 11', 'Paper 12', 'Paper 13', 'Paper 14')")
+        e = A.get_effectiveness(conn, DashboardFilter(), window="3m", today=TODAY)
+    cov, o = e["coverage"], e["overall"]
+    assert (cov["not_promoted"], cov["blank_wechat"], cov["pending"]) == (4, 4, 1)
+    # Blank papers still count as similar papers when ranking, so everyone's rank is unchanged
+    assert (o["not_promoted_n"], o["not_promoted_mean_pct"], o["diff_pts"]) == (4, 25.0, 50.0)
 
 
-def test_score_and_platforms_come_from_altmetric(promo_db: Path) -> None:
+def test_conflicting_dates_are_left_out_and_listed(promo_db: Path) -> None:
+    def set_wechat(title: str, raw: str | None, stored: str | None) -> None:
+        conn.execute("UPDATE publications SET wechat_raw = ?, wechat_date = ? WHERE title = ?", (raw, stored, title))
+
+    with get_connection(promo_db) as conn:
+        set_wechat("Paper 1", "20231216", "2023-12-16")  # 30 days before going online: one of the dates is wrong
+        set_wechat("Paper 2", "202403", "2024-03")  # month but no day
+        set_wechat("Paper 3", "Paper 3 headline", None)  # not a date
+        set_wechat("Paper 4", "20990101", "2099-01-01")  # in the future
+        set_wechat("Paper 5", "20240105", "2024-01-05")  # 10 days early: within the tolerance, still promoted
+        e = A.get_effectiveness(conn, DashboardFilter(), window="3m", today=TODAY)
+    cov, o = e["coverage"], e["overall"]
+    assert (cov["finished"], cov["eligible"], cov["date_problems"]) == (20, 16, 4)
+    accounted = ("promoted_in_window", "not_promoted", "promoted_later", "blank_wechat", "pending", "date_problems", "too_small_to_rank")
+    assert sum(cov[k] for k in accounted) == cov["finished"]  # every paper is either compared or left out for a reason
+    problems = [(r["doi"], r["problem"]) for r in e["date_problems"]]
+    assert problems == [
+        (_doi(1), "posted_before_online"),
+        (_doi(4), "wechat_future"),
+        (_doi(2), "wechat_month_only"),
+        (_doi(3), "wechat_unreadable"),
+    ]
+    assert e["date_problems"][0]["lag_days"] == -30 and e["date_problems"][0]["wechat_raw"] == "20231216"
+    # Ranked among the 16 papers left: 5 citations ranks (10 + 3) / 16 = 81.25, 1 citation (1 + 4) / 16 = 31.25
+    assert (o["promoted_n"], o["promoted_mean_pct"], o["not_promoted_mean_pct"]) == (6, 81.2, 31.2)
+    timing = {r["bucket"]: r for r in e["timing"]}
+    assert timing["le7"]["n"] == 1 and timing["le7"]["enough_data"] is False
+    assert timing["d31_90"]["n"] == 5 and timing["d31_90"]["enough_data"] is True
+
+
+def test_platforms_come_from_altmetric(promo_db: Path) -> None:
     with get_connection(promo_db) as conn:
         conn.execute(
             "INSERT INTO promo_altmetric (doi, status, score, counts_json, readers_json, details_url, fetched_at) "
@@ -279,62 +285,16 @@ def test_score_and_platforms_come_from_altmetric(promo_db: Path) -> None:
             "INSERT INTO promo_altmetric (doi, status, score, fetched_at) VALUES (?, 'error', NULL, datetime('now'))",
             (_doi(3),),
         )
-        res = A.get_score_table(conn, DashboardFilter(), today=TODAY, page_size=50, sort="attention")
-        assert res["attention_source"] == "altmetric"
-        assert res["available"]["attention"] and res["available"]["spread"]
-        rows = {r["doi"]: r for r in res["rows"]}
-        top = res["rows"][0]
-        assert top["doi"] == _doi(1)
-        assert top["platforms"] == {"X": 3, "News": 1, "Policy": 2}
-        # 9 checked promoted papers, only paper 1 with attention: it ranks (8 + 0.5) / 9 = 94.4
-        assert top["components"]["attention"] == pytest.approx(94.4)
-        assert top["components"]["spread"] == pytest.approx(94.4)
-        assert top["score_partial"] is False
-        assert rows[_doi(2)]["components"]["attention"] == 0.0
-        assert rows[_doi(2)]["components"]["spread"] == 0.0
-        # Not checked yet (paper 3 errored, paper 4 never asked): no spread or attention, scored on the rest, partial
-        for d in (_doi(3), _doi(4)):
-            assert rows[d]["components"]["spread"] is None and rows[d]["components"]["attention"] is None
-            assert rows[d]["score"] is not None and rows[d]["score_partial"] is True
-        assert rows[_doi(2)]["score_partial"] is False
-
         plat = A.get_platforms(conn, DashboardFilter())
-    k = plat["kpis"]
-    assert (k["altmetric_checked"], k["with_other_platform"], k["with_other_platform_pct"]) == (9, 1, 11.1)
-    assert (k["social_mentions"], k["x_mentions"], k["news_mentions"], k["policy_mentions"]) == (3, 3, 1, 2)
-    assert k["mendeley_readers"] == 4 and k["altmetric_median_score"] == 12.5
-    reach = {r["platform"]: r["papers"] for r in plat["platform_reach"]}
-    assert reach == {"WeChat": 11, "X": 1, "News": 1, "Policy": 1}
-    assert plat["promoted_vs_not"]["promoted"]["n"] == 9
-    assert plat["promoted_vs_not"]["not_promoted"]["n"] == 0
-    assert plat["by_year"] == [
-        {"year": 2024, "promoted_n": 9, "promoted_pct": 11.1, "not_promoted_n": 0, "not_promoted_pct": None}
-    ]
+    assert plat["sources_active"] == {"altmetric": True}
+    assert (plat["papers"], plat["altmetric_checked"]) == (20, 9)
+    reach = {r["platform"]: (r["papers"], r["mentions"]) for r in plat["platform_reach"]}
+    assert reach == {"WeChat": (11, 11), "X": (1, 3), "News": (1, 1), "Policy": (1, 2)}
     assert [r["doi"] for r in plat["top_papers"]] == [_doi(1)]
+    assert plat["top_papers"][0]["platforms"] == {"X": 3, "Policy": 2, "News": 1}
     assert plat["top_papers"][0]["mendeley"] == 4
-
-
-def test_attention_rank_compares_within_cohort(promo_db: Path) -> None:
-    with get_connection(promo_db) as conn:
-        for i in range(1, 19):  # promoted 1-10 get attention 10, not promoted 11-18 get 2
-            conn.execute(
-                "INSERT INTO promo_altmetric (doi, status, score, counts_json, fetched_at) VALUES (?, 'ok', ?, ?, datetime('now'))",
-                (_doi(i), 10.0 if i <= 10 else 2.0, json.dumps({"cited_by_tweeters_count": 1})),
-            )
-        plat = A.get_platforms(conn, DashboardFilter())
-    # 18 checked papers in one cohort: attention 2 (x8) ranks 22.2, attention 10 (x10) ranks 72.2
-    assert plat["promoted_vs_not"]["promoted"]["attention_rank"] == pytest.approx(72.2)
-    assert plat["promoted_vs_not"]["not_promoted"]["attention_rank"] == pytest.approx(22.2)
-    assert plat["attention_compare"]["diff_pts"] == pytest.approx(50.0)
-    assert plat["attention_compare"]["enough_data"] is True
-
-
-def test_score_search_and_paging(promo_db: Path) -> None:
-    with get_connection(promo_db) as conn:
-        page2 = A.get_score_table(conn, DashboardFilter(), today=TODAY, page=2, page_size=5)
-        found = A.get_score_table(conn, DashboardFilter(), today=TODAY, q="paper 19")
-    assert page2["total"] == 11 and len(page2["rows"]) == 5
-    assert [r["doi"] for r in found["rows"]] == [_doi(19)]
+    # No promoted vs not promoted comparison: Altmetric counts the journal's own posts, so it would decide the result
+    assert not {"kpis", "promoted_vs_not", "attention_compare", "by_year"} & set(plat)
 
 
 # ------------------------------------------------------------------ sources (no network)
@@ -505,7 +465,8 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
     assert len(alt) == 20 and alt[_doi(4)] == "ok" and alt[_doi(5)] == "not_found"
     assert crossref_dates == {_doi(6): "2024-01-20"}
     assert status["latest_run"]["status"] == "completed"
-    assert (status["counts"]["altmetric_checked"], status["counts"]["altmetric_tracked"]) == (20, 1)
+    assert (status["counts"]["altmetric_checked"], status["counts"]["altmetric_mentioned"]) == (20, 1)
+    assert status["counts"]["catalog_papers"] == 20
 
 
 def test_sync_marks_altmetric_not_configured(promo_db: Path, monkeypatch) -> None:
@@ -564,16 +525,7 @@ def test_promotion_api_endpoints(promo_db: Path) -> None:
         assert resp.json()["window"] == window
     assert client.get("/api/promotion/effectiveness", params={"window": "2y"}).status_code == 422
 
-    scores = client.get(
-        "/api/promotion/scores",
-        params={"w_timeliness": 50, "w_spread": 0, "w_attention": 0, "w_impact": 50, "sort": "timeliness", "direction": "asc", "page_size": 5},
-    )
-    assert scores.status_code == 200
-    body = scores.json()
-    assert body["weights"] == {"timeliness": 50.0, "spread": 0.0, "attention": 0.0, "impact": 50.0}
-    assert body["total"] == 11 and len(body["rows"]) == 5
-    timeliness = [r["components"]["timeliness"] for r in body["rows"]]
-    assert timeliness == sorted(timeliness)
+    assert client.get("/api/promotion/scores").status_code == 404  # the per-paper score was removed
 
     plat = client.get("/api/promotion/platforms")
     assert plat.status_code == 200

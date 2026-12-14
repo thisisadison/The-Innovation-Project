@@ -6,9 +6,6 @@
   "use strict";
 
   const API = "/api/promotion";
-  const WEIGHTS_KEY = "innovation_promo_weights_v1";
-  const COMPONENTS = ["timeliness", "spread", "attention", "impact"];
-  const DEFAULT_WEIGHTS = { timeliness: 25, spread: 25, attention: 25, impact: 25 };
   const WINDOW_LABEL_KEYS = { "3m": "promoWin3m", "6m": "promoWin6m", "1y": "promoWin1y" };
 
   window.I18N.extend({
@@ -16,7 +13,7 @@
       subtabPromoEffect: "Effectiveness",
       subtabPromoPlatforms: "Platforms",
       subtabPromoWechat: "WeChat",
-      promoEffectSub: "Do promoted papers get cited more than similar unpromoted ones, and which promotions worked best?",
+      promoEffectSub: "Do papers promoted on WeChat get cited more than similar papers that weren't?",
       promoPlatformsSub: "Where the journal family's papers were shared and discussed beyond WeChat, from Altmetric",
       promoWin3m: "3 months",
       promoWin6m: "6 months",
@@ -38,38 +35,37 @@
       promoSrcAltmetric: "Altmetric",
       promoSrcNotConnected: "not connected",
       promoSrcNotSynced: "not refreshed yet",
-      promoSrcPapers: (n) => `${n} papers`,
-      promoSrcDates: (n) => `${n} dates`,
-      promoSrcTracked: (n, m) => `${n} of ${m} have mentions`,
+      promoSrcCovered: (n, m) => `${n} of ${m} papers`,
+      promoSrcMentioned: (n, m) => `${n} of ${m} papers mentioned`,
 
-      promoWindowMeta: (n, win, through, later) =>
-        `${n} papers have been online for the full ${win}. Citations counted up to ${through}.${later ? ` ${later} papers posted on WeChat after the ${win} are left out.` : ""}`,
-      promoKpiEffect: "Promotion Effect",
-      promoKpiEffectSub: (win) => `Promoted papers' average citation rank minus unpromoted papers', first ${win} online`,
+      promoWindowMeta: (n, win, through) => `${n} papers have been online for the full ${win}, with citations counted up to ${through}.`,
+      promoLeftOut: (parts) => ` Left out: ${parts}.`,
+      promoLeftSep: " · ",
+      promoLeftLater: (n, win) => `${n} posted on WeChat after the ${win}`,
+      promoLeftBlank: (n) => `${n} with a blank WeChat cell`,
+      promoLeftPending: (n) => `${n} pending`,
+      promoLeftProblems: (n) => `${n} with dates to check (listed below)`,
+      promoLeftSmall: (n) => `${n} in groups too small to rank`,
+
+      promoKpiEffect: "Citation Gap",
+      promoKpiEffectSub: (win) => `Promoted papers' average citation rank minus not-promoted papers', first ${win} online`,
       promoKpiEffectCi: (lo, hi) => `95% range ${lo} to ${hi}`,
       promoKpiEffectNoData: "Not enough papers to compare",
       promoKpiPts: " pts",
-      promoKpiPromoted: "Promoted Papers",
+      promoKpiPromoted: "Promoted on WeChat",
       promoKpiNotPromoted: "Not Promoted",
-      promoKpiRankSub: (n, med) => `Average citation rank · ${n} papers · median ${med} citations`,
-      promoKpiScore: "Average Effectiveness Score",
-      promoKpiScoreSub: (n, m) => `${n} of ${m} promoted papers scored`,
-      promoChipAttentionAltmetric: "Attention: Altmetric",
-      promoChipAttentionNone: "Altmetric not connected",
+      promoKpiPromotedSub: (n, med) => `Average citation rank · ${n} papers · median ${med} ${med === "1" ? "citation" : "citations"}`,
+      promoKpiNotPromotedSub: (n, med) => `Average citation rank · ${n} papers marked NA, / or 无 · median ${med} ${med === "1" ? "citation" : "citations"}`,
 
       promoCardJournalTitle: "Citation Rank by Journal: Promoted vs Not Promoted",
       promoCardJournalDesc: "Average citation rank (0–100) within each paper's own journal, article group and year. 50 = typical.",
       promoCardTimingTitle: "Does Posting Sooner Help?",
-      promoCardTimingDesc: "Promoted papers' average citation rank by days from going online to the WeChat post",
-      promoCardYearTitle: "Promotion Effect by Online Year",
-      promoCardYearDesc: "Average citation rank of promoted and unpromoted papers, by the year they went online",
-      promoCardScoreTitle: "Promotional Effectiveness Score by Journal",
-      promoCardScoreDesc: "Average score of promoted papers (0–100)",
+      promoCardTimingDesc: "Promoted papers' average citation rank, by days from going online to the WeChat post. Hover a bar for its 95% range.",
+      promoCardYearTitle: "Citation Gap by Online Year",
+      promoCardYearDesc: "Average citation rank of promoted and not-promoted papers, by the year they went online",
       promoSeriesPromoted: "Promoted",
       promoSeriesNotPromoted: "Not promoted",
-      promoSeriesScore: "Average score",
       promoAxisRank: "Avg. citation rank",
-      promoAxisScore: "Avg. score",
       promoTypical: "Typical (50)",
       promoTipN: (a, b) => `Promoted: ${a} papers · Not promoted: ${b} papers`,
       promoTipDiff: (d) => `Difference: ${d} pts`,
@@ -82,86 +78,63 @@
       promoTipBucket: (n, med) => `${n} papers · median ${med} citations`,
       promoNoData: "No data for this selection yet",
 
-      promoTableTitle: "Promotional Effectiveness Score by Paper",
-      promoTableDesc: "Every promoted paper, scored on timeliness, spread, attention and citation impact (weights in Settings)",
-      promoTableCount: (n) => `${n} promoted papers`,
-      promoSearchPlaceholder: "Search title, 中文标题 or DOI...",
+      promoProblemsTitle: "Papers Left Out: Dates to Check",
+      promoProblemsDesc:
+        "These papers are left out of every number above until their dates are checked. A paper posted well before its recorded online date either has a wrong WeChat date in the Excel, or was online earlier than public records show (for example as a pre-proof when a press embargo lifted). Check the Excel first.",
+      promoProblemsCount: (n) => `${n} papers`,
+      promoProblemsEmpty: "No date problems in this selection.",
       thPromoPaper: "Paper",
-      thPromoPosted: "WeChat Post",
-      thPromoScore: "Score",
-      thPromoTimeliness: "Timeliness",
-      thPromoSpread: "Spread",
-      thPromoAttention: "Attention",
-      thPromoImpact: "Citation Impact",
-      thPromoPlatforms: "Platforms",
-      tipPromoScore:
-        "Weighted average of the four parts, each 0–100 and ranked within the paper's journal, article group and year. Parts with no data for a paper are left out and the rest share their weight, as long as the rest carry more than half of it. Spread and attention count once Altmetric is connected.",
-      promoScorePartial: "Partial score: some parts have no data yet",
-      promoScoreNone: "Not scored yet: too few parts have data (usually no citation window has finished yet)",
-      tipPromoTimeliness: "How soon after going online the paper was posted on WeChat, compared with similar papers. Sooner scores higher.",
-      tipPromoSpread: "How many platforms beyond WeChat mentioned the paper (from Altmetric), then how many mentions. No mentions = 0.",
-      tipPromoAttention: "Altmetric Attention Score, ranked against similar papers. No attention = 0.",
-      tipPromoImpact: "Citation rank in the longest finished window (1 year, else 6 months, else 3 months) against similar papers.",
-      promoLagDays: (d) => (d < 0 ? `${Math.abs(d)} d before online` : `${d} d after online`),
-      promoImpactWindow: (w) => `${w} window`,
-      promoMissingImpact: "Too recent: no citation window has finished yet",
-      promoMissingAltmetric: "Not checked on Altmetric yet",
-      promoPageInfo: (p, n) => `Page ${p} of ${n}`,
+      thPromoWechatCell: "WeChat cell in Excel",
+      thPromoOnline: "Online date",
+      thPromoProblem: "Problem",
+      promoProblem_posted_before_online: (d) => `Posted on WeChat ${d} days before its recorded online date`,
+      promoProblem_wechat_future: "WeChat date is in the future",
+      promoProblem_wechat_month_only: "WeChat date has a month but no day",
+      promoProblem_wechat_unreadable: "WeChat cell isn't a date",
+      promoOnlineSrc_openalex: "OpenAlex",
+      promoOnlineSrc_crossref: "Crossref DOI registration",
+      promoOnlineSrc_issue: "issue date",
+      promoOnlineSrc_none: "unknown",
 
       promoMethodTitle: "How these numbers work",
       promoMethod1:
-        "Every window starts on the date the paper went online, so promoted and unpromoted papers run on the same clock. The date comes from OpenAlex, or from the paper's Crossref DOI registration where OpenAlex only knows the year (almost all sister-journal papers). For flagship papers the two dates agree within a week 97% of the time.",
+        "Each period (3 months, 6 months, 1 year) starts on the day the paper went online, so promoted and unpromoted papers run on the same clock. The online date comes from OpenAlex; where OpenAlex only knows the year (almost all sister-journal papers), from the paper's Crossref DOI registration. If that date is later than the paper's issue date, the issue date is used, because a paper is online by the time its issue is out.",
       promoMethod2: (through) =>
-        `A paper counts for a window only once the window has fully passed. Citations are counted up to ${through}, two weeks ago, because OpenAlex is still adding the newest ones.`,
+        `A paper counts for a period only once the period has fully passed. Citations are counted up to ${through}, two weeks ago, because OpenAlex is still adding the newest ones.`,
       promoMethod3:
-        "Citation rank (0–100) compares each paper only with papers from the same journal, article group and online year. Small groups are pooled with other small journals.",
+        "Citation rank (0–100) is the share of similar papers (same journal, article group and online year) that the paper out-cited, with ties counted as half. 50 = typical. Groups smaller than 8 papers are pooled with other small journals; papers still in a group under 8 aren't ranked.",
       promoMethod4:
-        "\"Promoted\" for a window means posted on WeChat before the window ended. Editors choose what to promote, so the effect is an association, not proof of cause.",
-      promoMethod5: "The 95% range shows how uncertain the difference is. If it includes 0, the data can't tell promoted and unpromoted papers apart.",
+        "Promoted = a WeChat date in the Excel no later than the end of the period. Not promoted = NA, \"/\" or 无 in the Excel. A blank cell means nothing was recorded yet, so blank papers are left out, as are pending papers and papers posted after the period ended.",
+      promoMethod5:
+        "A WeChat post up to 14 days before the recorded online date counts as posting at the same time, because online dates can be a few days off. A bigger gap means the WeChat date is wrong or the paper was online earlier than public records show; either way its periods can't be trusted, so it is left out until checked (see the list above).",
       promoMethod6:
-        "Reach beyond WeChat comes only from Altmetric, which tracks news, blogs, policy documents, X, Bluesky, Facebook, Reddit, Wikipedia and more, and weights them into one Attention Score.",
+        "Editors choose what to promote, so the gap shows an association, not proof that WeChat caused the extra citations. The 95% range shows how sure the gap is: if it includes 0, the data can't tell the two groups apart.",
 
       // Platforms tab
       promoPlatformsEmptyKey: "Connect Altmetric to see where papers were shared beyond WeChat: add ALTMETRIC_API_KEY and ALTMETRIC_API_SECRET to .env, restart the server, then click Refresh Promotion Data.",
       promoPlatformsEmptySync: "Altmetric is connected but hasn't checked any papers yet. Click Refresh Promotion Data.",
-      promoKpiBeyond: "Mentioned Beyond WeChat",
-      promoKpiBeyondSub: (n, m) => `${n} of ${m} papers checked on Altmetric have at least one mention`,
-      promoKpiAttention: "Median Attention Score",
-      promoKpiAttentionSub: (top) => `Among papers with mentions · highest ${top}`,
-      promoKpiSocial: "Social Media Posts",
-      promoKpiSocialSub: (x) => `X, Bluesky, Facebook, Reddit and more · ${x} on X`,
-      promoKpiNews: "News & Policy",
-      promoKpiNewsSub: (news, policy) => `${news} news, blog and podcast stories · ${policy} policy documents and guidelines`,
       promoCardReachTitle: "Where the Papers Were Shared",
-      promoCardReachDesc: "Papers mentioned at least once on each platform. WeChat comes from the Excel; everything else from Altmetric.",
-      promoCardReachYearTitle: "Mentioned Beyond WeChat, by Online Year",
-      promoCardReachYearDesc: "Share of papers with at least one Altmetric mention. Platforms rise and fall over time, so compare within a year.",
+      promoCardReachDesc: (n) =>
+        `Papers mentioned at least once on each platform. WeChat comes from the Excel; everything else from Altmetric (${n} papers checked). Altmetric counts every post, including posts from the journal's own accounts.`,
       promoAxisPapers: "Papers",
-      promoAxisShare: "% with mentions",
-      promoTipShare: (pct, n) => `${pct}% of ${n} papers`,
-      promoCompareNote: (d, lo, hi) =>
-        `Attention rank, promoted minus not promoted: ${d} points (95% range ${lo} to ${hi}). Each paper is ranked only against papers from the same journal, article type and online year. Editors choose what to promote, and Altmetric also counts the journal's own posts, so read this as association, not proof of cause.`,
-      promoCompareNoteSmall: "Too few papers checked for a reliable comparison yet.",
+      promoTipReach: (papers, mentions) => `${papers} papers · ${mentions} mentions`,
       promoTopTitle: "Most-Discussed Papers",
-      promoTopDesc: "Ranked by Altmetric Attention Score",
+      promoTopDesc: "Top 15 by Altmetric Attention Score",
       thPromoWechat: "WeChat",
       thPromoAltmetric: "Attention Score",
       thPromoMendeley: "Mendeley Readers",
+      thPromoPlatforms: "Platforms",
       tipPromoMendeley: "People who saved the paper in the Mendeley reference manager (via Altmetric), the closest open measure of readership.",
       promoTopEmpty: "No Altmetric mentions yet. Connect Altmetric and refresh the promotion data.",
       promoWcPromoted: "Promoted",
       promoWcNot: "Not promoted",
       promoWcPending: "Pending",
-
-      settingsPromoWeights: "Promotional Effectiveness Score",
-      settingsPromoWeightsDesc: "How much each part counts toward a paper's score. Weights are relative, so they don't need to add up to 100.",
-      settingsPromoWeightsReset: "Reset to equal weights",
     },
     zh: {
       subtabPromoEffect: "推广成效",
       subtabPromoPlatforms: "传播平台",
       subtabPromoWechat: "微信推送",
-      promoEffectSub: "推送过的论文是否比同类未推送论文获得更多引用？哪些推送效果最好？",
+      promoEffectSub: "微信推送过的论文是否比同类未推送论文获得更多引用？",
       promoPlatformsSub: "期刊系列论文在微信以外的平台上被分享和讨论的情况（数据来自 Altmetric）",
       promoWin3m: "3 个月",
       promoWin6m: "6 个月",
@@ -181,38 +154,37 @@
       promoSrcAltmetric: "Altmetric",
       promoSrcNotConnected: "未连接",
       promoSrcNotSynced: "尚未刷新",
-      promoSrcPapers: (n) => `${n} 篇`,
-      promoSrcDates: (n) => `${n} 个日期`,
-      promoSrcTracked: (n, m) => `${m} 篇中 ${n} 篇有提及`,
+      promoSrcCovered: (n, m) => `${m} 篇中 ${n} 篇`,
+      promoSrcMentioned: (n, m) => `${m} 篇中 ${n} 篇有提及`,
 
-      promoWindowMeta: (n, win, through, later) =>
-        `${n} 篇论文已满 ${win}观察期，引用统计截至 ${through}。${later ? `另有 ${later} 篇在观察期结束后才推送，不计入比较。` : ""}`,
-      promoKpiEffect: "推送效果",
+      promoWindowMeta: (n, win, through) => `${n} 篇论文已满 ${win}观察期，引用统计截至 ${through}。`,
+      promoLeftOut: (parts) => `未计入比较：${parts}。`,
+      promoLeftSep: "；",
+      promoLeftLater: (n, win) => `${n} 篇在 ${win}后才推送`,
+      promoLeftBlank: (n) => `${n} 篇微信列为空白`,
+      promoLeftPending: (n) => `${n} 篇待推送`,
+      promoLeftProblems: (n) => `${n} 篇日期待核对（见下表）`,
+      promoLeftSmall: (n) => `${n} 篇所在组太小，无法排名`,
+
+      promoKpiEffect: "引用排名差距",
       promoKpiEffectSub: (win) => `上线后 ${win}内，推送论文与未推送论文的平均引用排名之差`,
       promoKpiEffectCi: (lo, hi) => `95% 区间 ${lo} 至 ${hi}`,
       promoKpiEffectNoData: "论文数量不足，无法比较",
       promoKpiPts: " 分",
-      promoKpiPromoted: "已推送论文",
-      promoKpiNotPromoted: "未推送论文",
-      promoKpiRankSub: (n, med) => `平均引用排名 · ${n} 篇 · 引用中位数 ${med}`,
-      promoKpiScore: "平均推广成效分",
-      promoKpiScoreSub: (n, m) => `${m} 篇推送论文中 ${n} 篇已评分`,
-      promoChipAttentionAltmetric: "关注度：Altmetric",
-      promoChipAttentionNone: "Altmetric 未连接",
+      promoKpiPromoted: "已在微信推送",
+      promoKpiNotPromoted: "未推送",
+      promoKpiPromotedSub: (n, med) => `平均引用排名 · ${n} 篇 · 引用中位数 ${med}`,
+      promoKpiNotPromotedSub: (n, med) => `平均引用排名 · ${n} 篇标为 NA、/ 或 无 · 引用中位数 ${med}`,
 
       promoCardJournalTitle: "各期刊引用排名：推送 vs 未推送",
       promoCardJournalDesc: "在同一期刊、同一文章大类、同一年份内的平均引用排名（0–100），50 为中等水平。",
       promoCardTimingTitle: "推送越早越好吗？",
-      promoCardTimingDesc: "按“上线至微信推送”的天数分组，推送论文的平均引用排名",
-      promoCardYearTitle: "按上线年份看推送效果",
+      promoCardTimingDesc: "按“上线至微信推送”的天数分组，推送论文的平均引用排名。悬停可查看 95% 区间。",
+      promoCardYearTitle: "按上线年份看引用排名差距",
       promoCardYearDesc: "按上线年份分组，推送与未推送论文的平均引用排名",
-      promoCardScoreTitle: "各期刊推广成效分",
-      promoCardScoreDesc: "推送论文的平均得分（0–100）",
       promoSeriesPromoted: "已推送",
       promoSeriesNotPromoted: "未推送",
-      promoSeriesScore: "平均得分",
       promoAxisRank: "平均引用排名",
-      promoAxisScore: "平均得分",
       promoTypical: "中等水平（50）",
       promoTipN: (a, b) => `已推送：${a} 篇 · 未推送：${b} 篇`,
       promoTipDiff: (d) => `差值：${d} 分`,
@@ -225,92 +197,65 @@
       promoTipBucket: (n, med) => `${n} 篇 · 引用中位数 ${med}`,
       promoNoData: "当前筛选暂无数据",
 
-      promoTableTitle: "单篇论文推广成效分",
-      promoTableDesc: "所有推送论文按及时性、传播面、关注度和引用影响评分（权重可在设置中调整）",
-      promoTableCount: (n) => `${n} 篇推送论文`,
-      promoSearchPlaceholder: "搜索标题、中文标题或 DOI...",
+      promoProblemsTitle: "未计入的论文：日期待核对",
+      promoProblemsDesc:
+        "以下论文在日期核对前不计入上方任何数字。若论文在记录的上线日期之前很久就已推送，要么 Excel 中的微信日期有误，要么论文实际上线早于公开记录（例如新闻禁发解除时以预印版先行上线）。请先核对 Excel。",
+      promoProblemsCount: (n) => `${n} 篇`,
+      promoProblemsEmpty: "当前筛选下没有日期问题。",
       thPromoPaper: "论文",
-      thPromoPosted: "微信推送",
-      thPromoScore: "得分",
-      thPromoTimeliness: "及时性",
-      thPromoSpread: "传播面",
-      thPromoAttention: "关注度",
-      thPromoImpact: "引用影响",
-      thPromoPlatforms: "平台",
-      tipPromoScore:
-        "四个分项的加权平均，每项 0–100，并在同期刊、同文章大类、同年份论文中排名。某篇论文无数据的分项不计入，其权重由其余分项分摊，但其余分项的权重须超过一半。连接 Altmetric 后才计入传播面和关注度。",
-      promoScorePartial: "部分得分：部分分项暂无数据",
-      promoScoreNone: "暂未评分：有数据的分项太少（通常是尚无已结束的引用观察期）",
-      tipPromoTimeliness: "论文上线后多快在微信推送，与同类论文相比。越早得分越高。",
-      tipPromoSpread: "微信以外有多少个平台提及该论文（来自 Altmetric），其次看提及次数。无提及为 0。",
-      tipPromoAttention: "Altmetric 关注度得分，与同类论文相比排名。无关注为 0。",
-      tipPromoImpact: "在已结束的最长观察期（1 年，否则 6 个月，否则 3 个月）内的引用排名，与同类论文相比。",
-      promoLagDays: (d) => (d < 0 ? `上线前 ${Math.abs(d)} 天` : `上线后 ${d} 天`),
-      promoImpactWindow: (w) => `${w}观察期`,
-      promoMissingImpact: "太新：尚无已结束的引用观察期",
-      promoMissingAltmetric: "尚未在 Altmetric 查询",
-      promoPageInfo: (p, n) => `第 ${p} / ${n} 页`,
+      thPromoWechatCell: "Excel 微信列",
+      thPromoOnline: "上线日期",
+      thPromoProblem: "问题",
+      promoProblem_posted_before_online: (d) => `比记录的上线日期早 ${d} 天推送`,
+      promoProblem_wechat_future: "微信日期晚于今天",
+      promoProblem_wechat_month_only: "微信日期只有年月，没有具体日",
+      promoProblem_wechat_unreadable: "微信列不是日期",
+      promoOnlineSrc_openalex: "OpenAlex",
+      promoOnlineSrc_crossref: "Crossref DOI 注册",
+      promoOnlineSrc_issue: "期次日期",
+      promoOnlineSrc_none: "未知",
 
       promoMethodTitle: "指标说明",
       promoMethod1:
-        "每个观察期都从论文上线日期开始计算，因此推送与未推送论文使用同一时间起点。上线日期取自 OpenAlex；若 OpenAlex 只有年份（几乎所有子刊论文），则采用 Crossref 的 DOI 注册日期。对于主刊论文，两者在一周内一致的比例为 97%。",
+        "每个观察期（3 个月、6 个月、1 年）都从论文上线当天开始计算，因此推送与未推送论文使用同一时间起点。上线日期取自 OpenAlex；若 OpenAlex 只有年份（几乎所有子刊论文），则采用 Crossref 的 DOI 注册日期。若该日期晚于论文的期次日期，则改用期次日期，因为期次出版时论文必然已经上线。",
       promoMethod2: (through) => `只有观察期完全结束的论文才计入。引用统计截至 ${through}（两周前），因为 OpenAlex 仍在补录最新引用。`,
-      promoMethod3: "引用排名（0–100）只与同一期刊、同一文章大类、同一上线年份的论文比较；样本较少的组会与其他小型期刊合并比较。",
-      promoMethod4: "某观察期内的“已推送”指在该观察期结束前完成微信推送。推送论文由编辑挑选，因此结果反映的是相关性，而非因果关系。",
-      promoMethod5: "95% 区间表示差值的不确定程度。若区间包含 0，则数据无法区分推送与未推送论文。",
-      promoMethod6: "微信以外的传播数据全部来自 Altmetric，涵盖新闻、博客、政策文件、X、Bluesky、Facebook、Reddit、维基百科等，并汇总为一个关注度得分。",
+      promoMethod3:
+        "引用排名（0–100）：在同一期刊、同一文章大类、同一上线年份的论文中，该论文引用数超过的论文所占比例（并列按一半计），50 为中等水平。不足 8 篇的组会与其他小型期刊合并；合并后仍不足 8 篇的论文不参与排名。",
+      promoMethod4:
+        "已推送：Excel 中的微信日期不晚于观察期结束。未推送：Excel 中标为 NA、“/”或“无”。空白表示尚未记录，因此不计入比较；待推送论文以及观察期结束后才推送的论文也不计入。",
+      promoMethod5:
+        "因上线日期可能有几天误差，在记录的上线日期前 14 天内推送视为同时推送。差距更大说明微信日期有误，或论文实际上线早于公开记录；无论哪种情况，其观察期都不可靠，因此在核对前不计入比较（见上方列表）。",
+      promoMethod6:
+        "推送论文由编辑挑选，因此差距反映的是相关性，而非微信推送导致引用增加的证据。95% 区间表示差距的确定程度：若区间包含 0，则数据无法区分两组论文。",
 
       promoPlatformsEmptyKey: "连接 Altmetric 后即可查看论文在微信以外的传播情况：在 .env 中添加 ALTMETRIC_API_KEY 和 ALTMETRIC_API_SECRET，重启服务器，然后点击“刷新推广数据”。",
       promoPlatformsEmptySync: "Altmetric 已连接，但尚未查询任何论文。请点击“刷新推广数据”。",
-      promoKpiBeyond: "微信以外有提及",
-      promoKpiBeyondSub: (n, m) => `已在 Altmetric 查询的 ${m} 篇中，${n} 篇至少有一次提及`,
-      promoKpiAttention: "关注度得分中位数",
-      promoKpiAttentionSub: (top) => `有提及的论文 · 最高 ${top}`,
-      promoKpiSocial: "社交媒体帖子",
-      promoKpiSocialSub: (x) => `X、Bluesky、Facebook、Reddit 等 · X 上 ${x} 条`,
-      promoKpiNews: "新闻与政策",
-      promoKpiNewsSub: (news, policy) => `新闻、博客和播客 ${news} 篇 · 政策文件和指南 ${policy} 份`,
       promoCardReachTitle: "论文在哪些平台被分享",
-      promoCardReachDesc: "在各平台至少被提及一次的论文数。微信来自 Excel，其余全部来自 Altmetric。",
-      promoCardReachYearTitle: "按上线年份看微信以外的提及",
-      promoCardReachYearDesc: "至少有一次 Altmetric 提及的论文占比。各平台的使用程度随时间变化，请在同一年份内比较。",
+      promoCardReachDesc: (n) =>
+        `在各平台至少被提及一次的论文数。微信来自 Excel，其余全部来自 Altmetric（已查询 ${n} 篇）。Altmetric 统计所有发帖，包括期刊自身账号的发帖。`,
       promoAxisPapers: "论文数",
-      promoAxisShare: "有提及占比 %",
-      promoTipShare: (pct, n) => `${n} 篇中 ${pct}%`,
-      promoCompareNote: (d, lo, hi) =>
-        `关注度排名（推送减未推送）：${d} 分（95% 区间 ${lo} 至 ${hi}）。每篇论文仅与同期刊、同文章类型、同上线年份的论文比较。推送论文由编辑挑选，且 Altmetric 也统计期刊自身账号的发帖，因此应视为相关性，而非因果证明。`,
-      promoCompareNoteSmall: "已查询的论文太少，暂无法可靠比较。",
+      promoTipReach: (papers, mentions) => `${papers} 篇 · ${mentions} 次提及`,
       promoTopTitle: "讨论最多的论文",
-      promoTopDesc: "按 Altmetric 关注度得分排序",
+      promoTopDesc: "按 Altmetric 关注度得分排序的前 15 篇",
       thPromoWechat: "微信",
       thPromoAltmetric: "关注度得分",
       thPromoMendeley: "Mendeley 读者",
+      thPromoPlatforms: "平台",
       tipPromoMendeley: "在 Mendeley 文献管理器中收藏该论文的人数（来自 Altmetric），是最接近阅读量的公开指标。",
       promoTopEmpty: "暂无 Altmetric 提及。请连接 Altmetric 并刷新推广数据。",
       promoWcPromoted: "已推送",
       promoWcNot: "未推送",
       promoWcPending: "待推送",
-
-      settingsPromoWeights: "推广成效分",
-      settingsPromoWeightsDesc: "各分项在论文得分中的权重。权重为相对值，无需加总为 100。",
-      settingsPromoWeightsReset: "恢复等权重",
     },
   });
 
   const st = {
     window: "6m",
-    sort: "score",
-    dir: "desc",
-    q: "",
-    page: 1,
-    pageSize: 20,
     pollTimer: null,
     status: null,
     effect: null,
-    scores: null,
     platforms: null,
     bound: false,
-    searchTimer: null,
   };
 
   const K = () => window.DashboardKit;
@@ -322,35 +267,6 @@
   const med = (v) => (v === null || v === undefined ? "—" : Number.isInteger(Number(v)) ? String(v) : Number(v).toFixed(1));
   const signed = (v) => (v === null || v === undefined ? "—" : `${v > 0 ? "+" : ""}${Number(v).toFixed(1)}`);
   const isZh = () => window.I18N.lang === "zh";
-
-  // ------------------------------------------------------------------ weights (Settings drawer)
-  function loadWeights() {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(WEIGHTS_KEY) || "null");
-      if (saved && COMPONENTS.every((c) => Number.isFinite(Number(saved[c])))) {
-        return Object.fromEntries(COMPONENTS.map((c) => [c, Math.max(0, Math.min(100, Number(saved[c])))]));
-      }
-    } catch (_err) {
-      /* fall through to defaults */
-    }
-    return { ...DEFAULT_WEIGHTS };
-  }
-
-  function saveWeights(w) {
-    window.localStorage.setItem(WEIGHTS_KEY, JSON.stringify(w));
-  }
-
-  function fillWeightInputs() {
-    const w = loadWeights();
-    $$("#promo-weights input[data-weight]").forEach((inp) => {
-      inp.value = w[inp.dataset.weight];
-    });
-  }
-
-  function onWeightsChanged() {
-    K().markDirty(["promo-effect"]);
-    if (K().isActiveView("promo-effect")) K().rerender();
-  }
 
   // ------------------------------------------------------------------ refresh: header widget + per-source strip
   function formatUtc(raw) {
@@ -409,13 +325,13 @@
         "openalex",
         t("promoSrcOpenalex"),
         stateOf("openalex", c.papers_with_citing_dates > 0),
-        c.papers_with_citing_dates ? t("promoSrcPapers", fmt(c.papers_with_citing_dates)) : t("promoSrcNotSynced")
+        c.papers_with_citing_dates ? t("promoSrcCovered", fmt(c.papers_with_citing_dates), fmt(c.catalog_papers)) : t("promoSrcNotSynced")
       ),
       sourceChip(
         "crossref",
         t("promoSrcCrossref"),
-        stateOf("crossref", c.crossref_dates > 0),
-        c.crossref_dates ? t("promoSrcDates", fmt(c.crossref_dates)) : t("promoSrcNotSynced")
+        stateOf("crossref", c.crossref_papers > 0),
+        c.crossref_papers ? t("promoSrcCovered", fmt(c.crossref_papers), fmt(c.catalog_papers)) : t("promoSrcNotSynced")
       ),
       sourceChip(
         "altmetric",
@@ -424,7 +340,7 @@
         !cfg.altmetric
           ? t("promoSrcNotConnected")
           : c.altmetric_checked
-            ? t("promoSrcTracked", fmt(c.altmetric_tracked), fmt(c.altmetric_checked))
+            ? t("promoSrcMentioned", fmt(c.altmetric_mentioned), fmt(c.catalog_papers))
             : t("promoSrcNotSynced")
       ),
     ].join("");
@@ -504,18 +420,6 @@
     return `<div class="promo-chips">${shown.join("")}${more}</div>`;
   }
 
-  function scorePill(v, partial) {
-    if (v === null || v === undefined) return `<span class="promo-muted" title="${esc(t("promoScoreNone"))}">—</span>`;
-    const band = v >= 70 ? "high" : v >= 40 ? "mid" : "low";
-    const mark = partial ? `<sup>*</sup>` : "";
-    return `<span class="promo-score promo-score-${band}" ${partial ? `title="${esc(t("promoScorePartial"))}"` : ""}>${Number(v).toFixed(0)}${mark}</span>`;
-  }
-
-  function compCell(v, missingTip) {
-    if (v === null || v === undefined) return `<span class="promo-muted" title="${esc(missingTip)}">—</span>`;
-    return `<div class="mini-bar-cell"><span>${Number(v).toFixed(0)}</span><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${Math.max(0, Math.min(100, v))}%;background:#2563EB"></span></span></div>`;
-  }
-
   function typicalLine(axis) {
     return {
       silent: true,
@@ -532,74 +436,60 @@
       : [];
   }
 
+  // Groups too small for a reliable comparison are drawn faint, and their tooltip says so
+  const dim = (row, color) => ({ color, opacity: row.enough_data ? 1 : 0.4 });
+  const smallNote = () => `<br/><span style="color:#D97706">${esc(t("promoTipSmall"))}</span>`;
+
   function compareTooltip(row) {
     const lines = [t("promoTipN", row.promoted_n, row.not_promoted_n)];
     if (row.diff_pts !== null) lines.push(t("promoTipDiff", signed(row.diff_pts)));
     if (row.ci_low !== null) lines.push(t("promoTipCi", signed(row.ci_low), signed(row.ci_high)));
-    if (!row.enough_data) lines.push(`<span style="color:#D97706">${esc(t("promoTipSmall"))}</span>`);
-    return lines.join("<br/>");
+    return lines.join("<br/>") + (row.enough_data ? "" : smallNote());
   }
 
   const legend = { bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } };
   const splitLine = { lineStyle: { color: "#EEF3FA" } };
 
   // ------------------------------------------------------------------ Effectiveness view
-  function scoreParams() {
-    const p = K().buildFilterParams();
-    const w = loadWeights();
-    COMPONENTS.forEach((c) => p.set(`w_${c}`, String(w[c])));
-    p.set("sort", st.sort);
-    p.set("direction", st.dir);
-    p.set("page", String(st.page));
-    p.set("page_size", String(st.pageSize));
-    if (st.q) p.set("q", st.q);
-    return p;
-  }
-
   async function loadEffect() {
     const ep = K().buildFilterParams();
     ep.set("window", st.window);
-    const [eff, scores] = await Promise.all([
-      K().apiGet(`${API}/effectiveness`, ep),
-      K().apiGet(`${API}/scores`, scoreParams()),
-      loadStatus(),
-    ]);
+    const [eff] = await Promise.all([K().apiGet(`${API}/effectiveness`, ep), loadStatus()]);
     st.effect = eff;
-    st.scores = scores;
     $$("#promo-window-toggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.window === st.window));
-    const cov = eff.coverage;
-    $("#promo-window-meta").textContent = t(
-      "promoWindowMeta",
-      K().fmtNum(cov.eligible),
-      t(WINDOW_LABEL_KEYS[eff.window]),
-      eff.data_through,
-      cov.promoted_later
-    );
-    renderEffectKpis(eff, scores);
+    renderWindowMeta(eff);
+    renderEffectKpis(eff);
     renderJournalChart(eff);
     renderTimingChart(eff);
     renderYearChart(eff);
-    renderScoreJournalChart(scores);
-    renderScoreTable(scores);
+    renderProblemTable(eff);
     renderMethod(eff);
   }
 
-  async function reloadScoresOnly() {
-    st.scores = await K().apiGet(`${API}/scores`, scoreParams());
-    renderScoreTable(st.scores);
+  function renderWindowMeta(eff) {
+    const cov = eff.coverage;
+    const fmt = K().fmtNum;
+    const win = t(WINDOW_LABEL_KEYS[eff.window]);
+    const parts = [
+      cov.promoted_later ? t("promoLeftLater", fmt(cov.promoted_later), win) : null,
+      cov.blank_wechat ? t("promoLeftBlank", fmt(cov.blank_wechat)) : null,
+      cov.pending ? t("promoLeftPending", fmt(cov.pending)) : null,
+      cov.date_problems ? t("promoLeftProblems", fmt(cov.date_problems)) : null,
+      cov.too_small_to_rank ? t("promoLeftSmall", fmt(cov.too_small_to_rank)) : null,
+    ].filter(Boolean);
+    $("#promo-window-meta").textContent =
+      t("promoWindowMeta", fmt(cov.finished), win, eff.data_through) + (parts.length ? t("promoLeftOut", parts.join(t("promoLeftSep"))) : "");
   }
 
-  function renderEffectKpis(eff, scores) {
+  function renderEffectKpis(eff) {
     const o = eff.overall;
     const win = t(WINDOW_LABEL_KEYS[eff.window]);
     const chip =
       o.enough_data && o.ci_low !== null
         ? `<span class="kpi-chip ${o.ci_low > 0 ? "chip-blue" : o.ci_high < 0 ? "chip-amber" : "chip-sky"}">${esc(t("promoKpiEffectCi", signed(o.ci_low), signed(o.ci_high)))}</span>`
         : `<span class="kpi-chip chip-amber">${esc(t("promoKpiEffectNoData"))}</span>`;
-    const attChip = scores.attention_source === "altmetric" ? t("promoChipAttentionAltmetric") : t("promoChipAttentionNone");
-    const s = scores.summary || {};
     $("#promo-effect-kpis").innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("promoMethod5"))}">
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("promoMethod6"))}">
         <div class="kpi-label"><span>${esc(t("promoKpiEffect"))}<i class="info-dot">i</i></span>${chip}</div>
         <div class="kpi-value">${o.diff_pts === null ? "—" : `${signed(o.diff_pts)}<small>${esc(t("promoKpiPts"))}</small>`}</div>
         <div class="kpi-sub">${esc(t("promoKpiEffectSub", win))}</div>
@@ -607,24 +497,18 @@
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("promoKpiPromoted"))}</span></div>
         <div class="kpi-value">${num(o.promoted_mean_pct)}</div>
-        <div class="kpi-sub">${esc(t("promoKpiRankSub", K().fmtNum(o.promoted_n), med(o.promoted_cites?.median_cites)))}</div>
+        <div class="kpi-sub">${esc(t("promoKpiPromotedSub", K().fmtNum(o.promoted_n), med(o.promoted_cites?.median_cites)))}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("promoKpiNotPromoted"))}</span></div>
         <div class="kpi-value">${num(o.not_promoted_mean_pct)}</div>
-        <div class="kpi-sub">${esc(t("promoKpiRankSub", K().fmtNum(o.not_promoted_n), med(o.not_promoted_cites?.median_cites)))}</div>
-      </div>
-      <div class="kpi-card" data-tip="${esc(t("tipPromoScore"))}">
-        <div class="kpi-label"><span>${esc(t("promoKpiScore"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-navy">${esc(attChip)}</span></div>
-        <div class="kpi-value">${num(s.mean_score)}</div>
-        <div class="kpi-sub">${esc(t("promoKpiScoreSub", K().fmtNum(s.scored_papers || 0), K().fmtNum(s.promoted_papers || 0)))}</div>
+        <div class="kpi-sub">${esc(t("promoKpiNotPromotedSub", K().fmtNum(o.not_promoted_n), med(o.not_promoted_cites?.median_cites)))}</div>
       </div>`;
   }
 
   function renderJournalChart(eff) {
     const rows = (eff.by_journal || []).filter((r) => r.promoted_n + r.not_promoted_n > 0).reverse();
     const P = K().PALETTE;
-    const dim = (r, color) => ({ color, opacity: r.enough_data ? 1 : 0.4 });
     K()
       .getChart("chart-promo-journal")
       .setOption(
@@ -669,6 +553,7 @@
 
   function renderTimingChart(eff) {
     const rows = eff.timing || [];
+    const color = K().PALETTE.electric;
     K()
       .getChart("chart-promo-timing")
       .setOption(
@@ -678,9 +563,9 @@
             axisPointer: { type: "shadow" },
             formatter: (items) => {
               const r = rows[items[0].dataIndex];
-              return r
-                ? `<strong>${esc(t(`promoBucket_${r.bucket}`))}</strong><br/>${esc(t("promoAxisRank"))}: <b>${num(r.mean_pct)}</b><br/>${esc(t("promoTipBucket", r.n, med(r.median_cites)))}`
-                : "";
+              if (!r) return "";
+              const ci = r.ci_low !== null ? `<br/>${esc(t("promoTipCi", num(r.ci_low), num(r.ci_high)))}` : "";
+              return `<strong>${esc(t(`promoBucket_${r.bucket}`))}</strong><br/>${esc(t("promoAxisRank"))}: <b>${num(r.mean_pct)}</b>${ci}<br/>${esc(t("promoTipBucket", r.n, med(r.median_cites)))}${r.enough_data ? "" : smallNote()}`;
             },
           },
           toolbox: K().toolboxSave(`promotion_timing_${eff.window}`),
@@ -692,15 +577,16 @@
             {
               type: "bar",
               barMaxWidth: 46,
-              itemStyle: { color: K().PALETTE.electric, borderRadius: [6, 6, 0, 0] },
+              itemStyle: { color, borderRadius: [6, 6, 0, 0] },
               label: {
                 show: true,
-                position: "top",
+                position: "insideTop",
                 fontSize: 11,
-                color: "#475874",
+                fontWeight: 700,
+                color: "#FFFFFF",
                 formatter: (p) => (rows[p.dataIndex]?.n ? `n=${rows[p.dataIndex].n}` : ""),
               },
-              data: rows.map((r) => r.mean_pct),
+              data: rows.map((r) => ({ value: r.mean_pct, itemStyle: { ...dim(r, color), borderRadius: [6, 6, 0, 0] } })),
               markLine: typicalLine("yAxis"),
             },
           ],
@@ -733,13 +619,19 @@
           xAxis: { type: "category", data: rows.map((r) => String(r.year)), axisLabel: { fontSize: 11.5, color: "#475874" } },
           yAxis: { type: "value", min: 0, max: 100, name: t("promoAxisRank"), nameTextStyle: { color: "#6C7D99" }, splitLine },
           series: [
-            { name: t("promoSeriesPromoted"), type: "bar", barMaxWidth: 22, itemStyle: { color: P.primary }, data: rows.map((r) => r.promoted_mean_pct) },
+            {
+              name: t("promoSeriesPromoted"),
+              type: "bar",
+              barMaxWidth: 22,
+              itemStyle: { color: P.primary },
+              data: rows.map((r) => ({ value: r.promoted_mean_pct, itemStyle: dim(r, P.primary) })),
+            },
             {
               name: t("promoSeriesNotPromoted"),
               type: "bar",
               barMaxWidth: 22,
               itemStyle: { color: P.amber },
-              data: rows.map((r) => r.not_promoted_mean_pct),
+              data: rows.map((r) => ({ value: r.not_promoted_mean_pct, itemStyle: dim(r, P.amber) })),
               markLine: typicalLine("yAxis"),
             },
           ],
@@ -748,70 +640,27 @@
       );
   }
 
-  function renderScoreJournalChart(scores) {
-    const rows = [...((scores.summary || {}).by_journal || [])].reverse();
-    K()
-      .getChart("chart-promo-score-journal")
-      .setOption(
-        {
-          tooltip: {
-            trigger: "axis",
-            axisPointer: { type: "shadow" },
-            formatter: (items) => {
-              const r = rows[items[0].dataIndex];
-              return r ? `<strong>${esc(r.journal_name)}</strong><br/>${esc(t("promoSeriesScore"))}: <b>${num(r.mean_score)}</b><br/>n = ${r.n}` : "";
-            },
-          },
-          toolbox: K().toolboxSave("promotion_score_by_journal"),
-          graphic: noDataGraphic(!rows.length),
-          grid: { top: 18, left: 118, right: 46, bottom: 46 },
-          xAxis: { type: "value", min: 0, max: 100, ...K().xAxisTitle(t("promoAxisScore"), 26), splitLine },
-          yAxis: { type: "category", data: rows.map((r) => r.journal_code), axisLabel: { fontSize: 11.5, color: "#1A2332" } },
-          series: [
-            {
-              type: "bar",
-              barMaxWidth: 16,
-              itemStyle: { color: K().PALETTE.teal, borderRadius: [0, 6, 6, 0] },
-              label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: "#0B2253", formatter: (p) => num(p.value) },
-              data: rows.map((r) => r.mean_score),
-            },
-          ],
-        },
-        true
-      );
+  function problemText(r) {
+    if (r.problem === "posted_before_online") return t("promoProblem_posted_before_online", K().fmtNum(Math.abs(r.lag_days)));
+    return t(`promoProblem_${r.problem}`);
   }
 
-  function renderScoreTable(scores) {
-    const rows = scores.rows || [];
-    const connected = scores.attention_source === "altmetric";
-    $("#promo-table-count").textContent = t("promoTableCount", K().fmtNum(scores.total || 0));
-    $$("#table-promo-scores th[data-sort]").forEach((th) => {
-      th.classList.toggle("sorted", th.dataset.sort === st.sort);
-      th.dataset.dir = th.dataset.sort === st.sort ? st.dir : "";
-    });
-    $("#table-promo-scores tbody").innerHTML = rows.length
+  function renderProblemTable(eff) {
+    const rows = eff.date_problems || [];
+    $("#promo-problems-count").textContent = t("promoProblemsCount", K().fmtNum(rows.length));
+    $("#table-promo-problems tbody").innerHTML = rows.length
       ? rows
-          .map((r) => {
-            const c = r.components || {};
-            const altTip = connected ? t("promoMissingAltmetric") : t("promoChipAttentionNone");
-            return `
-              <tr>
-                <td>${paperCell(r)}</td>
-                <td style="white-space:nowrap">${esc(r.wechat_date || "—")}<div class="promo-paper-meta">${r.lag_days === null ? "" : esc(t("promoLagDays", r.lag_days))}</div></td>
-                <td class="num">${scorePill(r.score, r.score_partial)}</td>
-                <td class="num">${compCell(c.timeliness, "")}</td>
-                <td class="num">${compCell(c.spread, altTip)}</td>
-                <td class="num">${compCell(c.attention, altTip)}</td>
-                <td class="num">${compCell(c.impact, t("promoMissingImpact"))}${r.impact_window ? `<div class="promo-paper-meta">${esc(t("promoImpactWindow", t(WINDOW_LABEL_KEYS[r.impact_window])))}</div>` : ""}</td>
-                <td>${platformChips(r.platforms)}</td>
-              </tr>`;
-          })
+          .map(
+            (r) => `
+          <tr>
+            <td>${paperCell({ ...r, online_date: null })}</td>
+            <td class="promo-cell-raw">${esc(r.wechat_raw || "—")}</td>
+            <td class="promo-cell-tight">${esc(r.online_date || "—")}<div class="promo-paper-meta">${esc(t(`promoOnlineSrc_${r.online_date_source}`))}</div></td>
+            <td class="promo-cell-problem">${esc(problemText(r))}</td>
+          </tr>`
+          )
           .join("")
-      : `<tr><td colspan="8" class="promo-empty-row">${esc(t("promoNoData"))}</td></tr>`;
-    const pages = Math.max(1, Math.ceil((scores.total || 0) / st.pageSize));
-    $("#promo-table-page").textContent = t("promoPageInfo", st.page, pages);
-    $("#promo-table-prev").disabled = st.page <= 1;
-    $("#promo-table-next").disabled = st.page >= pages;
+      : `<tr><td colspan="4" class="promo-empty-row">${esc(t("promoProblemsEmpty"))}</td></tr>`;
   }
 
   function renderMethod(eff) {
@@ -835,39 +684,9 @@
     const active = data.sources_active?.altmetric;
     banner.hidden = !!active;
     if (!active) banner.textContent = st.status?.configured?.altmetric ? t("promoPlatformsEmptySync") : t("promoPlatformsEmptyKey");
-    renderPlatformKpis(data);
+    $("#promo-reach-desc").textContent = t("promoCardReachDesc", K().fmtNum(data.altmetric_checked || 0));
     renderReachChart(data);
-    renderReachYearChart(data);
-    renderCompareNote(data);
     renderTopTable(data);
-  }
-
-  function renderPlatformKpis(data) {
-    const k = data.kpis;
-    const fmt = K().fmtNum;
-    const on = !!data.sources_active?.altmetric;
-    const val = (v) => (on && v !== null && v !== undefined ? v : "—");
-    $("#promo-platform-kpis").innerHTML = `
-      <div class="kpi-card kpi-card-featured">
-        <div class="kpi-label"><span>${esc(t("promoKpiBeyond"))}</span></div>
-        <div class="kpi-value">${on && k.with_other_platform_pct !== null ? K().fmtPct(k.with_other_platform_pct) : "—"}</div>
-        <div class="kpi-sub">${on ? esc(t("promoKpiBeyondSub", fmt(k.with_other_platform), fmt(k.altmetric_checked))) : esc(t("promoChipAttentionNone"))}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${esc(t("promoKpiAttention"))}</span></div>
-        <div class="kpi-value">${val(k.altmetric_median_score === null ? null : num(k.altmetric_median_score))}</div>
-        <div class="kpi-sub">${on && k.altmetric_top_score !== null ? esc(t("promoKpiAttentionSub", num(k.altmetric_top_score, 0))) : ""}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${esc(t("promoKpiSocial"))}</span></div>
-        <div class="kpi-value">${val(on ? fmt(k.social_mentions) : null)}</div>
-        <div class="kpi-sub">${on ? esc(t("promoKpiSocialSub", fmt(k.x_mentions))) : ""}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${esc(t("promoKpiNews"))}</span></div>
-        <div class="kpi-value">${val(on ? fmt(k.news_mentions + k.policy_mentions) : null)}</div>
-        <div class="kpi-sub">${on ? esc(t("promoKpiNewsSub", fmt(k.news_mentions), fmt(k.policy_mentions))) : ""}</div>
-      </div>`;
   }
 
   function renderReachChart(data) {
@@ -882,7 +701,7 @@
             axisPointer: { type: "shadow" },
             formatter: (items) => {
               const r = rows[items[0].dataIndex];
-              return r ? `<strong>${esc(r.platform)}</strong><br/>${esc(t("promoAxisPapers"))}: <b>${K().fmtNum(r.papers)}</b>` : "";
+              return r ? `<strong>${esc(r.platform)}</strong><br/>${esc(t("promoTipReach", K().fmtNum(r.papers), K().fmtNum(r.mentions)))}` : "";
             },
           },
           toolbox: K().toolboxSave("promotion_platform_reach"),
@@ -904,45 +723,6 @@
         },
         true
       );
-  }
-
-  function renderReachYearChart(data) {
-    const rows = data.by_year || [];
-    const P = K().PALETTE;
-    K()
-      .getChart("chart-promo-reach-year")
-      .setOption(
-        {
-          tooltip: {
-            trigger: "axis",
-            axisPointer: { type: "shadow" },
-            formatter: (items) => {
-              const r = rows[items[0].dataIndex];
-              if (!r) return "";
-              return `<strong>${r.year}</strong><br/>${esc(t("promoSeriesPromoted"))}: <b>${esc(t("promoTipShare", num(r.promoted_pct), r.promoted_n))}</b><br/>${esc(t("promoSeriesNotPromoted"))}: <b>${esc(t("promoTipShare", num(r.not_promoted_pct), r.not_promoted_n))}</b>`;
-            },
-          },
-          legend,
-          toolbox: K().toolboxSave("promotion_reach_by_year"),
-          graphic: noDataGraphic(!rows.length),
-          grid: { top: 30, left: 52, right: 20, bottom: 64 },
-          xAxis: { type: "category", data: rows.map((r) => String(r.year)), axisLabel: { fontSize: 11.5, color: "#475874" } },
-          yAxis: { type: "value", min: 0, max: 100, name: t("promoAxisShare"), nameTextStyle: { color: "#6C7D99" }, splitLine },
-          series: [
-            { name: t("promoSeriesPromoted"), type: "bar", barMaxWidth: 22, itemStyle: { color: P.primary }, data: rows.map((r) => r.promoted_pct) },
-            { name: t("promoSeriesNotPromoted"), type: "bar", barMaxWidth: 22, itemStyle: { color: P.amber }, data: rows.map((r) => r.not_promoted_pct) },
-          ],
-        },
-        true
-      );
-  }
-
-  function renderCompareNote(data) {
-    const c = data.attention_compare || {};
-    const note = $("#promo-compare-note");
-    if (!data.sources_active?.altmetric) note.textContent = "";
-    else if (c.enough_data && c.ci_low !== null) note.textContent = t("promoCompareNote", signed(c.diff_pts), signed(c.ci_low), signed(c.ci_high));
-    else note.textContent = t("promoCompareNoteSmall");
   }
 
   function renderTopTable(data) {
@@ -968,7 +748,6 @@
   function bindOnce() {
     if (st.bound) return;
     st.bound = true;
-
     $$("#promo-window-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (st.window === btn.dataset.window) return;
@@ -977,65 +756,12 @@
         K().rerender();
       });
     });
-
-    $$("#table-promo-scores th[data-sort]").forEach((th) => {
-      th.addEventListener("click", () => {
-        const key = th.dataset.sort;
-        if (st.sort === key) st.dir = st.dir === "desc" ? "asc" : "desc";
-        else {
-          st.sort = key;
-          st.dir = "desc";
-        }
-        st.page = 1;
-        reloadScoresOnly();
-      });
-    });
-
-    $("#promo-table-search").addEventListener("input", (ev) => {
-      clearTimeout(st.searchTimer);
-      st.searchTimer = setTimeout(() => {
-        st.q = ev.target.value.trim();
-        st.page = 1;
-        reloadScoresOnly();
-      }, 280);
-    });
-    $("#promo-table-prev").addEventListener("click", () => {
-      if (st.page > 1) {
-        st.page -= 1;
-        reloadScoresOnly();
-      }
-    });
-    $("#promo-table-next").addEventListener("click", () => {
-      st.page += 1;
-      reloadScoresOnly();
-    });
   }
 
-  function bindPage() {
-    fillWeightInputs();
-    $$("#promo-weights input[data-weight]").forEach((inp) => {
-      inp.addEventListener("change", () => {
-        const w = loadWeights();
-        const v = Number(inp.value);
-        w[inp.dataset.weight] = Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : DEFAULT_WEIGHTS[inp.dataset.weight];
-        saveWeights(w);
-        fillWeightInputs();
-        onWeightsChanged();
-      });
-    });
-    const reset = $("#promo-weights-reset");
-    if (reset) {
-      reset.addEventListener("click", () => {
-        saveWeights({ ...DEFAULT_WEIGHTS });
-        fillWeightInputs();
-        onWeightsChanged();
-      });
-    }
+  document.addEventListener("DOMContentLoaded", () => {
     const refresh = $("#btn-refresh-promo");
     if (refresh) refresh.addEventListener("click", triggerSync);
-  }
-
-  document.addEventListener("DOMContentLoaded", bindPage);
+  });
 
   window.Promotion = {
     loadStatus,

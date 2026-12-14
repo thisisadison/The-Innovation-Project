@@ -1,14 +1,17 @@
-"""Promotional effectiveness analytics: citation windows, fair comparisons, platform footprint and the score.
+"""Promotional effectiveness analytics: citation windows, the promoted vs not promoted comparison, and where papers
+were shared beyond WeChat.
 
-Rules that keep the comparisons fair:
+Rules that keep the comparison fair:
 - Every window (3m / 6m / 1y) starts at the paper's online publication date, so promoted and unpromoted papers run
-  on the same clock (see resolve_online_date: OpenAlex, else Crossref DOI registration, else the issue date).
+  on the same clock (see resolve_online_date).
 - A paper counts for a window only once the window has fully passed. Citations are counted up to two weeks ago,
   because OpenAlex is still adding the newest ones.
 - A paper's citations are ranked only against papers of the same journal, article group (macro category) and online
   year. Small groups are pooled across journals so new journals are compared with each other, not with the flagship.
 - "Promoted" for a window means posted on WeChat before the window ended; papers posted later are left out of that
-  window's comparison.
+  window's comparison. "Not promoted" means the Excel says so (NA, "/" or 无); a blank WeChat cell is unknown and is
+  left out.
+- Papers whose dates can't be used (see date_problem) are left out entirely and listed so the team can fix them.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from backend.config import get_settings
-from backend.services.promotion.altmetric import NEWS_PLATFORMS, PLATFORM_FIELDS, POLICY_PLATFORMS, SOCIAL_PLATFORMS
+from backend.services.promotion.altmetric import PLATFORM_FIELDS
 from backend.services.promotion.repository import get_latest_promo_run, get_promo_data_counts
 from backend.services.promotion.sync import data_through_date, is_promo_sync_running
 from backend.services.publications.analytics import DashboardFilter, _build_where
@@ -31,15 +34,19 @@ from backend.services.publications.analytics import DashboardFilter, _build_wher
 WINDOWS: dict[str, int] = {"3m": 91, "6m": 182, "1y": 365}
 MIN_COHORT = 8
 MIN_GROUP_FOR_COMPARISON = 5
-MIN_SCORE_COVERAGE = 0.5  # a paper's parts with data must carry MORE than this share of the connected parts' weight
+# Online dates can be a few days off (a DOI is often registered a little after the paper goes online), so a WeChat
+# post up to this many days before the online date counts as posting at the same time. A bigger gap means the WeChat
+# date is wrong, or the paper was online earlier than public records show (e.g. a pre-proof released when a press
+# embargo lifted, while OpenAlex, Crossref and PubMed all hold the final version's date). Either way the paper's
+# windows can't be trusted.
+EARLY_POST_TOLERANCE_DAYS = 14
 LAG_BUCKETS: tuple[tuple[str, int, int], ...] = (
-    ("le7", -100000, 7),
+    ("le7", -EARLY_POST_TOLERANCE_DAYS, 7),
     ("d8_30", 8, 30),
     ("d31_90", 31, 90),
     ("gt90", 91, 100000),
 )
-COMPONENTS = ("timeliness", "spread", "attention", "impact")
-DEFAULT_WEIGHTS: dict[str, float] = {c: 25.0 for c in COMPONENTS}
+DATE_PROBLEMS = ("posted_before_online", "wechat_future", "wechat_month_only", "wechat_unreadable")
 
 
 # ------------------------------------------------------------------ helpers
@@ -132,11 +139,13 @@ class Paper:
     category: str
     macro: str
     wechat_status: str
+    wechat_raw: str | None
     wechat_date: date | None
     online_date: date | None
     online_source: str
     citing_synced: bool
     lag_days: int | None = None
+    date_problem: str | None = None  # one of DATE_PROBLEMS: the paper is left out of every comparison
     cites: dict[str, int] = field(default_factory=dict)
     cite_pct: dict[str, float] = field(default_factory=dict)
 
@@ -154,17 +163,38 @@ def resolve_online_date(openalex: date | None, crossref: date | None, issue: dat
 
     OpenAlex gives 1 January when it only knows the year (nearly all sister-journal papers), so a 1 January date
     gives way to the Crossref DOI registration date, which matches OpenAlex's real dates for the flagship.
+    A paper is online by the time its issue is out, so a date later than the issue date gives way to the issue date
+    (some sister-journal DOIs were registered months after the issue).
     """
     if openalex and (openalex.month, openalex.day) != (1, 1):
-        return openalex, "openalex"
-    if crossref:
-        return crossref, "crossref"
-    if issue:
+        best, src = openalex, "openalex"
+    elif crossref:
+        best, src = crossref, "crossref"
+    elif issue:
         return issue, "issue"
-    return openalex, ("openalex" if openalex else "none")
+    else:
+        return openalex, ("openalex" if openalex else "none")
+    if issue and issue < best:
+        return issue, "issue"
+    return best, src
 
 
-def _load_papers(conn: sqlite3.Connection, f: DashboardFilter) -> list[Paper]:
+def _date_problem(p: Paper, wechat_date_raw: str | None, today: date) -> str | None:
+    """Why a promoted paper's WeChat date can't be used as entered, or None when it can."""
+    if p.wechat_status != "promoted":
+        return None
+    if p.wechat_date is None:
+        # The importer keeps a month-only cell (e.g. 202606) as YYYY-MM; anything else that isn't a date stays empty
+        return "wechat_month_only" if wechat_date_raw and len(wechat_date_raw.strip()) == 7 else "wechat_unreadable"
+    if p.wechat_date > today:
+        return "wechat_future"
+    if p.lag_days is not None and p.lag_days < -EARLY_POST_TOLERANCE_DAYS:
+        return "posted_before_online"
+    return None
+
+
+def _load_papers(conn: sqlite3.Connection, f: DashboardFilter, today: date | None = None) -> list[Paper]:
+    today = today or utc_today()
     flt = DashboardFilter(
         year_from=f.year_from,
         year_to=f.year_to,
@@ -180,7 +210,7 @@ def _load_papers(conn: sqlite3.Connection, f: DashboardFilter) -> list[Paper]:
     rows = conn.execute(
         f"""
         SELECT p.id, LOWER(p.doi) AS doi, p.title, p.chinese_title, p.doi_url, p.journal_code, p.journal_name,
-               j.display_order, p.category, p.macro_category, p.wechat_status, p.wechat_date, p.issue_date,
+               j.display_order, p.category, p.macro_category, p.wechat_status, p.wechat_raw, p.wechat_date, p.issue_date,
                d.online_date, d.citing_synced_at, c.created_date AS crossref_date
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
@@ -206,6 +236,7 @@ def _load_papers(conn: sqlite3.Connection, f: DashboardFilter) -> list[Paper]:
             category=r["category"],
             macro=r["macro_category"],
             wechat_status=r["wechat_status"],
+            wechat_raw=r["wechat_raw"],
             wechat_date=wc_date,
             online_date=online,
             online_source=src,
@@ -213,6 +244,7 @@ def _load_papers(conn: sqlite3.Connection, f: DashboardFilter) -> list[Paper]:
         )
         if p.wechat_status == "promoted" and wc_date and online:
             p.lag_days = (wc_date - online).days
+        p.date_problem = _date_problem(p, r["wechat_date"], today)
         out.append(p)
     return out
 
@@ -228,18 +260,28 @@ def _load_citing_dates(conn: sqlite3.Connection, dois: set[str]) -> dict[str, li
 
 
 def _window_status(p: Paper, window_days: int) -> str:
+    if p.date_problem:
+        return "date_problem"
     if p.wechat_status == "not_promoted":
-        return "not_promoted"
+        # Only an explicit NA, "/" or 无 means the paper wasn't promoted; a blank cell means nothing was recorded yet
+        return "not_promoted" if (p.wechat_raw or "").strip() else "blank"
     if p.wechat_status == "promoted" and p.wechat_date and p.online_date:
         return "promoted" if (p.wechat_date - p.online_date).days <= window_days else "promoted_later"
-    return "other"  # pending, or promoted without a usable date
+    return "other"  # pending
 
 
 def _compute_windows(papers: list[Paper], citing: dict[str, list[date]], through: date) -> dict[str, list[Paper]]:
-    """Fill cites/cite_pct per window; return the eligible papers per window."""
+    """Fill cites/cite_pct per window; return the eligible papers per window.
+
+    Papers with a date problem are left out before ranking, so a wrong date can't shift anyone else's rank.
+    """
     eligible: dict[str, list[Paper]] = {}
     for wk, wd in WINDOWS.items():
-        el = [p for p in papers if p.online_date and p.citing_synced and (p.online_date.toordinal() + wd) <= through.toordinal()]
+        el = [
+            p for p in papers
+            if p.online_date and p.citing_synced and not p.date_problem
+            and (p.online_date.toordinal() + wd) <= through.toordinal()
+        ]
         for p in el:
             end = p.online_date.toordinal() + wd
             p.cites[wk] = sum(1 for d in citing.get(p.doi, []) if d.toordinal() <= end)
@@ -310,13 +352,18 @@ def get_effectiveness(
     window = window if window in WINDOWS else "6m"
     wd = WINDOWS[window]
     through = data_through_date(today)
-    papers = _load_papers(conn, f)
+    papers = _load_papers(conn, f, today or utc_today())
     citing = _load_citing_dates(conn, {p.doi for p in papers})
     eligible = _compute_windows(papers, citing, through)[window]
+    finished = [
+        p for p in papers
+        if p.online_date and p.citing_synced and (p.online_date.toordinal() + wd) <= through.toordinal()
+    ]
 
-    promoted = [p for p in eligible if _window_status(p, wd) == "promoted" and window in p.cite_pct]
-    not_promoted = [p for p in eligible if _window_status(p, wd) == "not_promoted" and window in p.cite_pct]
-    later = [p for p in eligible if _window_status(p, wd) == "promoted_later"]
+    status = {p.id: _window_status(p, wd) for p in papers}
+    promoted = [p for p in eligible if status[p.id] == "promoted" and window in p.cite_pct]
+    not_promoted = [p for p in eligible if status[p.id] == "not_promoted" and window in p.cite_pct]
+    left_out = Counter(status[p.id] for p in finished if status[p.id] in ("promoted_later", "blank", "other", "date_problem"))
 
     def cites_summary(group: list[Paper]) -> dict[str, Any]:
         vals = [p.cites[window] for p in group]
@@ -355,15 +402,25 @@ def get_effectiveness(
     for row in by_year:
         row["year"] = row.pop("key")
 
+    problems = sorted(
+        (p for p in papers if p.date_problem),
+        key=lambda p: (DATE_PROBLEMS.index(p.date_problem), p.lag_days if p.lag_days is not None else 0, p.display_order),
+    )
+
     timing = []
     for key, lo, hi in LAG_BUCKETS:
         grp = [p for p in promoted if p.lag_days is not None and lo <= p.lag_days <= hi]
         vals = [p.cite_pct[window] for p in grp]
+        mean = statistics.fmean(vals) if vals else None
+        half = 1.96 * math.sqrt(statistics.variance(vals) / len(vals)) if len(vals) >= 2 else None
         timing.append(
             {
                 "bucket": key,
                 "n": len(grp),
-                "mean_pct": _r(statistics.fmean(vals)) if vals else None,
+                "mean_pct": _r(mean),
+                "ci_low": _r(mean - half) if half is not None else None,
+                "ci_high": _r(mean + half) if half is not None else None,
+                "enough_data": len(grp) >= MIN_GROUP_FOR_COMPARISON,
                 "median_cites": _r(statistics.median([p.cites[window] for p in grp])) if grp else None,
             }
         )
@@ -374,221 +431,61 @@ def get_effectiveness(
         "data_through": through.isoformat(),
         "coverage": {
             "papers": len(papers),
-            "with_openalex_online_date": sum(1 for p in papers if p.online_source == "openalex"),
             "online_date_sources": dict(Counter(p.online_source for p in papers)),
             "with_citing_dates": sum(1 for p in papers if p.citing_synced),
+            # Online for the whole window with citation data, before anything is left out
+            "finished": len(finished),
             "eligible": len(eligible),
-            "promoted_in_window": len(promoted),
-            "promoted_later": len(later),
-            "not_promoted": len(not_promoted),
             "ranked": sum(1 for p in eligible if window in p.cite_pct),
+            "promoted_in_window": len(promoted),
+            "not_promoted": len(not_promoted),
+            # Left out of this window's comparison, by reason
+            "promoted_later": left_out["promoted_later"],
+            "blank_wechat": left_out["blank"],
+            "pending": left_out["other"],
+            "date_problems": left_out["date_problem"],
+            "too_small_to_rank": sum(
+                1 for p in eligible if status[p.id] in ("promoted", "not_promoted") and window not in p.cite_pct
+            ),
         },
         "overall": overall,
         "by_journal": by_journal,
         "by_macro": by_macro,
         "by_year": by_year,
         "timing": timing,
-    }
-
-
-# ------------------------------------------------------------------ score
-def _normalize_weights(weights: dict[str, float] | None) -> dict[str, float]:
-    w = {c: max(0.0, float((weights or {}).get(c, DEFAULT_WEIGHTS[c]))) for c in COMPONENTS}
-    if sum(w.values()) <= 0:
-        w = dict(DEFAULT_WEIGHTS)
-    return w
-
-
-def _score_rows(
-    conn: sqlite3.Connection, f: DashboardFilter, weights: dict[str, float] | None, today: date | None
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    w = _normalize_weights(weights)
-    through = data_through_date(today)
-    papers = _load_papers(conn, f)
-    citing = _load_citing_dates(conn, {p.doi for p in papers})
-    _compute_windows(papers, citing, through)
-    platforms, active = _load_platforms(conn)
-    spread_available = attention_available = active["altmetric"]
-    connected = {"timeliness": True, "spread": spread_available, "attention": attention_available, "impact": True}
-    connected_weight = sum(w[c] for c in COMPONENTS if connected[c])
-    connected_parts = sum(1 for c in COMPONENTS if connected[c] and w[c] > 0)
-
-    promoted = [p for p in papers if p.wechat_status == "promoted" and p.lag_days is not None]
-    plat = {p.doi: platforms.get(p.doi) or _empty_platform() for p in promoted}
-
-    def n_platforms(p: Paper) -> int:
-        return len(plat[p.doi]["platforms"])
-
-    def mentions(p: Paper) -> int:
-        return sum(plat[p.doi]["platforms"].values())
-
-    timeliness_pct = cohort_percentiles([(p.id, float(max(0, p.lag_days)), p.full_key, p.fb_key) for p in promoted])
-    checked = [p for p in promoted if plat[p.doi]["checked"]]
-    spread_raw = {p.id: float(n_platforms(p) * 1000 + min(mentions(p), 999)) for p in checked}
-    spread_pct = cohort_percentiles([(p.id, spread_raw[p.id], p.full_key, p.fb_key) for p in checked])
-    attention_raw = {p.id: float(plat[p.doi]["altmetric_score"] or 0.0) for p in checked}
-    attention_pct = cohort_percentiles([(p.id, attention_raw[p.id], p.full_key, p.fb_key) for p in checked])
-
-    rows: list[dict[str, Any]] = []
-    for p in promoted:
-        comps: dict[str, float | None] = {
-            # Sooner is better, so the percentile is flipped
-            "timeliness": _r(100.0 - timeliness_pct[p.id]) if p.id in timeliness_pct else None,
-            "spread": None,
-            "attention": None,
-            "impact": None,
-        }
-        if p.id in spread_raw:
-            comps["spread"] = 0.0 if spread_raw[p.id] == 0 else _r(spread_pct.get(p.id))
-        if p.id in attention_raw:
-            comps["attention"] = 0.0 if attention_raw[p.id] == 0 else _r(attention_pct.get(p.id))
-        impact_window = next((wk for wk in ("1y", "6m", "3m") if wk in p.cite_pct), None)
-        if impact_window:
-            comps["impact"] = _r(p.cite_pct[impact_window])
-        used = {c: v for c, v in comps.items() if v is not None and w[c] > 0}
-        wsum = sum(w[c] for c in used)
-        # Missing parts hand their weight to the rest, but only up to a point: a paper is scored once the parts it
-        # has carry more than half of the weight of the parts whose source is connected (never timeliness alone,
-        # with equal weights). Spread and attention count only once Altmetric or Bluesky is connected.
-        # A paper Altmetric has not checked yet is judged on the parts it can have (timeliness, impact)
-        paper_weight = connected_weight if plat[p.doi]["checked"] else w["timeliness"] + w["impact"]
-        covered = wsum / paper_weight if paper_weight else 0.0
-        score = _r(sum(w[c] * v for c, v in used.items()) / wsum) if wsum and covered > MIN_SCORE_COVERAGE else None
-        x = plat[p.doi]
-        rows.append(
+        # Every paper in the selection whose WeChat date can't be used as entered, whatever the window
+        "date_problems": [
             {
-                "id": p.id,
                 "doi": p.doi,
                 "doi_url": p.doi_url,
                 "title": p.title,
                 "chinese_title": p.chinese_title,
                 "journal_code": p.journal_code,
-                "journal_name": p.journal_name,
                 "category": p.category,
-                "macro_category": p.macro,
+                "problem": p.date_problem,
+                "wechat_raw": p.wechat_raw,
+                "wechat_date": p.wechat_date.isoformat() if p.wechat_date else None,
                 "online_date": p.online_date.isoformat() if p.online_date else None,
                 "online_date_source": p.online_source,
-                "wechat_date": p.wechat_date.isoformat() if p.wechat_date else None,
                 "lag_days": p.lag_days,
-                "score": score,
-                "score_partial": score is not None and len(used) < connected_parts,
-                "components": comps,
-                "impact_window": impact_window,
-                "cites": dict(p.cites),
-                "platforms": dict(sorted(x["platforms"].items(), key=lambda kv: -kv[1])),
-                "platform_count": len(x["platforms"]),
-                "altmetric_score": x["altmetric_score"],
-                "altmetric_url": x["altmetric_url"],
-                "altmetric_checked": x["checked"],
-                "mendeley": x["mendeley"],
             }
-        )
-    meta = {
-        "weights": w,
-        "available": {
-            "timeliness": True,
-            "spread": spread_available,
-            "attention": attention_available,
-            "impact": True,
-        },
-        "attention_source": "altmetric" if active["altmetric"] else None,
-        "sources_active": active,
-        "data_through": through.isoformat(),
-    }
-    return rows, meta
-
-
-SORT_KEYS = {"score", "timeliness", "spread", "attention", "impact", "lag_days", "wechat_date", "altmetric_score"}
-
-
-def get_score_table(
-    conn: sqlite3.Connection,
-    f: DashboardFilter,
-    *,
-    weights: dict[str, float] | None = None,
-    sort: str = "score",
-    direction: str = "desc",
-    q: str | None = None,
-    page: int = 1,
-    page_size: int = 20,
-    today: date | None = None,
-) -> dict[str, Any]:
-    rows, meta = _score_rows(conn, f, weights, today)
-
-    scored = [r for r in rows if r["score"] is not None]
-    hist = [0] * 10
-    for r in scored:
-        hist[min(9, int(r["score"] // 10))] += 1
-    by_journal: dict[str, list[float]] = defaultdict(list)
-    names: dict[str, str] = {}
-    by_month: dict[str, list[float]] = defaultdict(list)
-    for r in scored:
-        by_journal[r["journal_code"]].append(r["score"])
-        names[r["journal_code"]] = r["journal_name"]
-        if r["wechat_date"]:
-            by_month[r["wechat_date"][:7]].append(r["score"])
-    summary = {
-        "promoted_papers": len(rows),
-        "scored_papers": len(scored),
-        "mean_score": _r(statistics.fmean([r["score"] for r in scored])) if scored else None,
-        "median_score": _r(statistics.median([r["score"] for r in scored])) if scored else None,
-        "histogram": hist,
-        "by_journal": sorted(
-            (
-                {"journal_code": k, "journal_name": names[k], "n": len(v), "mean_score": _r(statistics.fmean(v))}
-                for k, v in by_journal.items()
-            ),
-            key=lambda x: -(x["mean_score"] or 0),
-        ),
-        "by_month": [
-            {"month": k, "n": len(v), "mean_score": _r(statistics.fmean(v))} for k, v in sorted(by_month.items())
+            for p in problems
         ],
-        "component_means": {
-            c: _r(statistics.fmean(vals)) if (vals := [r["components"][c] for r in rows if r["components"][c] is not None]) else None
-            for c in COMPONENTS
-        },
-    }
-
-    if q:
-        needle = q.strip().lower()
-        rows = [
-            r for r in rows
-            if needle in (r["title"] or "").lower() or needle in r["doi"] or needle in (r["chinese_title"] or "").lower()
-        ]
-    sort = sort if sort in SORT_KEYS else "score"
-
-    def sort_val(r: dict[str, Any]) -> Any:
-        if sort in COMPONENTS:
-            return r["components"][sort]
-        return r.get(sort)
-
-    present = [r for r in rows if sort_val(r) is not None]
-    missing = [r for r in rows if sort_val(r) is None]
-    present.sort(key=sort_val, reverse=direction != "asc")
-    rows = present + missing
-    total = len(rows)
-    start = (page - 1) * page_size
-    return {
-        **meta,
-        "summary": summary,
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-        "rows": rows[start : start + page_size],
     }
 
 
 # ------------------------------------------------------------------ platforms tab
 def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date | None = None) -> dict[str, Any]:
-    """Where papers were shared beyond WeChat, from Altmetric. Only papers Altmetric has checked are counted."""
-    papers = _load_papers(conn, f)
+    """Where papers were shared beyond WeChat, from Altmetric. Only papers Altmetric has checked are counted.
+
+    Altmetric counts every post, including the journal's own X and Bluesky accounts, so nothing here compares
+    promoted with unpromoted papers: the journal's own posts would decide the result.
+    """
+    papers = _load_papers(conn, f, today)
     platforms, active = _load_platforms(conn)
     per = {p.doi: platforms.get(p.doi) or _empty_platform() for p in papers}
     checked = [p for p in papers if per[p.doi]["checked"]]
     mentioned = [p for p in checked if per[p.doi]["platforms"]]
-
-    def total(labels: frozenset[str]) -> int:
-        return sum(n for p in checked for k, n in per[p.doi]["platforms"].items() if k in labels)
 
     reach: dict[str, dict[str, int]] = defaultdict(lambda: {"papers": 0, "mentions": 0})
     promoted_n = sum(1 for p in papers if p.wechat_status == "promoted")
@@ -598,41 +495,6 @@ def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date |
             reach[label]["papers"] += 1
             reach[label]["mentions"] += n
     platform_reach = sorted(({"platform": k, **v} for k, v in reach.items()), key=lambda r: (-r["papers"], r["platform"]))
-
-    # Attention ranked within journal / article group / online year, like citations on the Effectiveness tab
-    attention_pct = cohort_percentiles(
-        [(p.id, float(per[p.doi]["altmetric_score"] or 0.0), p.full_key, p.fb_key) for p in checked]
-    )
-
-    def group_stats(group: list[Paper]) -> dict[str, Any]:
-        if not group:
-            return {"n": 0, "with_other_platform_pct": None, "mean_platforms": None, "mean_attention": None,
-                    "median_attention": None, "attention_rank": None}
-        att = [float(per[p.doi]["altmetric_score"] or 0.0) for p in group]
-        ranks = [attention_pct[p.id] for p in group if p.id in attention_pct]
-        return {
-            "n": len(group),
-            "with_other_platform_pct": _r(sum(1 for p in group if per[p.doi]["platforms"]) / len(group) * 100.0),
-            "mean_platforms": _r(statistics.fmean(len(per[p.doi]["platforms"]) for p in group), 2),
-            "mean_attention": _r(statistics.fmean(att), 1),
-            "median_attention": _r(statistics.median(att), 1),
-            "attention_rank": _r(statistics.fmean(ranks)) if ranks else None,
-        }
-
-    promoted = [p for p in checked if p.wechat_status == "promoted"]
-    not_promoted = [p for p in checked if p.wechat_status == "not_promoted"]
-    attention_compare = _compare(
-        [attention_pct[p.id] for p in promoted if p.id in attention_pct],
-        [attention_pct[p.id] for p in not_promoted if p.id in attention_pct],
-    )
-
-    by_year: dict[int, dict[str, list[Paper]]] = defaultdict(lambda: {"promoted": [], "not_promoted": []})
-    for p in promoted + not_promoted:
-        if p.online_date:
-            by_year[p.online_date.year][p.wechat_status].append(p)
-
-    def share(group: list[Paper]) -> float | None:
-        return _r(sum(1 for p in group if per[p.doi]["platforms"]) / len(group) * 100.0) if group else None
 
     top = sorted(
         mentioned,
@@ -646,37 +508,9 @@ def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date |
 
     return {
         "sources_active": active,
-        "attention_source": "altmetric" if active["altmetric"] else None,
-        "kpis": {
-            "papers": len(papers),
-            "promoted_wechat": promoted_n,
-            "altmetric_checked": len(checked),
-            "with_other_platform": len(mentioned),
-            "with_other_platform_pct": _r(len(mentioned) / len(checked) * 100.0) if checked else None,
-            "mean_platforms": _r(statistics.fmean(len(per[p.doi]["platforms"]) for p in checked), 2) if checked else None,
-            "altmetric_median_score": _r(statistics.median(per[p.doi]["altmetric_score"] or 0.0 for p in mentioned), 1)
-            if mentioned
-            else None,
-            "altmetric_top_score": _r(max(per[p.doi]["altmetric_score"] or 0.0 for p in mentioned), 1) if mentioned else None,
-            "social_mentions": total(SOCIAL_PLATFORMS),
-            "x_mentions": total(frozenset({"X"})),
-            "news_mentions": total(NEWS_PLATFORMS),
-            "policy_mentions": total(POLICY_PLATFORMS),
-            "mendeley_readers": sum(per[p.doi]["mendeley"] for p in checked),
-        },
+        "papers": len(papers),
+        "altmetric_checked": len(checked),
         "platform_reach": platform_reach,
-        "promoted_vs_not": {"promoted": group_stats(promoted), "not_promoted": group_stats(not_promoted)},
-        "attention_compare": attention_compare,
-        "by_year": [
-            {
-                "year": y,
-                "promoted_n": len(g["promoted"]),
-                "promoted_pct": share(g["promoted"]),
-                "not_promoted_n": len(g["not_promoted"]),
-                "not_promoted_pct": share(g["not_promoted"]),
-            }
-            for y, g in sorted(by_year.items())
-        ],
         "top_papers": [
             {
                 "doi": p.doi,

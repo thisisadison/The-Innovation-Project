@@ -281,6 +281,14 @@ def test_wechat_recent_unpromoted_30d_only(tmp_path: Path) -> None:
                 (j, rnum, idate, yr, mo, planned, title, title, f"10.1016/j.xinn.2026.5{rnum:04d}", wc_st),
             )
 
+    with get_connection(db_path) as conn:  # an explicit NA is a decision; the blank cells above are not
+        conn.execute("UPDATE publications SET wechat_raw = 'NA' WHERE title = 'Stale Unpromoted 60d'")
+
     wc = client.get("/api/dashboard/wechat").json()
     titles = [item["title"] for item in wc["recent_unpromoted"]]
     assert titles == ["Recent Unpromoted 10d"]
+    s = wc["summary"]
+    assert (s["not_promoted"], s["marked_not_promoted"], s["blank"]) == (3, 1, 2)
+    # Blank cells are left out of the rate: 0 promoted out of the 1 paper with a WeChat entry
+    assert (s["rate_pct"], s["recorded_rate_pct"]) == (0.0, 0.0)
+    assert (wc["by_journal"][0]["blank"], wc["by_journal"][0]["total"]) == (2, 3)

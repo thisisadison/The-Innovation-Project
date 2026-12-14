@@ -715,6 +715,12 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
     promoted = sum(1 for r in rows if r["wechat_status"] == "promoted")
     pending = sum(1 for r in rows if r["wechat_status"] == "pending")
     not_promoted = total - promoted - pending
+    # "Not promoted" covers two different things: an explicit NA, "/" or 无, and a blank cell where nothing was
+    # recorded yet (mostly the newest papers)
+    def is_blank(r: sqlite3.Row) -> bool:
+        return r["wechat_status"] == "not_promoted" and not (r["wechat_raw"] or "").strip()
+
+    blank = sum(1 for r in rows if is_blank(r))
     lags = [r["wechat_lag_days"] for r in rows if r["wechat_lag_days"] is not None]
     within_7d = sum(1 for lg in lags if lg <= 7)
 
@@ -753,11 +759,13 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
                 "promoted": 0,
                 "pending": 0,
                 "not_promoted": 0,
+                "blank": 0,
                 "lags": [],
             },
         )
         s["total"] += 1
         s[r["wechat_status"]] += 1
+        s["blank"] += is_blank(r)
         if r["wechat_lag_days"] is not None:
             s["lags"].append(r["wechat_lag_days"])
 
@@ -772,20 +780,25 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
                 "promoted": s["promoted"],
                 "pending": s["pending"],
                 "not_promoted": s["not_promoted"],
+                "blank": s["blank"],
                 "rate_pct": _pct(s["promoted"], s["total"]),
+                # Out of papers with a WeChat entry: a blank cell is unknown, not "not promoted"
+                "recorded_rate_pct": _pct(s["promoted"], s["total"] - s["blank"]),
                 "median_lag_days": _median_or_none(s["lags"]),
             }
         )
 
     # By macro category & top categories
-    cat_stats: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "promoted": 0, "pending": 0})
-    yr_stats: dict[int, dict[str, int]] = defaultdict(lambda: {"total": 0, "promoted": 0, "pending": 0})
+    cat_stats: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "promoted": 0, "pending": 0, "blank": 0})
+    yr_stats: dict[int, dict[str, int]] = defaultdict(lambda: {"total": 0, "promoted": 0, "pending": 0, "blank": 0})
     for r in rows:
         cat_stats[r["category"]]["total"] += 1
+        cat_stats[r["category"]]["blank"] += is_blank(r)
         if r["wechat_status"] in ("promoted", "pending"):
             cat_stats[r["category"]][r["wechat_status"]] += 1
         if r["issue_year"] is not None:
             yr_stats[r["issue_year"]]["total"] += 1
+            yr_stats[r["issue_year"]]["blank"] += is_blank(r)
             if r["wechat_status"] in ("promoted", "pending"):
                 yr_stats[r["issue_year"]][r["wechat_status"]] += 1
 
@@ -795,7 +808,9 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
             "total": st["total"],
             "promoted": st["promoted"],
             "pending": st["pending"],
+            "blank": st["blank"],
             "rate_pct": _pct(st["promoted"], st["total"]),
+            "recorded_rate_pct": _pct(st["promoted"], st["total"] - st["blank"]),
         }
         for cat, st in sorted(cat_stats.items(), key=lambda item: item[1]["total"], reverse=True)[:12]
     ]
@@ -806,7 +821,9 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
             "total": st["total"],
             "promoted": st["promoted"],
             "pending": st["pending"],
+            "blank": st["blank"],
             "rate_pct": _pct(st["promoted"], st["total"]),
+            "recorded_rate_pct": _pct(st["promoted"], st["total"] - st["blank"]),
         }
         for yr, st in sorted(yr_stats.items())
     ]
@@ -863,7 +880,10 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
             "promoted": promoted,
             "pending": pending,
             "not_promoted": not_promoted,
+            "marked_not_promoted": not_promoted - blank,
+            "blank": blank,
             "rate_pct": _pct(promoted, total),
+            "recorded_rate_pct": _pct(promoted, total - blank),
             "median_lag_days": _median_or_none(lags),
             "mean_lag_days": round(sum(lags) / len(lags), 1) if lags else None,
             "within_7d_pct": _pct(within_7d, len(lags)),

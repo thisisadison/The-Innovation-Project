@@ -1037,7 +1037,7 @@
             <div class="explorer-meta" id="promo-window-meta">—</div>
           </div>
 
-          <div class="kpi-grid kpi-grid-4" id="promo-effect-kpis"></div>
+          <div class="kpi-grid kpi-grid-3" id="promo-effect-kpis"></div>
 
           <div class="grid-2">
             <div class="card card-elevated">
@@ -1060,61 +1060,38 @@
             </div>
           </div>
 
-          <div class="grid-2">
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardYearTitle">Promotion Effect by Online Year</h2>
-                  <p class="card-desc" data-i18n="promoCardYearDesc">Average citation rank of promoted and unpromoted papers, by the year they went online</p>
-                </div>
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="promoCardYearTitle">Citation Gap by Online Year</h2>
+                <p class="card-desc" data-i18n="promoCardYearDesc">Average citation rank of promoted and not-promoted papers, by the year they went online</p>
               </div>
-              <div class="chart-box chart-tall" id="chart-promo-year"></div>
             </div>
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardScoreTitle">Promotional Effectiveness Score by Journal</h2>
-                  <p class="card-desc" id="promo-score-card-desc" data-i18n="promoCardScoreDesc">Average score of promoted papers (0–100)</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-promo-score-journal"></div>
-            </div>
+            <div class="chart-box chart-tall" id="chart-promo-year"></div>
           </div>
 
           <div class="card card-elevated">
-            <div class="card-header explorer-controls">
+            <div class="card-header">
               <div class="cns-papers-toolbar">
                 <div>
-                  <h2 class="card-title" data-i18n="promoTableTitle">Promotional Effectiveness Score by Paper</h2>
-                  <p class="card-desc" id="promo-table-desc" data-i18n="promoTableDesc">Every promoted paper, scored on timeliness, spread, attention and citation impact (weights in Settings)</p>
+                  <h2 class="card-title" data-i18n="promoProblemsTitle">Papers Left Out: Dates to Check</h2>
+                  <p class="card-desc" data-i18n="promoProblemsDesc">These papers are left out of every number above until their dates are fixed.</p>
                 </div>
-                <div class="explorer-meta" id="promo-table-count">—</div>
-              </div>
-              <div class="search-row">
-                <input type="search" id="promo-table-search" class="search-input" data-i18n-placeholder="promoSearchPlaceholder" placeholder="Search title, 中文标题 or DOI..." />
+                <div class="explorer-meta" id="promo-problems-count">—</div>
               </div>
             </div>
-            <div class="table-wrap">
-              <table class="data-table" id="table-promo-scores">
+            <div class="table-wrap promo-scroll">
+              <table class="data-table" id="table-promo-problems">
                 <thead>
                   <tr>
                     <th data-i18n="thPromoPaper">Paper</th>
-                    <th data-sort="wechat_date" class="sortable" data-i18n="thPromoPosted">WeChat Post</th>
-                    <th data-sort="score" class="num sortable has-tip" data-tip-i18n="tipPromoScore" data-i18n="thPromoScore">Score</th>
-                    <th data-sort="timeliness" class="num sortable has-tip" data-tip-i18n="tipPromoTimeliness" data-i18n="thPromoTimeliness">Timeliness</th>
-                    <th data-sort="spread" class="num sortable has-tip" data-tip-i18n="tipPromoSpread" data-i18n="thPromoSpread">Spread</th>
-                    <th data-sort="attention" class="num sortable has-tip" data-tip-i18n="tipPromoAttention" data-i18n="thPromoAttention">Attention</th>
-                    <th data-sort="impact" class="num sortable has-tip" data-tip-i18n="tipPromoImpact" data-i18n="thPromoImpact">Citation Impact</th>
-                    <th data-i18n="thPromoPlatforms">Platforms</th>
+                    <th data-i18n="thPromoWechatCell">WeChat cell in Excel</th>
+                    <th data-i18n="thPromoOnline">Online date</th>
+                    <th data-i18n="thPromoProblem">Problem</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
               </table>
-            </div>
-            <div class="pagination-bar">
-              <button class="btn btn-ghost btn-sm" id="promo-table-prev" data-i18n="btnPrev">← Prev</button>
-              <span id="promo-table-page">—</span>
-              <button class="btn btn-ghost btn-sm" id="promo-table-next" data-i18n="btnNext">Next →</button>
             </div>
           </div>
 
@@ -1130,35 +1107,21 @@
 
           <div class="promo-empty-banner" id="promo-platforms-empty" hidden></div>
 
-          <div class="kpi-grid kpi-grid-4" id="promo-platform-kpis"></div>
-
-          <div class="grid-2">
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardReachTitle">Where the Papers Were Shared</h2>
-                  <p class="card-desc" data-i18n="promoCardReachDesc">Papers mentioned at least once on each platform. WeChat comes from the Excel; everything else from Altmetric.</p>
-                </div>
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="promoCardReachTitle">Where the Papers Were Shared</h2>
+                <p class="card-desc" id="promo-reach-desc">Papers mentioned at least once on each platform.</p>
               </div>
-              <div class="chart-box chart-tall" id="chart-promo-reach"></div>
             </div>
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardReachYearTitle">Mentioned Beyond WeChat, by Online Year</h2>
-                  <p class="card-desc" data-i18n="promoCardReachYearDesc">Share of papers with at least one Altmetric mention. Platforms rise and fall over time, so compare within a year.</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-promo-reach-year"></div>
-              <p class="estif-note" id="promo-compare-note"></p>
-            </div>
+            <div class="chart-box chart-tall" id="chart-promo-reach"></div>
           </div>
 
           <div class="card card-elevated">
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="promoTopTitle">Most-Discussed Papers</h2>
-                <p class="card-desc" data-i18n="promoTopDesc">Ranked by Altmetric Attention Score</p>
+                <p class="card-desc" data-i18n="promoTopDesc">Top 15 by Altmetric Attention Score</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1187,7 +1150,7 @@
               <div class="card-header">
                 <div>
                   <h2 class="card-title" data-i18n="cardWcJournalTitle">WeChat Promotion Rate by Journal</h2>
-                  <p class="card-desc" data-i18n="cardWcJournalDesc">Percentage of published articles promoted on WeChat per journal</p>
+                  <p class="card-desc" data-i18n="cardWcJournalDesc">Share of papers with a WeChat entry that were promoted, per journal (blank cells left out)</p>
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-wechat-journal"></div>
@@ -1197,7 +1160,7 @@
               <div class="card-header">
                 <div>
                   <h2 class="card-title" data-i18n="cardWcCatTitle">WeChat Promotion Rate by Article Category</h2>
-                  <p class="card-desc" data-i18n="cardWcCatDesc">Which publication formats are promoted most frequently</p>
+                  <p class="card-desc" data-i18n="cardWcCatDesc">Share of papers with a WeChat entry that were promoted, by article type (blank cells left out)</p>
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-wechat-category"></div>
@@ -1946,21 +1909,6 @@
             <span data-i18n="settingsCompactSidebar">Compact left sidebar</span>
             <input type="checkbox" class="toggle-switch" id="chk-compact-sidebar" />
           </label>
-        </div>
-
-        <!-- Promotional Effectiveness Score weights (js/promotion.js) -->
-        <div class="settings-section">
-          <div class="settings-section-head">
-            <div class="settings-section-title" data-i18n="settingsPromoWeights">Promotional Effectiveness Score</div>
-            <div class="settings-section-desc" data-i18n="settingsPromoWeightsDesc">How much each part counts toward a paper's score. Weights are relative, so they don't need to add up to 100.</div>
-          </div>
-          <div class="promo-weights" id="promo-weights">
-            <label><span data-i18n="thPromoTimeliness">Timeliness</span><input type="number" min="0" max="100" step="5" data-weight="timeliness" /></label>
-            <label><span data-i18n="thPromoSpread">Spread</span><input type="number" min="0" max="100" step="5" data-weight="spread" /></label>
-            <label><span data-i18n="thPromoAttention">Attention</span><input type="number" min="0" max="100" step="5" data-weight="attention" /></label>
-            <label><span data-i18n="thPromoImpact">Citation Impact</span><input type="number" min="0" max="100" step="5" data-weight="impact" /></label>
-          </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="promo-weights-reset" data-i18n="settingsPromoWeightsReset">Reset to equal weights</button>
         </div>
       </div>
     </aside>

@@ -862,6 +862,10 @@ html, body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.kpi-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .kpi-card {
   position: relative;
   background: var(--surface);
@@ -2117,6 +2121,9 @@ html, body {
   .kpi-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .kpi-grid-3 {
+    grid-template-columns: 1fr;
+  }
   .hero-banner {
     align-items: flex-start;
   }
@@ -2162,6 +2169,7 @@ html, body {
 @media (max-width: 560px) {
   .kpi-grid,
   .kpi-grid-4,
+  .kpi-grid-3,
   .insights-grid {
     grid-template-columns: 1fr;
   }
@@ -2907,21 +2915,6 @@ html, body {
 .promo-chip b { color: var(--navy); }
 .promo-chip-more { cursor: help; }
 
-.promo-score {
-  display: inline-block;
-  min-width: 34px;
-  text-align: center;
-  padding: 2px 8px;
-  border-radius: 7px;
-  font-weight: 800;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.promo-score-high { background: rgba(13, 148, 136, 0.14); color: #0f766e; }
-.promo-score-mid { background: rgba(37, 99, 235, 0.12); color: var(--blue-primary); }
-.promo-score-low { background: rgba(217, 119, 6, 0.14); color: var(--amber); }
-
 .promo-muted { color: #94a3b8; }
 
 .promo-empty-row {
@@ -2930,10 +2923,14 @@ html, body {
   padding: 18px !important;
 }
 
-#table-promo-scores th[data-sort] { cursor: pointer; user-select: none; }
-#table-promo-scores th.sorted { color: var(--blue-primary); }
-#table-promo-scores th.sorted[data-dir="desc"]::after { content: " ▼"; font-size: 9px; }
-#table-promo-scores th.sorted[data-dir="asc"]::after { content: " ▲"; font-size: 9px; }
+.promo-scroll {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.promo-cell-tight { width: 1%; white-space: nowrap; }
+.promo-cell-raw { max-width: 180px; overflow-wrap: anywhere; }
+.promo-cell-problem { min-width: 240px; }
 
 .promo-method ul {
   margin: 8px 0 2px;
@@ -2943,29 +2940,3 @@ html, body {
   color: var(--text-secondary);
 }
 
-.promo-weights {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 14px;
-  margin-bottom: 8px;
-}
-
-.promo-weights label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
-
-.promo-weights input {
-  width: 64px;
-  padding: 4px 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-chip);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: right;
-}

@@ -2528,31 +2528,31 @@
 
     const wcKpis = $("#wechat-kpis");
     wcKpis.innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipWechatCoverage"))}">
-        <div class="kpi-label"><span>${esc(t("kpiWechatCoverage"))}<i class="info-dot">i</i></span><span class="kpi-chip">${fmtNum(s.promoted)} / ${fmtNum(s.total)}</span></div>
-        <div class="kpi-value" data-count-to="${s.rate_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(s.rate_pct)}</div>
-        <div class="kpi-sub">${esc(t("wcKpiCoverageSub"))}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${esc(t("wcKpiPromotedTitle"))}</span><span class="kpi-chip chip-blue">${fmtPct(s.rate_pct)}</span></div>
-        <div class="kpi-value" data-count-to="${s.promoted}" data-count-decimals="0">${fmtNum(s.promoted)}</div>
-        <div class="kpi-sub">${esc(t("wcKpiPromotedSub"))}</div>
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipWechatRate"))}">
+        <div class="kpi-label"><span>${esc(t("kpiWechatRate"))}<i class="info-dot">i</i></span><span class="kpi-chip">${fmtNum(s.promoted)} / ${fmtNum(s.total - s.blank)}</span></div>
+        <div class="kpi-value" data-count-to="${s.recorded_rate_pct}" data-count-decimals="1" data-count-suffix="%">${fmtPct(s.recorded_rate_pct)}</div>
+        <div class="kpi-sub">${esc(t("wcKpiRateSub"))}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>${esc(t("wcKpiPendingOnlyTitle"))}</span><span class="kpi-chip chip-amber">待推送</span></div>
         <div class="kpi-value" data-count-to="${s.pending}" data-count-decimals="0">${fmtNum(s.pending)}</div>
         <div class="kpi-sub">${esc(t("wcKpiPendingOnlySub"))}</div>
       </div>
-      <div class="kpi-card" data-tip="${esc(t("tipWcPending"))}">
-        <div class="kpi-label"><span>${esc(t("wcKpiMissingTitle"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-sky">${fmtPct(s.total ? (s.not_promoted / s.total) * 100 : 0)}</span></div>
-        <div class="kpi-value" data-count-to="${s.not_promoted}" data-count-decimals="0">${fmtNum(s.not_promoted)}</div>
-        <div class="kpi-sub">${esc(t("wcKpiMissingSub"))}</div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("wcKpiMarkedTitle"))}</span><span class="kpi-chip chip-sky">${fmtPct(s.total - s.blank ? (s.marked_not_promoted / (s.total - s.blank)) * 100 : 0)}</span></div>
+        <div class="kpi-value" data-count-to="${s.marked_not_promoted}" data-count-decimals="0">${fmtNum(s.marked_not_promoted)}</div>
+        <div class="kpi-sub">${esc(t("wcKpiMarkedSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("wcKpiBlankTitle"))}</span><span class="kpi-chip chip-sky">${fmtPct(s.total ? (s.blank / s.total) * 100 : 0)}</span></div>
+        <div class="kpi-value" data-count-to="${s.blank}" data-count-decimals="0">${fmtNum(s.blank)}</div>
+        <div class="kpi-sub">${esc(t("wcKpiBlankSub"))}</div>
       </div>
     `;
     animateCounters(wcKpis);
 
     const wcJournals = [...data.by_journal].sort(
-      (a, b) => (a.rate_pct - b.rate_pct) || (a.promoted - b.promoted)
+      (a, b) => (a.recorded_rate_pct - b.recorded_rate_pct) || (a.promoted - b.promoted)
     );
     getChart("chart-wechat-journal").setOption({
       tooltip: {
@@ -2561,7 +2561,7 @@
         formatter: (items) => {
           const j = wcJournals[items[0].dataIndex];
           return `<strong>${esc(j.journal_name)} (${esc(j.journal_code)})</strong><br/>
-            ${esc(t("tooltipCoverage"))}: <b>${fmtPct(j.rate_pct)}</b> (${j.promoted}/${j.total})`;
+            <b>${fmtPct(j.recorded_rate_pct)}</b> · ${esc(t("tooltipRateRecorded", fmtNum(j.promoted), fmtNum(j.total - j.blank), fmtNum(j.blank)))}`;
         },
       },
       toolbox: toolboxSave("wechat_by_journal"),
@@ -2590,7 +2590,7 @@
           barMaxWidth: 20,
           label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: "#0B2253", formatter: "{c}%" },
           data: wcJournals.map((j) => ({
-            value: j.rate_pct,
+            value: j.recorded_rate_pct,
             itemStyle: {
               color: j.journal_code === "XINN" ? PALETTE.navy : PALETTE.teal,
               borderRadius: [0, 6, 6, 0],
@@ -2600,14 +2600,14 @@
       ],
     }, true);
 
-    const cats = [...data.by_category].sort((a, b) => a.rate_pct - b.rate_pct);
+    const cats = [...data.by_category].sort((a, b) => a.recorded_rate_pct - b.recorded_rate_pct);
     getChart("chart-wechat-category").setOption({
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (items) => {
           const c = cats[items[0].dataIndex];
-          return `<strong>${esc(c.category)}</strong><br/>${esc(t("tooltipCoverage"))}: <b>${fmtPct(c.rate_pct)}</b> (${c.promoted}/${c.total})`;
+          return `<strong>${esc(c.category)}</strong><br/><b>${fmtPct(c.recorded_rate_pct)}</b> · ${esc(t("tooltipRateRecorded", fmtNum(c.promoted), fmtNum(c.total - c.blank), fmtNum(c.blank)))}`;
         },
       },
       toolbox: toolboxSave("wechat_by_category"),
@@ -2620,7 +2620,7 @@
           barMaxWidth: 20,
           itemStyle: { color: PALETTE.primary, borderRadius: [0, 6, 6, 0] },
           label: { show: true, position: "right", fontSize: 11, color: "#0B2253", formatter: "{c}%" },
-          data: cats.map((c) => c.rate_pct),
+          data: cats.map((c) => c.recorded_rate_pct),
         },
       ],
     }, true);

@@ -78,13 +78,28 @@ def get_latest_promo_run(conn: sqlite3.Connection) -> dict[str, Any] | None:
 
 
 def get_promo_data_counts(conn: sqlite3.Connection) -> dict[str, Any]:
-    one = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
+    """Coverage of each source, counted over the papers in the catalog (planned papers excluded)."""
+    catalog = (
+        "SELECT DISTINCT LOWER(TRIM(doi)) AS doi FROM publications WHERE doi IS NOT NULL AND doi != '' AND is_planned = 0"
+    )
+    one = lambda sql: conn.execute(f"WITH cat AS ({catalog}) {sql}").fetchone()[0]  # noqa: E731
     return {
-        "papers_with_online_date": one("SELECT COUNT(*) FROM promo_paper_dates WHERE online_date IS NOT NULL"),
-        "crossref_dates": one("SELECT COUNT(*) FROM promo_crossref_dates"),
-        "papers_with_citing_dates": one("SELECT COUNT(*) FROM promo_paper_dates WHERE citing_synced_at IS NOT NULL"),
-        "citing_works": one("SELECT COUNT(*) FROM promo_citing_works"),
-        "altmetric_checked": one("SELECT COUNT(*) FROM promo_altmetric WHERE status IN ('ok', 'not_found')"),
-        "altmetric_tracked": one("SELECT COUNT(*) FROM promo_altmetric WHERE status = 'ok'"),
+        "catalog_papers": one("SELECT COUNT(*) FROM cat"),
+        "papers_with_online_date": one(
+            "SELECT COUNT(*) FROM promo_paper_dates d JOIN cat USING (doi) WHERE d.online_date IS NOT NULL"
+        ),
+        "papers_with_citing_dates": one(
+            "SELECT COUNT(*) FROM promo_paper_dates d JOIN cat USING (doi) WHERE d.citing_synced_at IS NOT NULL"
+        ),
+        "crossref_papers": one("SELECT COUNT(*) FROM promo_crossref_dates c JOIN cat USING (doi)"),
+        "citing_works": one("SELECT COUNT(*) FROM promo_citing_works w JOIN cat ON cat.doi = w.cited_doi"),
+        "altmetric_checked": one(
+            "SELECT COUNT(*) FROM promo_altmetric a JOIN cat USING (doi) WHERE a.status IN ('ok', 'not_found')"
+        ),
+        # Papers with at least one mention; Altmetric also returns papers that only have Mendeley readers
+        "altmetric_mentioned": one(
+            "SELECT COUNT(*) FROM promo_altmetric a JOIN cat USING (doi) "
+            "WHERE a.status = 'ok' AND a.counts_json NOT IN ('', '{}')"
+        ),
         "altmetric_last_fetched": one("SELECT MAX(fetched_at) FROM promo_altmetric"),
     }
