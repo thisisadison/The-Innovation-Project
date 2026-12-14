@@ -91,7 +91,7 @@ def citations_top_papers(
 @router.get("/spikes")
 def citations_spikes(
     flt: DashboardFilter = Depends(_parse_filter),
-    window: str = Query(default="7d"),
+    window: str = Query(default="14d"),
     q: str | None = Query(default=None),
     category: str | None = Query(default=None),
     international_only: bool = Query(default=False),

@@ -595,41 +595,66 @@ def get_top_cited_papers(
     }
 
 
-def _parse_pub_date_safe(issue_date: str | None, issue_year: int | None, fallback_year: int) -> date:
-    if issue_date:
-        try:
-            return date.fromisoformat(str(issue_date)[:10])
-        except ValueError:
-            pass
-    yr = int(issue_year or fallback_year)
-    return date(yr, 6, 15)
-
-
 def get_citation_spikes(
     conn: sqlite3.Connection,
     f: DashboardFilter,
     *,
-    window: str = "7d",
+    window: str = "14d",
     q: str | None = None,
     category: str | None = None,
     international_only: bool = False,
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
-    """Rank papers with exact snapshot citation deltas (>=2 snapshots) or YTD monthly velocity (Day 1)."""
-    win = window if window in {"prev", "7d", "30d"} else "7d"
-    auto_sync_enabled = get_settings().auto_sync_daily
-    snapshot_dates = [
-        r["snapshot_date"]
-        for r in conn.execute("SELECT DISTINCT snapshot_date FROM citation_snapshots ORDER BY snapshot_date ASC").fetchall()
-    ]
+    """Rank Innovation papers by verified recent citing works (7d or 14d) via OpenAlex."""
+    win = "7d" if window == "7d" else "14d"
+    days = 7 if win == "7d" else 14
+    col = "cites_7d" if win == "7d" else "cites_14d"
 
-    clauses: list[str] = ["COALESCE(pc.matched, 0) = 1"]
+    meta = conn.execute(
+        """
+        SELECT period_start, period_14d_start, period_end,
+               citing_works_scanned, cited_papers_count, total_cites_7d,
+               cited_papers_14d_count, total_cites_14d, synced_at
+        FROM weekly_citation_meta
+        WHERE id = 1
+        """
+    ).fetchone()
+
+    period_start = None
+    if meta is not None:
+        period_start = meta["period_start"] if win == "7d" else meta["period_14d_start"]
+
+    if meta is None or not period_start:
+        return {
+            "mode": "uninitialized",
+            "window": win,
+            "period": {
+                "start": None,
+                "end": None,
+                "days": days,
+                "synced_at": None,
+            },
+            "summary": {
+                "spiking_papers": 0,
+                "total_new_citations": 0,
+                "top_mover_cites": 0,
+            },
+            "years": {"full_year": 2025, "ytd_year": 2026},
+            "total": 0,
+            "page": 1,
+            "page_size": page_size,
+            "pages": 1,
+            "items": [],
+        }
+
+    # Filter strictly by journal scope + search/category/intl — never by Innovation publication date
+    clauses: list[str] = ["COALESCE(pc.matched, 0) = 1", f"w.{col} > 0"]
     params: list[Any] = []
-    base_where, base_params = _build_where(f, "p")
-    if base_where:
-        clauses.append(base_where.removeprefix("WHERE "))
-        params.extend(base_params)
+    if f.journals:
+        placeholders = ",".join("?" for _ in f.journals)
+        clauses.append(f"p.journal_code IN ({placeholders})")
+        params.extend(f.journals)
     if q and q.strip():
         like = f"%{q.strip()}%"
         clauses.append("(p.title LIKE ? OR p.chinese_title LIKE ? OR p.doi LIKE ? OR pc.institutions_json LIKE ?)")
@@ -640,202 +665,44 @@ def get_citation_spikes(
     if international_only:
         clauses.append("pc.is_international = 1")
 
-    if len(snapshot_dates) >= 2:
-        latest_date = snapshot_dates[-1]
-        prior_dates = snapshot_dates[:-1]
-        if win == "prev":
-            baseline_date = prior_dates[-1]
-        else:
-            target = (date.fromisoformat(latest_date) - timedelta(days=7 if win == "7d" else 30)).isoformat()
-            eligible = [d for d in prior_dates if d <= target]
-            baseline_date = eligible[-1] if eligible else prior_dates[0]
-
-        actual_days = max(1, (date.fromisoformat(latest_date) - date.fromisoformat(baseline_date)).days)
-        delta_clauses = [*clauses, "(cur.cited_by_count - prev.cited_by_count) > 0"]
-        where_sql = f"WHERE {' AND '.join(delta_clauses)}"
-        join_params = [latest_date, baseline_date, *params]
-
-        agg = conn.execute(
-            f"""
-            SELECT
-                COUNT(*) AS spiking_papers,
-                COALESCE(SUM(cur.cited_by_count - prev.cited_by_count), 0) AS total_new,
-                COALESCE(MAX(cur.cited_by_count - prev.cited_by_count), 0) AS top_delta,
-                COALESCE(SUM(
-                    CASE
-                        WHEN (cur.cited_by_count >= 100 AND prev.cited_by_count < 100)
-                          OR (cur.cited_by_count >= 50 AND prev.cited_by_count < 50)
-                          OR (prev.cited_by_count = 0 AND cur.cited_by_count >= 1)
-                        THEN 1 ELSE 0
-                    END
-                ), 0) AS milestones_crossed
-            FROM publications p
-            JOIN journals j ON j.id = p.journal_id
-            JOIN publication_citations pc ON pc.doi = p.doi
-            JOIN citation_snapshots cur ON cur.doi = p.doi AND cur.snapshot_date = ?
-            JOIN citation_snapshots prev ON prev.doi = p.doi AND prev.snapshot_date = ?
-            {where_sql}
-            """,
-            join_params,
-        ).fetchone()
-
-        total = agg["spiking_papers"] or 0
-        offset = (max(page, 1) - 1) * page_size
-        rows = conn.execute(
-            f"""
-            SELECT p.id, p.journal_code, p.journal_name, p.volume, p.issue,
-                   p.issue_date, p.issue_year, p.title, p.chinese_title,
-                   p.category, p.macro_category, p.doi, p.doi_url, p.wechat_status,
-                   pc.counts_by_year_json, pc.countries_json, pc.institutions_json, pc.is_international,
-                   cur.cited_by_count AS cur_citations,
-                   prev.cited_by_count AS prev_citations,
-                   (cur.cited_by_count - prev.cited_by_count) AS delta
-            FROM publications p
-            JOIN journals j ON j.id = p.journal_id
-            JOIN publication_citations pc ON pc.doi = p.doi
-            JOIN citation_snapshots cur ON cur.doi = p.doi AND cur.snapshot_date = ?
-            JOIN citation_snapshots prev ON prev.doi = p.doi AND prev.snapshot_date = ?
-            {where_sql}
-            ORDER BY delta DESC, cur.cited_by_count DESC, p.issue_date DESC, p.id ASC
-            LIMIT ? OFFSET ?
-            """,
-            [*join_params, page_size, offset],
-        ).fetchall()
-
-        full_year, ytd_year = _detect_reference_years(rows) if rows else (2025, 2026)
-        items: list[dict[str, Any]] = []
-        for idx, r in enumerate(rows, start=offset + 1):
-            cby = _safe_json_dict(r["counts_by_year_json"])
-            cur_c = int(r["cur_citations"] or 0)
-            prev_c = int(r["prev_citations"] or 0)
-            delta = int(r["delta"] or 0)
-            if cur_c >= 100 and prev_c < 100:
-                milestone = "crossed_100"
-            elif cur_c >= 50 and prev_c < 50:
-                milestone = "crossed_50"
-            elif prev_c == 0 and cur_c >= 1:
-                milestone = "first_cited"
-            else:
-                milestone = None
-
-            items.append(
-                {
-                    "rank": idx,
-                    "id": r["id"],
-                    "journal_code": r["journal_code"],
-                    "journal_name": r["journal_name"],
-                    "volume": r["volume"],
-                    "issue": r["issue"],
-                    "issue_date": r["issue_date"],
-                    "issue_year": r["issue_year"],
-                    "title": r["title"],
-                    "chinese_title": r["chinese_title"],
-                    "category": r["category"],
-                    "macro_category": r["macro_category"],
-                    "doi": r["doi"],
-                    "doi_url": r["doi_url"],
-                    "wechat_status": r["wechat_status"],
-                    "cited_by_count": cur_c,
-                    "prev_citations": prev_c,
-                    "delta": delta,
-                    "cites_per_day": round(delta / actual_days, 2),
-                    "cites_per_month": None,
-                    "delta_pct": round((delta / prev_c) * 100.0, 1) if prev_c >= 5 else None,
-                    "milestone": milestone,
-                    "cites_full_year": cby.get(str(full_year), 0),
-                    "cites_ytd_year": cby.get(str(ytd_year), 0),
-                    "countries": [_country_label(c) for c in _safe_json_list(r["countries_json"])],
-                    "institutions": _safe_json_list(r["institutions_json"])[:3],
-                    "is_international": bool(r["is_international"]),
-                }
-            )
-
-        pages = max(1, (total + page_size - 1) // page_size) if total else 1
-        return {
-            "mode": "snapshot_delta",
-            "window": win,
-            "snapshots": {
-                "count": len(snapshot_dates),
-                "latest_date": latest_date,
-                "baseline_date": baseline_date,
-                "actual_days": actual_days,
-                "auto_sync_enabled": auto_sync_enabled,
-            },
-            "summary": {
-                "spiking_papers": total,
-                "total_new_citations": agg["total_new"] or 0,
-                "milestones_crossed": agg["milestones_crossed"] or 0,
-                "top_mover_delta": agg["top_delta"] or 0,
-                "top_velocity": None,
-            },
-            "years": {"full_year": full_year, "ytd_year": ytd_year},
-            "total": total,
-            "page": page,
-            "page_size": page_size,
-            "pages": pages,
-            "items": items,
-        }
-
-    # Case B: Day-1 fallback (<2 daily snapshots) — exact YTD monthly citation velocity
     where_sql = f"WHERE {' AND '.join(clauses)}"
+    agg = conn.execute(
+        f"""
+        SELECT COUNT(*) AS spiking_papers,
+               COALESCE(SUM(w.{col}), 0) AS total_new,
+               COALESCE(MAX(w.{col}), 0) AS top_cites
+        FROM weekly_paper_citations w
+        JOIN publications p ON p.doi = w.doi
+        JOIN publication_citations pc ON pc.doi = p.doi
+        {where_sql}
+        """,
+        params,
+    ).fetchone()
+
+    total = int(agg["spiking_papers"] or 0)
+    offset = (max(page, 1) - 1) * page_size
     rows = conn.execute(
         f"""
         SELECT p.id, p.journal_code, p.journal_name, p.volume, p.issue,
                p.issue_date, p.issue_year, p.title, p.chinese_title,
                p.category, p.macro_category, p.doi, p.doi_url, p.wechat_status,
                pc.cited_by_count, pc.counts_by_year_json,
-               pc.countries_json, pc.institutions_json, pc.is_international
-        FROM publications p
-        JOIN journals j ON j.id = p.journal_id
-        LEFT JOIN publication_citations pc ON pc.doi = p.doi
+               pc.countries_json, pc.institutions_json, pc.is_international,
+               w.cites_7d, w.cites_14d, w.{col} AS cites_in_window
+        FROM weekly_paper_citations w
+        JOIN publications p ON p.doi = w.doi
+        JOIN publication_citations pc ON pc.doi = p.doi
         {where_sql}
+        ORDER BY w.{col} DESC, pc.cited_by_count DESC, p.issue_date DESC, p.id ASC
+        LIMIT ? OFFSET ?
         """,
-        params,
+        [*params, page_size, offset],
     ).fetchall()
 
     full_year, ytd_year = _detect_reference_years(rows) if rows else (2025, 2026)
-    ref_today = date.fromisoformat(snapshot_dates[-1]) if snapshot_dates else datetime.now(timezone.utc).date()
-
-    all_with_ytd: list[dict[str, Any]] = []
-    recent_with_ytd: list[dict[str, Any]] = []
-    for r in rows:
+    items: list[dict[str, Any]] = []
+    for idx, r in enumerate(rows, start=offset + 1):
         cby = _safe_json_dict(r["counts_by_year_json"])
-        c_ytd = int(cby.get(str(ytd_year), 0) or 0)
-        if c_ytd <= 0:
-            continue
-        pub_dt = _parse_pub_date_safe(r["issue_date"], r["issue_year"], ytd_year)
-        ytd_start = date(ytd_year, 1, 1)
-        has_prior_cites = any(
-            str(y).isdigit() and int(y) < ytd_year and int(cnt or 0) > 0
-            for y, cnt in cby.items()
-        )
-        effective_start = ytd_start if (has_prior_cites or pub_dt < ytd_start) else pub_dt
-        months_elapsed = max(1.0, (ref_today - effective_start).days / 30.4375)
-        vel = round(c_ytd / months_elapsed, 1)
-        entry = {
-            "row": r,
-            "cby": cby,
-            "c_ytd": c_ytd,
-            "cites_per_month": vel,
-        }
-        all_with_ytd.append(entry)
-        if (r["issue_year"] or 0) >= ytd_year - 1:
-            recent_with_ytd.append(entry)
-
-    active_pool = recent_with_ytd if recent_with_ytd else all_with_ytd
-    active_pool.sort(
-        key=lambda e: (e["cites_per_month"], e["c_ytd"], e["row"]["cited_by_count"] or 0),
-        reverse=True,
-    )
-
-    total = len(active_pool)
-    offset = (max(page, 1) - 1) * page_size
-    page_entries = active_pool[offset : offset + page_size]
-
-    items = []
-    for idx, entry in enumerate(page_entries, start=offset + 1):
-        r = entry["row"]
-        cby = entry["cby"]
         items.append(
             {
                 "rank": idx,
@@ -853,15 +720,12 @@ def get_citation_spikes(
                 "doi": r["doi"],
                 "doi_url": r["doi_url"],
                 "wechat_status": r["wechat_status"],
-                "cited_by_count": r["cited_by_count"],
-                "prev_citations": None,
-                "delta": None,
-                "cites_per_day": None,
-                "cites_per_month": entry["cites_per_month"],
-                "delta_pct": None,
-                "milestone": None,
+                "cites_in_window": int(r["cites_in_window"] or 0),
+                "cites_7d": int(r["cites_7d"] or 0),
+                "cites_14d": int(r["cites_14d"] or 0),
+                "cited_by_count": int(r["cited_by_count"] or 0),
                 "cites_full_year": cby.get(str(full_year), 0),
-                "cites_ytd_year": entry["c_ytd"],
+                "cites_ytd_year": cby.get(str(ytd_year), 0),
                 "countries": [_country_label(c) for c in _safe_json_list(r["countries_json"])],
                 "institutions": _safe_json_list(r["institutions_json"])[:3],
                 "is_international": bool(r["is_international"]),
@@ -870,21 +734,18 @@ def get_citation_spikes(
 
     pages = max(1, (total + page_size - 1) // page_size) if total else 1
     return {
-        "mode": "ytd_velocity",
+        "mode": "citing_works",
         "window": win,
-        "snapshots": {
-            "count": len(snapshot_dates),
-            "latest_date": snapshot_dates[-1] if snapshot_dates else None,
-            "baseline_date": None,
-            "actual_days": None,
-            "auto_sync_enabled": auto_sync_enabled,
+        "period": {
+            "start": period_start,
+            "end": meta["period_end"],
+            "days": days,
+            "synced_at": meta["synced_at"],
         },
         "summary": {
             "spiking_papers": total,
-            "total_new_citations": sum(e["c_ytd"] for e in active_pool),
-            "milestones_crossed": 0,
-            "top_mover_delta": None,
-            "top_velocity": active_pool[0]["cites_per_month"] if active_pool else 0.0,
+            "total_new_citations": int(agg["total_new"] or 0),
+            "top_mover_cites": int(agg["top_cites"] or 0),
         },
         "years": {"full_year": full_year, "ytd_year": ytd_year},
         "total": total,

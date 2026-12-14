@@ -319,25 +319,30 @@
           </div>
 
           <div class="filter-pill-bar" id="global-filter-bar">
-            <label class="filter-field">
-              <span data-i18n="filterFrom">From</span>
-              <select id="flt-month-from"></select>
-            </label>
-            <span class="filter-sep">–</span>
-            <label class="filter-field">
-              <span data-i18n="filterTo">To</span>
-              <select id="flt-month-to"></select>
-            </label>
-            <span class="filter-divider"></span>
+            <span class="filter-date-group" id="flt-date-range-group">
+              <span class="filter-prefix" id="flt-date-prefix" data-i18n="filterPublishedPrefix" hidden>Published:</span>
+              <label class="filter-field">
+                <span data-i18n="filterFrom">From</span>
+                <select id="flt-month-from"></select>
+              </label>
+              <span class="filter-sep">–</span>
+              <label class="filter-field">
+                <span data-i18n="filterTo">To</span>
+                <select id="flt-month-to"></select>
+              </label>
+              <span class="filter-divider"></span>
+            </span>
             <label class="filter-field">
               <span data-i18n="filterScope">Scope</span>
               <select id="flt-journal-scope"></select>
             </label>
-            <span class="filter-divider"></span>
-            <label class="filter-check" data-i18n-title="filterPlannedTitle" title="Include upcoming planned issues">
-              <input type="checkbox" id="flt-include-planned" checked />
-              <span data-i18n="filterPlanned">Planned</span>
-            </label>
+            <span class="filter-date-group" id="flt-planned-group">
+              <span class="filter-divider"></span>
+              <label class="filter-check" data-i18n-title="filterPlannedTitle" title="Include upcoming planned issues">
+                <input type="checkbox" id="flt-include-planned" checked />
+                <span data-i18n="filterPlanned">Planned</span>
+              </label>
+            </span>
             <button class="btn btn-ghost btn-sm" id="btn-reset-filters" data-i18n="filterReset">Reset</button>
           </div>
 
@@ -753,10 +758,10 @@
               <div class="card-header">
                 <div>
                   <h2 class="card-title" id="cit-journal-chart-title" data-i18n="cardCitJournalTitle">Exact Citations by Journal</h2>
-                  <p class="card-desc" id="cit-journal-chart-desc" data-i18n="cardCitJournalDesc">Direct OpenAlex citation totals per journal — toggle 2026 YTD vs. All-Time</p>
+                  <p class="card-desc" id="cit-journal-chart-desc" data-i18n="cardCitJournalDesc">Direct OpenAlex citation totals for papers in the selected Published range — Cited in 2026 vs. All-Time</p>
                 </div>
                 <div class="segmented" id="cit-journal-mode-toggle">
-                  <button class="seg-btn active" data-mode="ytd" data-i18n="segCitYtd">2026 YTD</button>
+                  <button class="seg-btn active" data-mode="ytd" data-i18n="segCitYtd">Cited in 2026</button>
                   <button class="seg-btn" data-mode="total" data-i18n="segCitTotal">All-Time</button>
                 </div>
               </div>
@@ -768,7 +773,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardCitScorecardTitle">15-Journal Verified Citation Scorecard</h2>
-                <p class="card-desc" data-i18n="cardCitScorecardDesc">Exact OpenAlex citation counts per journal (click any column to sort; click a row to inspect papers)</p>
+                <p class="card-desc" data-i18n="cardCitScorecardDesc">Exact OpenAlex citations to papers published in the active date filter (All-Time cumulative vs. Cited in 2026)</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -777,8 +782,8 @@
                   <tr>
                     <th data-sort="name" data-i18n="thJournal">Journal</th>
                     <th data-sort="matched_papers" class="num has-tip" data-tip-i18n="tipThIndexed" data-i18n="thIndexedPapers">Indexed</th>
-                    <th data-sort="total_citations" class="num" data-i18n="thTotalCites">Total Citations</th>
-                    <th data-sort="cites_ytd" class="num has-tip" data-tip-i18n="tipThYtdCites" id="th-cit-ytd">2026 Citations</th>
+                    <th data-sort="total_citations" class="num" data-i18n="thAllTimeCites">All-Time Cites</th>
+                    <th data-sort="cites_ytd" class="num has-tip" data-tip-i18n="tipThYtdCites" id="th-cit-ytd">Cited in 2026</th>
                     <th data-sort="est_if_latest" class="num has-tip" data-tip-i18n="tipThEstIf" id="th-cit-estif">Est. IF</th>
                     <th data-sort="avg_citations" class="num has-tip" data-tip-i18n="tipThAvgCites" data-i18n="thAvgCites">Avg / Paper</th>
                     <th data-sort="median_citations" class="num has-tip" data-tip-i18n="tipThMedianCites" data-i18n="thMedianCites">Median</th>
@@ -868,10 +873,9 @@
                     <button type="button" class="seg-btn active" data-mode="spikes" data-i18n="segCitSpikes">Citation Spikes</button>
                     <button type="button" class="seg-btn" data-mode="all_time" data-i18n="segCitAllTime">All-Time Top Cited</button>
                   </div>
-                  <div class="segmented" id="cit-spike-window-toggle" role="group" aria-label="Spike Window" hidden>
-                    <button type="button" class="seg-btn" data-window="prev" data-i18n="segSpikePrev">Since Last Sync</button>
-                    <button type="button" class="seg-btn active" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
-                    <button type="button" class="seg-btn" data-window="30d" data-i18n="segSpike30d">Last 30 Days</button>
+                  <div class="segmented" id="cit-spike-window-toggle" role="group" aria-label="Spike Window">
+                    <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
+                    <button type="button" class="seg-btn" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
                   </div>
                 </div>
                 <div class="explorer-meta" id="cit-paper-count-label">—</div>
@@ -898,8 +902,8 @@
                     <th data-i18n="thTitleInst">Title, 中文标题 &amp; Institutions</th>
                     <th data-i18n="thCategory">Category</th>
                     <th data-i18n="thCountries">Regions</th>
-                    <th class="num" id="th-top-ytd-cites">2026 Cites</th>
-                    <th class="num" data-i18n="thTotalCites">Total Citations</th>
+                    <th class="num" id="th-top-ytd-cites">Cites (14d)</th>
+                    <th class="num" data-i18n="thAllTimeCites">All-Time Cites</th>
                   </tr>
                 </thead>
                 <tbody></tbody>

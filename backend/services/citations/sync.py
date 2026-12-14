@@ -174,26 +174,28 @@ def _fetch_openalex_batch(
 
 def _fetch_weekly_citing_batch(
     short_ids: list[str],
-    period_start: str,
+    period_14d_start: str,
+    period_7d_start: str,
     period_end: str,
     *,
     api_key: str | None,
     email: str | None,
-) -> tuple[dict[str, int], int]:
-    """Count verified citing works published within [period_start, period_end] per OpenAlex work ID."""
+) -> tuple[dict[str, int], dict[str, int], int]:
+    """Count verified citing works published in 7d & 14d windows per OpenAlex work ID."""
     if not short_ids:
-        return {}, 0
+        return {}, {}, 0
 
     target_set = {f"https://openalex.org/{sid}" for sid in short_ids}
     headers = {"User-Agent": f"TheInnovationDashboard/1.0 (mailto:{email or 'editorial@the-innovation.org'})"}
-    counts: dict[str, int] = {}
+    counts_7d: dict[str, int] = {}
+    counts_14d: dict[str, int] = {}
     works_seen = 0
     cursor = "*"
 
-    for _page in range(20):
+    for _page in range(25):
         params: dict[str, Any] = {
-            "filter": f"cites:{'|'.join(short_ids)},from_publication_date:{period_start},to_publication_date:{period_end}",
-            "select": "id,referenced_works",
+            "filter": f"cites:{'|'.join(short_ids)},from_publication_date:{period_14d_start},to_publication_date:{period_end}",
+            "select": "id,publication_date,referenced_works",
             "per-page": 200,
             "cursor": cursor,
         }
@@ -229,16 +231,20 @@ def _fetch_weekly_citing_batch(
 
         works_seen += len(results)
         for work in results:
+            pub_date = work.get("publication_date")
+            in_7d = bool(pub_date and str(pub_date)[:10] >= period_7d_start)
             for ref in work.get("referenced_works") or []:
                 if ref in target_set:
-                    counts[ref] = counts.get(ref, 0) + 1
+                    counts_14d[ref] = counts_14d.get(ref, 0) + 1
+                    if in_7d:
+                        counts_7d[ref] = counts_7d.get(ref, 0) + 1
 
         next_cursor = (payload.get("meta") or {}).get("next_cursor")
         if not next_cursor or next_cursor == cursor:
             break
         cursor = str(next_cursor)
 
-    return counts, works_seen
+    return counts_7d, counts_14d, works_seen
 
 
 def sync_weekly_paper_citations(
@@ -248,7 +254,7 @@ def sync_weekly_paper_citations(
     api_key: str | None = None,
     email: str | None = None,
 ) -> dict[str, Any]:
-    """Fetch exact 7-day citing works from OpenAlex for all matched catalog DOIs."""
+    """Fetch exact 7-day and 14-day citing works from OpenAlex for all matched catalog DOIs."""
     settings = get_settings()
     target_db = Path(db_path) if db_path is not None else settings.db_path
     key = api_key if api_key is not None else settings.openalex_api_key
@@ -256,8 +262,8 @@ def sync_weekly_paper_citations(
     init_db(target_db)
 
     end_dt = ref_date or datetime.now(timezone.utc).date()
-    start_dt = end_dt - timedelta(days=6)
-    period_start = start_dt.isoformat()
+    period_7d_start = (end_dt - timedelta(days=6)).isoformat()
+    period_14d_start = (end_dt - timedelta(days=13)).isoformat()
     period_end = end_dt.isoformat()
 
     with get_connection(target_db) as conn:
@@ -286,7 +292,8 @@ def sync_weekly_paper_citations(
             short_ids.append(short_id)
 
     batches = [short_ids[i : i + BATCH_SIZE] for i in range(0, len(short_ids), BATCH_SIZE)]
-    counts_by_oid: dict[str, int] = {}
+    counts_7d_by_oid: dict[str, int] = {}
+    counts_14d_by_oid: dict[str, int] = {}
     total_works_scanned = 0
 
     if batches:
@@ -295,7 +302,8 @@ def sync_weekly_paper_citations(
                 pool.submit(
                     _fetch_weekly_citing_batch,
                     batch,
-                    period_start,
+                    period_14d_start,
+                    period_7d_start,
                     period_end,
                     api_key=key,
                     email=mailto,
@@ -303,18 +311,31 @@ def sync_weekly_paper_citations(
                 for batch in batches
             ]
             for fut in as_completed(futs):
-                batch_counts, seen = fut.result()
+                b7, b14, seen = fut.result()
                 total_works_scanned += seen
-                for oid, cnt in batch_counts.items():
-                    counts_by_oid[oid] = counts_by_oid.get(oid, 0) + cnt
+                for oid, cnt in b7.items():
+                    counts_7d_by_oid[oid] = counts_7d_by_oid.get(oid, 0) + cnt
+                for oid, cnt in b14.items():
+                    counts_14d_by_oid[oid] = counts_14d_by_oid.get(oid, 0) + cnt
 
+    all_oids = set(counts_7d_by_oid.keys()) | set(counts_14d_by_oid.keys())
     weekly_rows = [
-        (oid_to_doi[oid], oid, int(cnt), period_start, period_end)
-        for oid, cnt in counts_by_oid.items()
-        if cnt > 0 and oid in oid_to_doi
+        (
+            oid_to_doi[oid],
+            oid,
+            int(counts_7d_by_oid.get(oid, 0)),
+            int(counts_14d_by_oid.get(oid, 0)),
+            period_7d_start,
+            period_14d_start,
+            period_end,
+        )
+        for oid in all_oids
+        if (counts_7d_by_oid.get(oid, 0) > 0 or counts_14d_by_oid.get(oid, 0) > 0) and oid in oid_to_doi
     ]
-    cited_papers_count = len(weekly_rows)
+    cited_papers_count = sum(1 for r in weekly_rows if r[2] > 0)
     total_cites_7d = sum(r[2] for r in weekly_rows)
+    cited_papers_14d_count = sum(1 for r in weekly_rows if r[3] > 0)
+    total_cites_14d = sum(r[3] for r in weekly_rows)
 
     with get_connection(target_db) as conn:
         conn.execute("DELETE FROM weekly_paper_citations")
@@ -322,35 +343,50 @@ def sync_weekly_paper_citations(
             conn.executemany(
                 """
                 INSERT INTO weekly_paper_citations (
-                    doi, openalex_id, cites_7d, period_start, period_end, synced_at
-                ) VALUES (?, ?, ?, ?, ?, datetime('now'))
+                    doi, openalex_id, cites_7d, cites_14d, period_start, period_14d_start, period_end, synced_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 """,
                 weekly_rows,
             )
         conn.execute(
             """
             INSERT INTO weekly_citation_meta (
-                id, period_start, period_end, citing_works_scanned,
-                cited_papers_count, total_cites_7d, synced_at
-            ) VALUES (1, ?, ?, ?, ?, ?, datetime('now'))
+                id, period_start, period_14d_start, period_end, citing_works_scanned,
+                cited_papers_count, total_cites_7d, cited_papers_14d_count, total_cites_14d, synced_at
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
             ON CONFLICT(id) DO UPDATE SET
                 period_start = excluded.period_start,
+                period_14d_start = excluded.period_14d_start,
                 period_end = excluded.period_end,
                 citing_works_scanned = excluded.citing_works_scanned,
                 cited_papers_count = excluded.cited_papers_count,
                 total_cites_7d = excluded.total_cites_7d,
+                cited_papers_14d_count = excluded.cited_papers_14d_count,
+                total_cites_14d = excluded.total_cites_14d,
                 synced_at = datetime('now')
             """,
-            (period_start, period_end, total_works_scanned, cited_papers_count, total_cites_7d),
+            (
+                period_7d_start,
+                period_14d_start,
+                period_end,
+                total_works_scanned,
+                cited_papers_count,
+                total_cites_7d,
+                cited_papers_14d_count,
+                total_cites_14d,
+            ),
         )
 
     return {
         "status": "completed",
-        "period_start": period_start,
+        "period_start": period_7d_start,
+        "period_14d_start": period_14d_start,
         "period_end": period_end,
         "citing_works_scanned": total_works_scanned,
         "cited_papers_count": cited_papers_count,
         "total_cites_7d": total_cites_7d,
+        "cited_papers_14d_count": cited_papers_14d_count,
+        "total_cites_14d": total_cites_14d,
     }
 
 

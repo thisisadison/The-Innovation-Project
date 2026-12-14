@@ -244,7 +244,10 @@ def test_mocked_sync_and_api_endpoints(tmp_path: Path, monkeypatch) -> None:
 
     with (
         patch("backend.services.citations.sync._fetch_openalex_batch", return_value=fake_batch_result),
-        patch("backend.services.citations.sync._fetch_weekly_citing_batch", return_value=({"https://openalex.org/W999": 3}, 3)),
+        patch(
+            "backend.services.citations.sync._fetch_weekly_citing_batch",
+            return_value=({"https://openalex.org/W999": 3}, {"https://openalex.org/W999": 7}, 7),
+        ),
     ):
         res = start_citation_sync(db_path=db_path, background=False)
         assert res["status"] == "completed"
@@ -253,9 +256,9 @@ def test_mocked_sync_and_api_endpoints(tmp_path: Path, monkeypatch) -> None:
 
     with get_connection(db_path) as conn:
         row_7d = conn.execute(
-            "SELECT cites_7d FROM weekly_paper_citations WHERE doi = '10.1016/j.xinn.2023.100001'"
+            "SELECT cites_7d, cites_14d FROM weekly_paper_citations WHERE doi = '10.1016/j.xinn.2023.100001'"
         ).fetchone()
-        assert row_7d is not None and row_7d["cites_7d"] == 3
+        assert row_7d is not None and row_7d["cites_7d"] == 3 and row_7d["cites_14d"] == 7
 
     app = create_app()
     app.dependency_overrides[get_db_path] = lambda: db_path
@@ -373,125 +376,100 @@ def test_geography_multi_metric_union_preserves_volume_leaders(tmp_path: Path) -
     assert max(geo["top_authors"], key=lambda r: r["lead_total_citations"])["name"] == "Prolific Lead"
 
 
-def test_citation_snapshots_and_spikes_modes(tmp_path: Path) -> None:
-    """Verify Day-1 baseline seeding + ytd_velocity fallback AND multi-snapshot exact deltas."""
-    db_path = tmp_path / "spikes.db"
+def test_citation_spikes_citing_works_windows_and_filter_isolation(tmp_path: Path) -> None:
+    """Citation Spikes uses verified 7d/14d citing works and ignores publication date filters."""
+    db_path = tmp_path / "spikes_citing.db"
     _seed_sample_db(db_path)
 
     with get_connection(db_path) as conn:
-        # Clear snapshots and insert a 2026 paper with 0 cites + 45 cites + 95 cites to test crossings
-        conn.execute("DELETE FROM citation_snapshots")
-        jid = conn.execute("SELECT id FROM journals LIMIT 1").fetchone()["id"]
-        extra_pubs = [
-            ("10.1016/j.xinn.2026.200001", 2026, "Article", 0, {"2026": 0}),
-            ("10.1016/j.xinn.2026.200002", 2026, "Article", 45, {"2026": 45}),
-            ("10.1016/j.xinn.2025.200003", 2025, "Review", 95, {"2025": 40, "2026": 55}),
-        ]
-        for idx, (doi, yr, cat, cites, cby) in enumerate(extra_pubs, start=20):
-            conn.execute(
-                """
-                INSERT INTO publications (
-                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
-                    issue_date, issue_year, issue_month, is_planned,
-                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
-                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, ?, ?, 3, 0, ?, ?, ?, 'Original Research', ?, ?, 'promoted')
-                """,
-                (jid, idx, f"{yr}-03-01", yr, f"Spike Test {doi}", f"Spike Test {doi}", cat, doi, f"https://doi.org/{doi}"),
-            )
-            conn.execute(
-                """
-                INSERT INTO publication_citations (
-                    doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
-                    countries_json, institutions_json, authors_json, is_international, is_multi_country, matched, synced_at
-                ) VALUES (?, ?, ?, ?, 1.0, '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-01 00:00:00')
-                """,
-                (doi, f"https://openalex.org/W{idx}", cites, json.dumps(cby)),
-            )
-        conn.execute("UPDATE publication_citations SET synced_at = '2026-12-01 00:00:00'")
-
-    # init_db must seed Day-1 snapshot baseline from publication_citations
-    init_db(db_path)
-
-    app = create_app()
-    app.dependency_overrides[get_db_path] = lambda: db_path
-    client = TestClient(app)
-
-    st = client.get("/api/citations/status").json()
-    assert st["cache"]["snapshot_count"] == 1
-    assert st["cache"]["latest_snapshot_date"] == "2026-12-01"
-
-    day1 = client.get("/api/citations/spikes").json()
-    assert day1["mode"] == "ytd_velocity"
-    assert day1["snapshots"]["count"] == 1
-    assert day1["summary"]["top_velocity"] > 0
-
-    # Record a second snapshot 7 days later (+2 on 0-cited, +10 on 45->55, +13 on 95->108)
-    # PLUS a newly added DOI present ONLY in snapshot #2 (must NOT produce a fake +500 spike!)
-    with get_connection(db_path) as conn:
+        jid_til = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation Life', 'TIL', 2, 0, 2023)"
+        ).lastrowid
         conn.execute(
             """
             INSERT INTO publications (
                 journal_id, journal_name, journal_code, sheet_row, volume, issue,
                 issue_date, issue_year, issue_month, is_planned,
                 title_raw, title, category, macro_category, doi, doi_url, wechat_status
-            ) VALUES (
-                (SELECT id FROM journals LIMIT 1), 'The Innovation', 'XINN', 99, 5, 1,
-                '2024-01-01', 2024, 1, 0, 'Newly Backfilled Historical Paper',
-                'Newly Backfilled Historical Paper', 'Article', 'Original Research',
-                '10.1016/j.xinn.2024.999999', 'https://doi.org/10.1016/j.xinn.2024.999999', 'promoted'
-            )
-            """
+            ) VALUES (?, 'The Innovation Life', 'TIL', 20, 4, 1, '2026-03-01', 2026, 3, 0,
+                      'TIL Weekly Mover', 'TIL Weekly Mover', 'Article', 'Original Research',
+                      '10.59717/j.xinn-life.2026.100020', 'https://doi.org/10.59717/j.xinn-life.2026.100020', 'promoted')
+            """,
+            (jid_til,),
         )
         conn.execute(
             """
             INSERT INTO publication_citations (
                 doi, openalex_id, cited_by_count, counts_by_year_json, fwci,
                 countries_json, institutions_json, authors_json, is_international, is_multi_country, matched, synced_at
-            ) VALUES (
-                '10.1016/j.xinn.2024.999999', 'https://openalex.org/W9999', 500, '{"2026": 200}', 5.0,
-                '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-08 00:00:00'
-            )
+            ) VALUES ('10.59717/j.xinn-life.2026.100020', 'https://openalex.org/WTIL20', 42, '{"2026": 42}',
+                      4.0, '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-14 00:00:00')
             """
-        )
-        # Copy snapshot #1 DOIs to 2026-12-08 and apply gains on the 3 test papers + backfilled DOI
-        conn.execute(
-            """
-            INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count)
-            SELECT '2026-12-08', doi, cited_by_count FROM citation_snapshots WHERE snapshot_date = '2026-12-01'
-            """
-        )
-        conn.execute(
-            "UPDATE citation_snapshots SET cited_by_count = 2 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2026.200001'"
-        )
-        conn.execute(
-            "UPDATE citation_snapshots SET cited_by_count = 55 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2026.200002'"
-        )
-        conn.execute(
-            "UPDATE citation_snapshots SET cited_by_count = 108 WHERE snapshot_date = '2026-12-08' AND doi = '10.1016/j.xinn.2025.200003'"
-        )
-        conn.execute(
-            "INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count) VALUES ('2026-12-08', '10.1016/j.xinn.2024.999999', 500)"
         )
 
-    sp = client.get("/api/citations/spikes?window=7d").json()
-    assert sp["mode"] == "snapshot_delta"
-    assert sp["snapshots"]["count"] == 2
-    assert sp["snapshots"]["baseline_date"] == "2026-12-01"
-    assert sp["snapshots"]["latest_date"] == "2026-12-08"
-    assert sp["snapshots"]["actual_days"] == 7
-    assert sp["total"] == 3
-    assert sp["summary"]["total_new_citations"] == 25  # 13 + 10 + 2
-    assert sp["summary"]["milestones_crossed"] == 3
-    assert sp["summary"]["top_mover_delta"] == 13
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
 
-    by_doi = {item["doi"]: item for item in sp["items"]}
-    assert "10.1016/j.xinn.2024.999999" not in by_doi
-    assert by_doi["10.1016/j.xinn.2025.200003"]["delta"] == 13
-    assert by_doi["10.1016/j.xinn.2025.200003"]["milestone"] == "crossed_100"
-    assert by_doi["10.1016/j.xinn.2026.200002"]["delta"] == 10
-    assert by_doi["10.1016/j.xinn.2026.200002"]["milestone"] == "crossed_50"
-    assert by_doi["10.1016/j.xinn.2026.200001"]["delta"] == 2
-    assert by_doi["10.1016/j.xinn.2026.200001"]["milestone"] == "first_cited"
+    # 1. Uninitialized weekly_citation_meta returns empty list (no snapshot or /mo fallback)
+    uninit = client.get("/api/citations/spikes").json()
+    assert uninit["mode"] == "uninitialized"
+    assert uninit["window"] == "14d"
+    assert uninit["items"] == []
+
+    # 2. Populate 7d + 14d citing counts across 2023 XINN + 2026 TIL papers
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO weekly_citation_meta (
+                id, period_start, period_14d_start, period_end, citing_works_scanned,
+                cited_papers_count, total_cites_7d, cited_papers_14d_count, total_cites_14d
+            ) VALUES (1, '2026-12-08', '2026-12-01', '2026-12-14', 25, 2, 11, 2, 23)
+            """
+        )
+        conn.executemany(
+            """
+            INSERT INTO weekly_paper_citations (
+                doi, openalex_id, cites_7d, cites_14d, period_start, period_14d_start, period_end
+            ) VALUES (?, ?, ?, ?, '2026-12-08', '2026-12-01', '2026-12-14')
+            """,
+            [
+                ("10.1016/j.xinn.2023.100001", "https://openalex.org/W1", 4, 15),
+                ("10.59717/j.xinn-life.2026.100020", "https://openalex.org/WTIL20", 7, 8),
+            ],
+        )
+
+    # Default 14d ranks XINN 2023 paper first (15 > 8)
+    s14 = client.get("/api/citations/spikes").json()
+    assert s14["mode"] == "citing_works"
+    assert s14["window"] == "14d"
+    assert s14["period"]["start"] == "2026-12-01"
+    assert s14["period"]["end"] == "2026-12-14"
+    assert s14["total"] == 2
+    assert s14["summary"]["total_new_citations"] == 23
+    assert [i["doi"] for i in s14["items"]] == [
+        "10.1016/j.xinn.2023.100001",
+        "10.59717/j.xinn-life.2026.100020",
+    ]
+    assert s14["items"][0]["cites_in_window"] == 15
+
+    # 7d ranks TIL 2026 paper first (7 > 4)
+    s7 = client.get("/api/citations/spikes?window=7d").json()
+    assert s7["window"] == "7d"
+    assert s7["period"]["start"] == "2026-12-08"
+    assert s7["summary"]["total_new_citations"] == 11
+    assert [i["doi"] for i in s7["items"]] == [
+        "10.59717/j.xinn-life.2026.100020",
+        "10.1016/j.xinn.2023.100001",
+    ]
+    assert s7["items"][0]["cites_in_window"] == 7
+
+    # Publication-date filters must NOT exclude older 2023 papers in Spikes, while journal scope MUST filter
+    date_ignored = client.get("/api/citations/spikes?month_from=2026-01&month_to=2026-12").json()
+    assert date_ignored["total"] == 2
+    scoped = client.get("/api/citations/spikes?journals=TIL").json()
+    assert scoped["total"] == 1
+    assert scoped["items"][0]["journal_code"] == "TIL"
 
 
 def test_internal_hot_topics_parsing_and_analytics(tmp_path: Path) -> None:
@@ -595,8 +573,8 @@ def test_internal_topics_pagination_and_trend_lines(tmp_path: Path) -> None:
     assert len(p1["trend_lines"]["series"][0]["cites"]) == len(p1["trend_lines"]["years"])
 
 
-def test_weekly_citing_works_strict_and_ytd_velocity_fix(tmp_path: Path) -> None:
-    """Weekly Brief never falls back to /mo, uses exact 7d citing works, and fixes YTD prior-citation pace."""
+def test_weekly_citing_works_strict_and_14d_sync(tmp_path: Path) -> None:
+    """Weekly Brief never falls back to /mo, and single-pass sync populates exact 7d and 14d counts."""
     from datetime import date
 
     db_path = tmp_path / "weekly_strict.db"
@@ -627,38 +605,33 @@ def test_weekly_citing_works_strict_and_ytd_velocity_fix(tmp_path: Path) -> None
                       '{"2024": 9, "2025": 738, "2026": 1668}', 12.0, '["CN"]', '["CAS"]', '[]', 0, 0, 1, '2026-12-10 00:00:00')
             """
         )
-        conn.execute(
-            "INSERT INTO citation_snapshots (snapshot_date, doi, cited_by_count) VALUES ('2026-12-10', '10.1016/j.xinn.2025.101253', 2418)"
-        )
 
-        # 1. Strict weekly: uninitialized weekly_citation_meta returns empty list (no /mo proxy)
+        # Strict weekly: uninitialized weekly_citation_meta returns empty list (no /mo proxy)
         uninit = get_weekly_rising_papers(conn, limit=8)
         assert uninit["mode"] == "uninitialized"
         assert uninit["items"] == []
 
-        # 2. Day-1 YTD pace uses 2026-01-01 when paper already has prior-year citations
-        spikes = get_citation_spikes(conn, DashboardFilter(), window="7d")
-        assert spikes["mode"] == "ytd_velocity"
-        assert spikes["items"][0]["cites_per_month"] < 155.0
-
-    # 3. Sync exact 7d citing works (mocked) and verify API output
+    # Sync exact 7d & 14d citing works (mocked) and verify API output
     with patch(
         "backend.services.citations.sync._fetch_weekly_citing_batch",
-        return_value=({"https://openalex.org/W7120088840": 8}, 12),
+        return_value=({"https://openalex.org/W7120088840": 8}, {"https://openalex.org/W7120088840": 19}, 19),
     ):
-        sync_res = sync_weekly_paper_citations(db_path=db_path, ref_date=date(2026, 12, 11))
-    assert sync_res["period_start"] == "2026-12-05"
-    assert sync_res["period_end"] == "2026-12-11"
+        sync_res = sync_weekly_paper_citations(db_path=db_path, ref_date=date(2026, 12, 14))
+    assert sync_res["period_start"] == "2026-12-08"
+    assert sync_res["period_14d_start"] == "2026-12-01"
+    assert sync_res["period_end"] == "2026-12-14"
     assert sync_res["cited_papers_count"] == 1
     assert sync_res["total_cites_7d"] == 8
+    assert sync_res["cited_papers_14d_count"] == 1
+    assert sync_res["total_cites_14d"] == 19
 
     app = create_app()
     app.dependency_overrides[get_db_path] = lambda: db_path
     client = TestClient(app)
     brief = client.get("/api/dashboard/weekly-brief?window=7d").json()
     assert brief["rising_window_meta"]["mode"] == "weekly_citing_works"
-    assert brief["rising_window_meta"]["period_start"] == "2026-12-05"
-    assert brief["rising_window_meta"]["period_end"] == "2026-12-11"
+    assert brief["rising_window_meta"]["period_start"] == "2026-12-08"
+    assert brief["rising_window_meta"]["period_end"] == "2026-12-14"
     assert len(brief["rising_papers"]) == 1
     assert brief["rising_papers"][0]["cites_7d"] == 8
     assert brief["rising_papers"][0]["cited_by_count"] == 2418

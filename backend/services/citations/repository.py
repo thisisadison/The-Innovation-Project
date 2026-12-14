@@ -52,7 +52,9 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             doi TEXT PRIMARY KEY,
             openalex_id TEXT NOT NULL,
             cites_7d INTEGER NOT NULL DEFAULT 0,
+            cites_14d INTEGER NOT NULL DEFAULT 0,
             period_start TEXT NOT NULL,
+            period_14d_start TEXT,
             period_end TEXT NOT NULL,
             synced_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
@@ -60,10 +62,13 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS weekly_citation_meta (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             period_start TEXT NOT NULL,
+            period_14d_start TEXT,
             period_end TEXT NOT NULL,
             citing_works_scanned INTEGER NOT NULL DEFAULT 0,
             cited_papers_count INTEGER NOT NULL DEFAULT 0,
             total_cites_7d INTEGER NOT NULL DEFAULT 0,
+            cited_papers_14d_count INTEGER NOT NULL DEFAULT 0,
+            total_cites_14d INTEGER NOT NULL DEFAULT 0,
             synced_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
@@ -85,6 +90,21 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
     if "field_name" not in cols:
         conn.execute("ALTER TABLE publication_citations ADD COLUMN field_name TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cit_topic ON publication_citations(topic_id)")
+
+    wcols = {r["name"] for r in conn.execute("PRAGMA table_info(weekly_paper_citations)").fetchall()}
+    if "cites_14d" not in wcols:
+        conn.execute("ALTER TABLE weekly_paper_citations ADD COLUMN cites_14d INTEGER NOT NULL DEFAULT 0")
+    if "period_14d_start" not in wcols:
+        conn.execute("ALTER TABLE weekly_paper_citations ADD COLUMN period_14d_start TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_weekly_cit_14d ON weekly_paper_citations(cites_14d DESC)")
+
+    mcols = {r["name"] for r in conn.execute("PRAGMA table_info(weekly_citation_meta)").fetchall()}
+    if "period_14d_start" not in mcols:
+        conn.execute("ALTER TABLE weekly_citation_meta ADD COLUMN period_14d_start TEXT")
+    if "cited_papers_14d_count" not in mcols:
+        conn.execute("ALTER TABLE weekly_citation_meta ADD COLUMN cited_papers_14d_count INTEGER NOT NULL DEFAULT 0")
+    if "total_cites_14d" not in mcols:
+        conn.execute("ALTER TABLE weekly_citation_meta ADD COLUMN total_cites_14d INTEGER NOT NULL DEFAULT 0")
 
     # Seed initial Day-1 baseline snapshot from existing matched citations if snapshots table is empty
     snap_exists = conn.execute("SELECT 1 FROM citation_snapshots LIMIT 1").fetchone()

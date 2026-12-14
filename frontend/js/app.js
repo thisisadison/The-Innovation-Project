@@ -147,7 +147,7 @@
     citGeoAuthorPageSize: 20,
     citPaperState: {
       mode: "spikes",
-      window: "7d",
+      window: "14d",
       q: "",
       category: "",
       internationalOnly: false,
@@ -1131,6 +1131,7 @@
         btn.classList.add("active");
         state.citPaperState.mode = btn.dataset.mode || "spikes";
         state.citPaperState.page = 1;
+        syncGlobalFilterBarMode();
         loadCitTopPapers();
       });
     });
@@ -1138,7 +1139,7 @@
       btn.addEventListener("click", () => {
         $$("#cit-spike-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        state.citPaperState.window = btn.dataset.window || "7d";
+        state.citPaperState.window = btn.dataset.window || "14d";
         state.citPaperState.page = 1;
         loadCitTopPapers();
       });
@@ -1295,6 +1296,7 @@
     else $("#cns-progress-strip").hidden = true;
 
     $("#global-filter-bar").hidden = isCns || isBrief || isAid;
+    syncGlobalFilterBarMode();
     $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
     $("#trend-global-filter-bar").hidden = view !== "trend-global";
     $("#cns-frontiers-filter-bar").hidden = view !== "trend-cns";
@@ -1305,6 +1307,17 @@
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${view}`));
     updateHeroHeader();
     renderActiveView();
+  }
+
+  function syncGlobalFilterBarMode() {
+    const isCitPillar = VIEW_TO_PILLAR[state.activeView] === "citations";
+    const isCitSpikes = state.activeView === "cit-papers" && (state.citPaperState.mode || "spikes") === "spikes";
+    const prefixEl = $("#flt-date-prefix");
+    const dateGroupEl = $("#flt-date-range-group");
+    const plannedGroupEl = $("#flt-planned-group");
+    if (prefixEl) prefixEl.hidden = !isCitPillar;
+    if (dateGroupEl) dateGroupEl.hidden = isCitSpikes;
+    if (plannedGroupEl) plannedGroupEl.hidden = isCitSpikes;
   }
 
   function invalidateAllAndRender() {
@@ -2942,7 +2955,7 @@
     $("#th-cit-ytd").textContent = t("thYtdCitesCol", ytdYr);
     $("#th-cit-estif").textContent = t("thEstIf", estIf?.ref_years?.full_year ?? fullYr);
     const ytdToggleBtn = $("#cit-journal-mode-toggle [data-mode='ytd']");
-    if (ytdToggleBtn) ytdToggleBtn.textContent = `${ytdYr}${t("ytdSuffix")}`;
+    if (ytdToggleBtn) ytdToggleBtn.textContent = t("segCitYtdDyn", ytdYr);
 
     const citedMaturePct = Number((100 - (k.uncited_mature_pct || 0)).toFixed(1));
     const yoyChip =
@@ -3155,7 +3168,7 @@
           if (!j) return "";
           return `<strong>${esc(j.name)} (${esc(j.short_code)})</strong><br/>
             ${esc(t("thYtdCitesCol", ytdYr))}: <b>${fmtNum(j.cites_ytd)}</b><br/>
-            ${esc(t("thTotalCites"))}: <b>${fmtNum(j.total_citations)}</b><br/>
+            ${esc(t("thAllTimeCites"))}: <b>${fmtNum(j.total_citations)}</b><br/>
             ${esc(t("thAvgCites"))}: <b>${j.avg_citations.toFixed(1)}</b> · ${esc(t("thMedianCites"))}: <b>${j.median_citations.toFixed(1)}</b>`;
         },
       },
@@ -3163,7 +3176,7 @@
       grid: { top: 18, left: 142, right: 64, bottom: 52 },
       xAxis: {
         type: "value",
-        ...xAxisTitle(isYtd ? t("thYtdCitesCol", ytdYr) : t("thTotalCites"), 28),
+        ...xAxisTitle(isYtd ? t("thYtdCitesCol", ytdYr) : t("thAllTimeCites"), 28),
         splitLine: { lineStyle: { color: "#EEF3FA" } },
         axisLabel: { color: "#6C7D99" },
       },
@@ -3421,8 +3434,18 @@
   async function loadCitTopPapers() {
     const mode = state.citPaperState.mode || "spikes";
     const isSpikes = mode === "spikes";
-    const p = buildFilterParams();
-    if (isSpikes) p.set("window", state.citPaperState.window || "7d");
+    syncGlobalFilterBarMode();
+
+    let p;
+    if (isSpikes) {
+      p = new URLSearchParams();
+      if (state.filters.scope === "FLAGSHIP") p.set("journals", "XINN");
+      else if (state.filters.scope === "SISTERS") p.set("scope", "sisters");
+      else if (state.filters.scope && state.filters.scope !== "ALL") p.set("journals", state.filters.scope);
+      p.set("window", state.citPaperState.window || "14d");
+    } else {
+      p = buildFilterParams();
+    }
     if (state.citPaperState.q) p.set("q", state.citPaperState.q);
     if (state.citPaperState.category) p.set("category", state.citPaperState.category);
     if (state.citPaperState.internationalOnly) p.set("international_only", "true");
@@ -3431,26 +3454,26 @@
 
     const data = await apiGet(isSpikes ? "/api/citations/spikes" : "/api/citations/top-papers", p);
     const ytdYr = data.years?.ytd_year || 2026;
-    const isDeltaMode = isSpikes && data.mode === "snapshot_delta";
-    const isVelocityMode = isSpikes && data.mode === "ytd_velocity";
+    const isCitingLive = isSpikes && data.mode === "citing_works";
+    const isUninitialized = isSpikes && data.mode === "uninitialized";
+    const period = data.period || {};
+    const days = period.days || (state.citPaperState.window === "7d" ? 7 : 14);
 
-    $("#cit-spike-window-toggle").hidden = !isDeltaMode;
+    $("#cit-spike-window-toggle").hidden = !isSpikes;
     const bannerEl = $("#cit-spikes-banner");
-    if (isDeltaMode) {
-      const snaps = data.snapshots || {};
+    if (isCitingLive) {
       const sum = data.summary || {};
       bannerEl.hidden = false;
       bannerEl.textContent = t(
-        "spikesBannerDelta",
-        snaps.baseline_date,
-        snaps.latest_date,
-        snaps.actual_days,
+        "spikesBannerCiting",
+        period.start,
+        period.end,
+        days,
         fmtNum(sum.spiking_papers || 0),
-        fmtNum(sum.total_new_citations || 0),
-        fmtNum(sum.milestones_crossed || 0)
+        fmtNum(sum.total_new_citations || 0)
       );
-      $("#th-top-ytd-cites").textContent = t("thSpikeGain");
-      const span = `${snaps.baseline_date} → ${snaps.latest_date}`;
+      $("#th-top-ytd-cites").textContent = t("thCitesWindow", days);
+      const span = `${period.start} → ${period.end}`;
       $("#cit-paper-count-label").textContent = t(
         "citSpikesShowing",
         data.items.length,
@@ -3458,12 +3481,11 @@
         fmtNum(sum.total_new_citations || 0),
         span
       );
-    } else if (isVelocityMode) {
-      const snaps = data.snapshots || {};
+    } else if (isUninitialized) {
       bannerEl.hidden = false;
-      bannerEl.textContent = t("spikesBannerDay1", snaps.latest_date || "", Boolean(snaps.auto_sync_enabled));
-      $("#th-top-ytd-cites").textContent = t("thYtdVelocity", ytdYr);
-      $("#cit-paper-count-label").textContent = t("citVelocityShowing", data.items.length, fmtNum(data.total), ytdYr);
+      bannerEl.textContent = t("spikesBannerUninitialized");
+      $("#th-top-ytd-cites").textContent = t("thCitesWindow", days);
+      $("#cit-paper-count-label").textContent = t("citSpikesShowing", 0, 0, 0, `${days}d`);
     } else {
       bannerEl.hidden = true;
       $("#th-top-ytd-cites").textContent = t("thYtdCites", ytdYr);
@@ -3476,7 +3498,8 @@
 
     const tbody = $("#table-top-cited tbody");
     if (!data.items.length) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t(isDeltaMode ? "emptySpikes" : "emptyTopCited"))}</td></tr>`;
+      const emptyKey = isUninitialized ? "emptySpikesSync" : isSpikes ? "emptySpikes" : "emptyTopCited";
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t(emptyKey))}</td></tr>`;
       return;
     }
 
@@ -3494,15 +3517,10 @@
         const extraCountries = (r.countries || []).length > 4 ? `<span class="tag">+${r.countries.length - 4}</span>` : "";
         const instLine = (r.institutions || []).slice(0, 2).join(" · ");
         const zhSub = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
-        const milestoneHtml = isDeltaMode ? _milestoneBadgeHtml(r.milestone) : "";
 
-        let metricCellHtml = fmtNum(r.cites_ytd_year);
-        if (isDeltaMode) {
-          const pctSub = r.delta_pct !== null ? ` (+${r.delta_pct}%)` : "";
-          metricCellHtml = `<span class="spike-delta-pill">+${fmtNum(r.delta)}</span><div class="spike-velocity-sub">${r.cites_per_day}${esc(t("perDayUnit"))}${esc(pctSub)}</div>`;
-        } else if (isVelocityMode) {
-          metricCellHtml = `<span class="spike-delta-pill">${r.cites_per_month}${esc(t("perMonthUnit"))}</span><div class="spike-velocity-sub">${fmtNum(r.cites_ytd_year)} (${ytdYr})</div>`;
-        }
+        const metricCellHtml = isCitingLive
+          ? `<span class="spike-delta-pill">+${fmtNum(r.cites_in_window || 0)}</span>`
+          : fmtNum(r.cites_ytd_year);
 
         return `
           <tr>
@@ -3516,7 +3534,7 @@
             </td>
             <td>
               <div class="pub-title">
-                ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}${milestoneHtml}
+                ${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}
               </div>
               ${zhSub ? `<div class="pub-zh">${esc(zhSub)}</div>` : ""}
               ${instLine ? `<div class="pub-inst">${esc(instLine)}</div>` : ""}
