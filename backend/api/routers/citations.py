@@ -19,6 +19,7 @@ from backend.services.citations.analytics import (
     get_internal_hot_topics,
     get_top_cited_papers,
 )
+from backend.services.citations.impact_factor import get_estimated_impact_factors
 from backend.services.citations.sync import start_citation_sync
 from backend.services.publications.analytics import DashboardFilter
 
@@ -44,6 +45,16 @@ def citations_overview(
 ) -> dict[str, Any]:
     with get_connection(db_path) as conn:
         return get_citation_overview(conn, flt)
+
+
+@router.get("/impact-factor")
+def citations_impact_factor(
+    flt: DashboardFilter = Depends(_parse_filter),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    """Estimated two-year impact factor per journal and year (OpenAlex citations; journal scope only)."""
+    with get_connection(db_path) as conn:
+        return get_estimated_impact_factors(conn, flt.journals)
 
 
 @router.get("/drivers")

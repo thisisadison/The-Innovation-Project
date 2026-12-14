@@ -25,6 +25,7 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     from backend.services.cns.repository import init_cns_tables
     from backend.services.i18n.repository import init_i18n_tables
     from backend.services.papers.repository import init_paper_tables
+    from backend.services.promotion.repository import init_promotion_tables
     from backend.services.publications.repository import init_publication_tables
 
     with get_connection(db_path) as conn:
@@ -35,3 +36,4 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
         init_citation_tables(conn)
         init_cns_tables(conn)
         init_i18n_tables(conn)
+        init_promotion_tables(conn)

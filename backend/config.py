@@ -41,6 +41,8 @@ class Settings:
     unpaywall_email: str | None = field(default_factory=lambda: os.getenv("UNPAYWALL_EMAIL") or None)
     openalex_api_key: str | None = field(default_factory=lambda: os.getenv("OPENALEX_API_KEY") or None)
     core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
+    # Promotional effectiveness sources (optional; each source is skipped until its credentials are set)
+    altmetric_api_key: str | None = field(default_factory=lambda: (os.getenv("ALTMETRIC_API_KEY") or "").strip() or None)
     auto_sync_daily: bool = field(
         default_factory=lambda: (os.getenv("AUTO_SYNC_DAILY") or "true").strip().lower() not in {"0", "false", "no"}
     )

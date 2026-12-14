@@ -16,6 +16,7 @@
   <script src="/vendor/echarts.min.js" defer></script>
   <script src="/js/i18n.js" defer></script>
   <script src="/js/ai-detection.js" defer></script>
+  <script src="/js/promotion.js" defer></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -75,7 +76,7 @@
               <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
             </svg>
           </span>
-          <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
+          <span class="nav-text" data-i18n="pillarPromotion">Promotional Effectiveness</span>
         </button>
 
         <button class="nav-item" data-pillar="weekly-brief">
@@ -240,6 +241,22 @@
               <span id="btn-refresh-cns-label" data-i18n="btnRefreshCns">Refresh CNS Data</span>
             </button>
           </div>
+
+          <!-- Promotion Sync Widget (shown ONLY inside Promotional Effectiveness; js/promotion.js drives it) -->
+          <div class="live-sync-widget" id="promo-sync-widget" hidden>
+            <div class="live-sync-meta">
+              <span class="live-dot idle" id="promo-sync-dot"></span>
+              <span class="live-sync-text" id="promo-sync-status-text" data-i18n="promoSyncChecking">Checking promotion data...</span>
+            </div>
+            <button class="btn btn-secondary btn-sm btn-refresh" id="btn-refresh-promo" data-tip-i18n="promoSyncTip">
+              <svg class="refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span id="btn-refresh-promo-label" data-i18n="promoBtnSync">Refresh Promotion Data</span>
+            </button>
+          </div>
         </div>
 
         <!-- Inline live sync progress strip (Internal Citations) -->
@@ -291,6 +308,13 @@
               <button class="subtab-pill-btn active" data-subtab="trend-global" data-i18n="subtabTrendGlobal">Global Science</button>
               <button class="subtab-pill-btn" data-subtab="trend-cns" data-i18n="subtabTrendCns">Cell / Nature / Science</button>
               <button class="subtab-pill-btn" data-subtab="trend-internal" data-i18n="subtabTrendInternal">The Innovation</button>
+            </div>
+
+            <!-- Sub-tabs for Promotional Effectiveness -->
+            <div class="pillar-subtabs" id="subtabs-promotion" role="tablist" hidden>
+              <button class="subtab-pill-btn active" data-subtab="promo-effect" data-i18n="subtabPromoEffect">Effectiveness</button>
+              <button class="subtab-pill-btn" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Platforms</button>
+              <button class="subtab-pill-btn" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
             </div>
           </div>
 
@@ -755,6 +779,7 @@
                     <th data-sort="matched_papers" class="num has-tip" data-tip-i18n="tipThIndexed" data-i18n="thIndexedPapers">Indexed</th>
                     <th data-sort="total_citations" class="num" data-i18n="thTotalCites">Total Citations</th>
                     <th data-sort="cites_ytd" class="num has-tip" data-tip-i18n="tipThYtdCites" id="th-cit-ytd">2026 Citations</th>
+                    <th data-sort="est_if_latest" class="num has-tip" data-tip-i18n="tipThEstIf" id="th-cit-estif">Est. IF</th>
                     <th data-sort="avg_citations" class="num has-tip" data-tip-i18n="tipThAvgCites" data-i18n="thAvgCites">Avg / Paper</th>
                     <th data-sort="median_citations" class="num has-tip" data-tip-i18n="tipThMedianCites" data-i18n="thMedianCites">Median</th>
                     <th data-sort="highly_cited_50" class="num has-tip" data-tip-i18n="tipCitHighly" data-i18n="thHigh50">50+ Cited</th>
@@ -765,6 +790,21 @@
                 <tbody></tbody>
               </table>
             </div>
+          </div>
+
+          <div class="card card-elevated" id="cit-estif-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardEstIfTitle">Estimated Impact Factor (OpenAlex)</h2>
+                <p class="card-desc" data-i18n="cardEstIfDesc">Citations in year Y to papers from Y-1 and Y-2, divided by citable items (Articles, Reviews, Reports)</p>
+              </div>
+              <div class="segmented" id="cit-estif-mode-toggle">
+                <button class="seg-btn active" data-mode="all" data-i18n="segEstIfAll">All citations</button>
+                <button class="seg-btn" data-mode="citable" data-i18n="segEstIfCitable">Citable items only</button>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-cit-estif"></div>
+            <p class="estif-note" id="cit-estif-note"></p>
           </div>
         </section>
 
@@ -983,8 +1023,186 @@
           </div>
         </section>
 
-        <!-- ==================== PILLAR 3: PROMOTION ==================== -->
-        <!-- VIEW 9: WECHAT DISSEMINATION -->
+        <!-- ==================== PILLAR 3: PROMOTIONAL EFFECTIVENESS (js/promotion.js) ==================== -->
+        <!-- VIEW 9A: PROMOTION -> EFFECTIVENESS -->
+        <section class="tab-panel" id="panel-promo-effect">
+          <div class="promo-sync-strip" data-promo-sync></div>
+
+          <div class="promo-window-row">
+            <div class="segmented" id="promo-window-toggle" role="group" aria-label="Window">
+              <button type="button" class="seg-btn" data-window="3m" data-i18n="promoWin3m">3 months</button>
+              <button type="button" class="seg-btn active" data-window="6m" data-i18n="promoWin6m">6 months</button>
+              <button type="button" class="seg-btn" data-window="1y" data-i18n="promoWin1y">1 year</button>
+            </div>
+            <div class="explorer-meta" id="promo-window-meta">—</div>
+          </div>
+
+          <div class="kpi-grid kpi-grid-4" id="promo-effect-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardJournalTitle">Citation Rank by Journal: Promoted vs Not Promoted</h2>
+                  <p class="card-desc" data-i18n="promoCardJournalDesc">Average citation rank (0–100) within each paper's own journal, article group and year. 50 = typical.</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-journal"></div>
+            </div>
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardTimingTitle">Does Posting Sooner Help?</h2>
+                  <p class="card-desc" data-i18n="promoCardTimingDesc">Promoted papers' average citation rank by days from going online to the WeChat post</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-timing"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardYearTitle">Promotion Effect by Online Year</h2>
+                  <p class="card-desc" data-i18n="promoCardYearDesc">Average citation rank of promoted and unpromoted papers, by the year they went online</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-year"></div>
+            </div>
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardScoreTitle">Promotional Effectiveness Score by Journal</h2>
+                  <p class="card-desc" id="promo-score-card-desc" data-i18n="promoCardScoreDesc">Average score of promoted papers (0–100)</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-score-journal"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header explorer-controls">
+              <div class="cns-papers-toolbar">
+                <div>
+                  <h2 class="card-title" data-i18n="promoTableTitle">Promotional Effectiveness Score by Paper</h2>
+                  <p class="card-desc" id="promo-table-desc" data-i18n="promoTableDesc">Every promoted paper, scored on timeliness, spread, attention and citation impact (weights in Settings)</p>
+                </div>
+                <div class="explorer-meta" id="promo-table-count">—</div>
+              </div>
+              <div class="search-row">
+                <input type="search" id="promo-table-search" class="search-input" data-i18n-placeholder="promoSearchPlaceholder" placeholder="Search title, 中文标题 or DOI..." />
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-promo-scores">
+                <thead>
+                  <tr>
+                    <th data-i18n="thPromoPaper">Paper</th>
+                    <th data-sort="wechat_date" class="sortable" data-i18n="thPromoPosted">WeChat Post</th>
+                    <th data-sort="score" class="num sortable has-tip" data-tip-i18n="tipPromoScore" data-i18n="thPromoScore">Score</th>
+                    <th data-sort="timeliness" class="num sortable has-tip" data-tip-i18n="tipPromoTimeliness" data-i18n="thPromoTimeliness">Timeliness</th>
+                    <th data-sort="spread" class="num sortable has-tip" data-tip-i18n="tipPromoSpread" data-i18n="thPromoSpread">Spread</th>
+                    <th data-sort="attention" class="num sortable has-tip" data-tip-i18n="tipPromoAttention" data-i18n="thPromoAttention">Attention</th>
+                    <th data-sort="impact" class="num sortable has-tip" data-tip-i18n="tipPromoImpact" data-i18n="thPromoImpact">Citation Impact</th>
+                    <th data-i18n="thPromoPlatforms">Platforms</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <button class="btn btn-ghost btn-sm" id="promo-table-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="promo-table-page">—</span>
+              <button class="btn btn-ghost btn-sm" id="promo-table-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+
+          <div class="card card-elevated promo-method">
+            <h2 class="card-title" data-i18n="promoMethodTitle">How these numbers work</h2>
+            <ul id="promo-method-list"></ul>
+          </div>
+        </section>
+
+        <!-- VIEW 9B: PROMOTION -> PLATFORMS -->
+        <section class="tab-panel" id="panel-promo-platforms">
+          <div class="promo-sync-strip" data-promo-sync></div>
+
+          <div class="promo-empty-banner" id="promo-platforms-empty" hidden></div>
+
+          <div class="kpi-grid kpi-grid-4" id="promo-platform-kpis"></div>
+
+          <div class="grid-2">
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardReachTitle">Where the Papers Were Shared</h2>
+                  <p class="card-desc" data-i18n="promoCardReachDesc">Papers mentioned at least once on each platform. WeChat comes from the Excel; everything else from Altmetric.</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-reach"></div>
+            </div>
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="promoCardReachYearTitle">Mentioned Beyond WeChat, by Online Year</h2>
+                  <p class="card-desc" data-i18n="promoCardReachYearDesc">Share of papers with at least one Altmetric mention. Platforms rise and fall over time, so compare within a year.</p>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-promo-reach-year"></div>
+            </div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="promoCardCompareTitle">WeChat-Promoted vs Not Promoted: Reach Elsewhere</h2>
+                <p class="card-desc" data-i18n="promoCardCompareDesc">All-time Altmetric figures. Editors choose what to promote, so read this as association, not proof of cause.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-promo-compare">
+                <thead>
+                  <tr>
+                    <th data-i18n="thPromoGroup">Group</th>
+                    <th class="num" data-i18n="thPromoPapersChecked">Papers Checked</th>
+                    <th class="num" data-i18n="thPromoOtherPct">Mentioned Beyond WeChat</th>
+                    <th class="num" data-i18n="thPromoMeanPlatforms">Platforms per Paper</th>
+                    <th class="num" data-i18n="thPromoMeanAttention">Avg. Attention Score</th>
+                    <th class="num has-tip" data-tip-i18n="tipPromoAttentionRank" data-i18n="thPromoAttentionRank">Attention Rank</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p class="estif-note" id="promo-compare-note"></p>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="promoTopTitle">Most-Discussed Papers</h2>
+                <p class="card-desc" data-i18n="promoTopDesc">Ranked by Altmetric Attention Score</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-promo-top">
+                <thead>
+                  <tr>
+                    <th data-i18n="thPromoPaper">Paper</th>
+                    <th data-i18n="thPromoWechat">WeChat</th>
+                    <th class="num" data-i18n="thPromoAltmetric">Attention Score</th>
+                    <th class="num has-tip" data-tip-i18n="tipPromoMendeley" data-i18n="thPromoMendeley">Mendeley Readers</th>
+                    <th data-i18n="thPromoPlatforms">Platforms</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 9C: PROMOTION -> WECHAT DISSEMINATION -->
         <section class="tab-panel" id="panel-wechat">
           <div class="kpi-grid kpi-grid-4" id="wechat-kpis"></div>
 
@@ -1752,6 +1970,21 @@
             <span data-i18n="settingsCompactSidebar">Compact left sidebar</span>
             <input type="checkbox" class="toggle-switch" id="chk-compact-sidebar" />
           </label>
+        </div>
+
+        <!-- Promotional Effectiveness Score weights (js/promotion.js) -->
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <div class="settings-section-title" data-i18n="settingsPromoWeights">Promotional Effectiveness Score</div>
+            <div class="settings-section-desc" data-i18n="settingsPromoWeightsDesc">How much each part counts toward a paper's score. Weights are relative, so they don't need to add up to 100.</div>
+          </div>
+          <div class="promo-weights" id="promo-weights">
+            <label><span data-i18n="thPromoTimeliness">Timeliness</span><input type="number" min="0" max="100" step="5" data-weight="timeliness" /></label>
+            <label><span data-i18n="thPromoSpread">Spread</span><input type="number" min="0" max="100" step="5" data-weight="spread" /></label>
+            <label><span data-i18n="thPromoAttention">Attention</span><input type="number" min="0" max="100" step="5" data-weight="attention" /></label>
+            <label><span data-i18n="thPromoImpact">Citation Impact</span><input type="number" min="0" max="100" step="5" data-weight="impact" /></label>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="promo-weights-reset" data-i18n="settingsPromoWeightsReset">Reset to equal weights</button>
         </div>
       </div>
     </aside>

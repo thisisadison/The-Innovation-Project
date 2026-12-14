@@ -40,6 +40,8 @@
     "cit-drivers",
     "cit-papers",
     "cit-geography",
+    "promo-effect",
+    "promo-platforms",
     "wechat",
     "trend-global",
     "trend-cns",
@@ -59,6 +61,8 @@
     "cit-drivers": "citations",
     "cit-papers": "citations",
     "cit-geography": "citations",
+    "promo-effect": "promotion",
+    "promo-platforms": "promotion",
     wechat: "promotion",
     "trend-global": "trends",
     "trend-cns": "trends",
@@ -83,7 +87,7 @@
     activeSubtab: {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "wechat",
+      promotion: "promo-effect",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
@@ -125,6 +129,8 @@
     citSyncPollTimer: null,
     citOverviewData: null,
     citJournalMode: "ytd",
+    citEstIfData: null,
+    citEstIfMode: "all",
     citScorecardSort: { key: "total_citations", dir: "desc" },
     citDriversData: null,
     citDriverCatStat: "avg",
@@ -636,8 +642,14 @@
     } else if (v === "cit-geography") {
       titleEl.textContent = `${t("pillarCitations")} · ${t("subtabCitGeography")}`;
       subEl.textContent = t("citGeoSub");
+    } else if (v === "promo-effect") {
+      titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoEffect")}`;
+      subEl.textContent = t("promoEffectSub");
+    } else if (v === "promo-platforms") {
+      titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoPlatforms")}`;
+      subEl.textContent = t("promoPlatformsSub");
     } else if (v === "wechat") {
-      titleEl.textContent = t("subtabWechat");
+      titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabWechat")}`;
       subEl.textContent = t("promoSubtitle");
     } else if (v === "trend-global") {
       titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendGlobal")}`;
@@ -1064,6 +1076,15 @@
       });
     });
 
+    $$("#cit-estif-mode-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cit-estif-mode-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citEstIfMode = btn.dataset.mode;
+        if (state.citEstIfData) renderCitEstIfChart(state.citEstIfData);
+      });
+    });
+
     $$("#table-cit-scorecard th[data-sort]").forEach((th) => {
       th.addEventListener("click", () => {
         const key = th.dataset.sort;
@@ -1233,7 +1254,7 @@
     const defaults = {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "wechat",
+      promotion: "promo-effect",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
@@ -1258,14 +1279,18 @@
     $("#subtabs-innovation").hidden = pillar !== "innovation";
     $("#subtabs-citations").hidden = pillar !== "citations";
     $("#subtabs-trends").hidden = pillar !== "trends";
+    $("#subtabs-promotion").hidden = pillar !== "promotion";
 
-    const hasSubtabs = pillar === "innovation" || pillar === "citations" || pillar === "trends";
+    const hasSubtabs = pillar === "innovation" || pillar === "citations" || pillar === "trends" || pillar === "promotion";
     $("#toolbar-subtabs-slot").hidden = !hasSubtabs;
     $("#hero-toolbar-row").classList.toggle("no-subtabs", !hasSubtabs);
 
     // Strictly separate Internal vs. CNS sync widgets & filter bars
-    $("#live-sync-widget").hidden = isCns || isAid;
+    const isPromo = pillar === "promotion";
+    $("#live-sync-widget").hidden = isCns || isAid || isPromo;
     $("#cns-sync-widget").hidden = !isCns;
+    $("#promo-sync-widget").hidden = !isPromo;
+    if (isPromo && window.Promotion) window.Promotion.loadStatus();
     if (isCns) $("#sync-progress-strip").hidden = true;
     else $("#cns-progress-strip").hidden = true;
 
@@ -1706,6 +1731,7 @@
       else if (v === "cit-drivers") await loadCitDriversPanel();
       else if (v === "cit-papers") await loadCitTopPapers();
       else if (v === "cit-geography") await loadCitGeographyPanel();
+      else if ((v === "promo-effect" || v === "promo-platforms") && window.Promotion) await window.Promotion.load(v);
       else if (v === "wechat") await loadWeChatPanel();
       else if (v === "trend-global") await loadGlobalHotTopicsPanel();
       else if (v === "trend-cns") await loadCnsFrontiersPanel();
@@ -2888,8 +2914,23 @@
 
   // ==================== PILLAR 2: CITATIONS & IMPACT ====================
   async function loadCitOverviewPanel() {
-    const data = await apiGet("/api/citations/overview", buildFilterParams());
+    const [data, estIf] = await Promise.all([
+      apiGet("/api/citations/overview", buildFilterParams()),
+      apiGet("/api/citations/impact-factor", buildFilterParams()).catch((err) => {
+        console.error(err);
+        return null;
+      }),
+    ]);
     state.citOverviewData = data;
+    state.citEstIfData = estIf;
+    // Attach each journal's latest full-year estimate so the scorecard can show and sort by it
+    const estById = new Map((estIf?.journals || []).map((j) => [j.journal_id, j]));
+    (data.journals_scorecard || []).forEach((row) => {
+      const est = estById.get(row.journal_id);
+      row.est_if_latest = est?.latest?.est_if ?? null;
+      row.est_if_change_pct = est?.change_pct ?? null;
+      row.est_if_early = est?.latest ? !est.latest.window_complete : false;
+    });
     if (data.status) renderLiveSyncStatus(data.status);
 
     $("#cit-empty-banner").hidden = data.has_citations;
@@ -2899,6 +2940,7 @@
     const ytdYr = data.ref_years.ytd_year;
 
     $("#th-cit-ytd").textContent = t("thYtdCitesCol", ytdYr);
+    $("#th-cit-estif").textContent = t("thEstIf", estIf?.ref_years?.full_year ?? fullYr);
     const ytdToggleBtn = $("#cit-journal-mode-toggle [data-mode='ytd']");
     if (ytdToggleBtn) ytdToggleBtn.textContent = `${ytdYr}${t("ytdSuffix")}`;
 
@@ -3020,6 +3062,82 @@
     renderCitByJournalChart(data);
 
     renderCitScorecardTable(data);
+    renderCitEstIfChart(estIf);
+  }
+
+  // Estimated two-year impact factor trend per journal (OpenAlex; not Clarivate's JIF)
+  function renderCitEstIfChart(estIf) {
+    const card = $("#cit-estif-card");
+    const journals = (estIf?.journals || []).filter((j) => j.years.length);
+    card.hidden = !journals.length;
+    if (!journals.length) return;
+
+    const citableOnly = state.citEstIfMode === "citable";
+    const field = citableOnly ? "est_if_citable_only" : "est_if";
+    const ytdYr = estIf.ref_years.ytd_year;
+    const minYear = Math.min(...journals.map((j) => j.years[0].year));
+    const years = [];
+    for (let y = minYear; y <= ytdYr; y++) years.push(y);
+
+    const series = journals.map((j, idx) => {
+      const byYear = new Map(j.years.map((y) => [y.year, y]));
+      const color = j.is_flagship ? PALETTE.navy : PALETTE.series[(idx + 1) % PALETTE.series.length];
+      return {
+        name: j.is_flagship ? t("flagshipStar") : j.short_name,
+        type: "line",
+        connectNulls: false,
+        symbolSize: j.is_flagship ? 8 : 6,
+        lineStyle: { width: j.is_flagship ? 3 : 2, color },
+        itemStyle: { color },
+        data: years.map((yr) => {
+          const row = byYear.get(yr);
+          if (!row) return null;
+          // Hollow point: only one publication year behind the estimate (Clarivate would not publish one yet)
+          return { value: row[field], symbol: row.window_complete ? "circle" : "emptyCircle", row };
+        }),
+      };
+    });
+
+    getChart("chart-cit-estif").setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => {
+          const row = p.data?.row;
+          if (!row) return "";
+          const tags = [row.is_partial_year ? t("estIfYtdTag") : "", row.window_complete ? "" : t("estIfEarlyTag")]
+            .filter(Boolean)
+            .join(" · ");
+          return `<strong>${esc(p.seriesName)} · ${row.year}</strong>${tags ? ` <span style="color:#6c7d99">(${esc(tags)})</span>` : ""}<br/>
+            ${esc(t("estIfAll"))}: <b>${row.est_if ?? "—"}</b><br/>
+            ${esc(t("estIfCitableOnly"))}: <b>${row.est_if_citable_only ?? "—"}</b><br/>
+            ${esc(t("estIfCitations", row.year))}: <b>${fmtNum(row.citations)}</b><br/>
+            ${esc(t("estIfCitableItems", row.year - 2, row.year - 1))}: <b>${fmtNum(row.citable_items)}</b> / ${fmtNum(row.total_items)}<br/>
+            ${esc(t("estIfNonCitableShare"))}: <b>${fmtPct(row.non_citable_share_pct)}</b><br/>
+            ${esc(t("estIfCoverage"))}: <b>${fmtPct(row.coverage_pct)}</b>`;
+        },
+      },
+      legend: { bottom: 0, type: "scroll", itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
+      toolbox: toolboxSave(`estimated_impact_factor_${state.citEstIfMode}`),
+      grid: { top: 40, left: 56, right: 28, bottom: 70 },
+      xAxis: {
+        type: "category",
+        data: years.map((y) => (y === ytdYr ? `${y}${t("ytdSuffix")}` : String(y))),
+        ...xAxisTitle(t("axisYear"), 26),
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+        axisLabel: { interval: 0, fontSize: 11.5, color: "#475874" },
+      },
+      yAxis: {
+        type: "value",
+        name: citableOnly ? t("estIfCitableOnly") : t("estIfAll"),
+        nameGap: 14,
+        nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" },
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { color: "#6C7D99" },
+      },
+      series,
+    }, true);
+
+    $("#cit-estif-note").textContent = t("estIfNote", ytdYr);
   }
 
   function renderCitByJournalChart(data) {
@@ -3079,6 +3197,19 @@
     }, true);
   }
 
+  function estIfCellHtml(j) {
+    if (j.est_if_latest === null || j.est_if_latest === undefined) {
+      return `<span style="color:#94a3b8" title="${esc(t("estIfTooNew"))}">—</span>`;
+    }
+    const chg = j.est_if_change_pct;
+    const chgHtml =
+      chg === null || chg === undefined
+        ? ""
+        : ` <span class="estif-delta ${chg >= 0 ? "up" : "down"}">${chg >= 0 ? "▲" : "▼"} ${Math.abs(chg).toFixed(1)}%</span>`;
+    const early = j.est_if_early ? ` <span class="tag" title="${esc(t("estIfEarlyTip"))}">${esc(t("estIfEarlyTag"))}</span>` : "";
+    return `<strong>${Number(j.est_if_latest).toFixed(1)}</strong>${chgHtml}${early}`;
+  }
+
   function renderCitScorecardTable(data) {
     const { key, dir } = state.citScorecardSort;
     const rows = [...(data.journals_scorecard || [])].sort((a, b) => {
@@ -3111,6 +3242,7 @@
             <td class="num">${fmtNum(j.matched_papers)} <span style="color:#6c7d99;font-size:11.5px;">/ ${fmtNum(j.publications)}</span></td>
             <td class="num"><strong>${fmtNum(j.total_citations)}</strong></td>
             <td class="num"><span class="cite-count-pill ${j.cites_ytd >= 1000 ? "high" : ""}">${fmtNum(j.cites_ytd)}</span></td>
+            <td class="num">${estIfCellHtml(j)}</td>
             <td class="num">${j.avg_citations.toFixed(1)}</td>
             <td class="num">${j.median_citations.toFixed(1)}</td>
             <td class="num">${fmtNum(j.highly_cited_50)}</td>
@@ -5164,6 +5296,24 @@
           .join("")
       : `<tr><td colspan="5" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyWechat"))}</td></tr>`;
   }
+
+  // Shared helpers for feature modules that render inside a dashboard view (e.g. js/promotion.js)
+  window.DashboardKit = {
+    PALETTE,
+    t,
+    esc,
+    fmtNum,
+    fmtPct,
+    apiGet,
+    buildFilterParams,
+    getChart,
+    toolboxSave,
+    xAxisTitle,
+    animateCounters,
+    isActiveView: (view) => state.activeView === view,
+    markDirty: (views) => (views || []).forEach((v) => state.dirtyViews.add(v)),
+    rerender: () => renderActiveView(),
+  };
 
   document.addEventListener("DOMContentLoaded", init);
 })();

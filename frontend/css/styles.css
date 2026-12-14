@@ -2759,3 +2759,213 @@ html, body {
     text-decoration: none !important;
   }
 }
+
+/* Estimated impact factor (Citations -> Scorecard) */
+.estif-note {
+  margin: 6px 4px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.estif-delta {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.estif-delta.up {
+  color: #0d9488;
+}
+
+.estif-delta.down {
+  color: #d97706;
+}
+
+/* ==================== PROMOTIONAL EFFECTIVENESS (js/promotion.js) ==================== */
+.promo-sync-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 8px 10px;
+  margin-bottom: 14px;
+}
+
+.promo-src-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.promo-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-blue);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.promo-src i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.promo-src em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.promo-src-ok i { background: #0d9488; }
+.promo-src-running i { background: var(--blue-electric); animation: pulseDot 1.2s ease-in-out infinite; }
+.promo-src-warn i { background: #d97706; }
+.promo-src-off i { background: #cbd5e1; }
+.promo-src-off { opacity: 0.75; }
+
+.promo-sync-note {
+  font-size: 11.5px;
+  color: var(--amber);
+  max-width: 560px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promo-empty-banner {
+  background: var(--surface-blue);
+  border: 1px solid var(--blue-soft);
+  border-radius: var(--radius-md);
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.promo-window-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.kpi-value small {
+  font-size: 0.5em;
+  font-weight: 700;
+  margin-left: 3px;
+  color: var(--text-secondary);
+}
+
+.promo-kpi-off { color: #94a3b8; }
+
+.promo-paper {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 260px;
+}
+
+.promo-paper .journal-badge { flex-shrink: 0; margin-top: 1px; }
+
+.promo-paper-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.promo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.promo-chip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-blue);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.promo-chip b { color: var(--navy); }
+.promo-chip-more { cursor: help; }
+
+.promo-score {
+  display: inline-block;
+  min-width: 34px;
+  text-align: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-weight: 800;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.promo-score-high { background: rgba(13, 148, 136, 0.14); color: #0f766e; }
+.promo-score-mid { background: rgba(37, 99, 235, 0.12); color: var(--blue-primary); }
+.promo-score-low { background: rgba(217, 119, 6, 0.14); color: var(--amber); }
+
+.promo-muted { color: #94a3b8; }
+
+.promo-empty-row {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 18px !important;
+}
+
+#table-promo-scores th[data-sort] { cursor: pointer; user-select: none; }
+#table-promo-scores th.sorted { color: var(--blue-primary); }
+#table-promo-scores th.sorted[data-dir="desc"]::after { content: " ▼"; font-size: 9px; }
+#table-promo-scores th.sorted[data-dir="asc"]::after { content: " ▲"; font-size: 9px; }
+
+.promo-method ul {
+  margin: 8px 0 2px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.promo-weights {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+
+.promo-weights label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.promo-weights input {
+  width: 64px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}

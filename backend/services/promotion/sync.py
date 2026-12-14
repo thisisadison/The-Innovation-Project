@@ -1,0 +1,301 @@
+"""Background sync for promotional-effectiveness data, one stage per source.
+
+Stages: OpenAlex online dates and dated citations -> Crossref DOI registration dates -> Altmetric mentions.
+A stage whose credentials are missing is marked "not_configured" and skipped; a stage that fails or runs out of
+allowance is recorded and the remaining stages still run.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from backend.config import get_settings
+from backend.db.database import get_connection, init_db
+from backend.services.promotion import altmetric as altmetric_src
+from backend.services.promotion import openalex as openalex_src
+from backend.services.promotion.crossref import fetch_crossref_dates
+
+ALL_STAGES = ("openalex", "crossref", "altmetric")
+ALTMETRIC_REFRESH_DAYS = 7
+ALTMETRIC_MAX_PER_RUN = 3000
+
+_LOCK = threading.Lock()
+_ACTIVE_RUN_ID: int | None = None
+
+
+def is_promo_sync_running() -> bool:
+    return _ACTIVE_RUN_ID is not None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+class _Run:
+    """Writes the run's per-stage status and progress so the dashboard can poll it."""
+
+    def __init__(self, db_path: Path, run_id: int) -> None:
+        self.db_path = db_path
+        self.run_id = run_id
+        self.stages: dict[str, dict[str, Any]] = {}
+
+    def stage(self, name: str, status: str, detail: str = "", count: int | None = None) -> None:
+        self.stages[name] = {"status": status, "detail": detail, "count": count, "at": _now()}
+        with get_connection(self.db_path) as conn:
+            conn.execute(
+                "UPDATE promo_sync_runs SET stage = ?, stages_json = ? WHERE id = ?",
+                (name, json.dumps(self.stages), self.run_id),
+            )
+
+    def progress(self, processed: int, total: int) -> None:
+        with get_connection(self.db_path) as conn:
+            conn.execute(
+                "UPDATE promo_sync_runs SET processed = ?, total = ? WHERE id = ?", (processed, total, self.run_id)
+            )
+
+
+def _family_dois(conn) -> set[str]:
+    return {
+        r[0].strip().lower()
+        for r in conn.execute(
+            "SELECT DISTINCT doi FROM publications WHERE doi IS NOT NULL AND doi != '' AND is_planned = 0"
+        ).fetchall()
+    }
+
+
+# ---------------------------------------------------------------- OpenAlex
+def _stage_openalex(run: _Run, client: openalex_src.OpenAlexClient) -> None:
+    with get_connection(run.db_path) as conn:
+        dois = sorted(_family_dois(conn))
+    run.stage("openalex", "running", "Fetching online publication dates")
+    run.progress(0, len(dois))
+    dates = openalex_src.fetch_online_dates(client, dois)
+    with get_connection(run.db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO promo_paper_dates (doi, openalex_id, online_date, cited_by_count, synced_at)
+            VALUES (?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(doi) DO UPDATE SET
+                openalex_id = excluded.openalex_id,
+                online_date = excluded.online_date,
+                cited_by_count = excluded.cited_by_count,
+                synced_at = excluded.synced_at
+            """,
+            [(d, v["openalex_id"], v["online_date"], v["cited_by_count"]) for d, v in dates.items()],
+        )
+        # Nothing to fetch for uncited papers
+        conn.execute(
+            "UPDATE promo_paper_dates SET citing_synced_at = datetime('now'), citing_fetched_count = 0 "
+            "WHERE cited_by_count = 0"
+        )
+        rows = conn.execute(
+            """
+            SELECT doi, openalex_id, cited_by_count, citing_fetched_count, citing_synced_at
+            FROM promo_paper_dates
+            WHERE openalex_id IS NOT NULL AND cited_by_count > 0
+              AND (citing_synced_at IS NULL OR cited_by_count > citing_fetched_count)
+            """
+        ).fetchall()
+
+    full = [r for r in rows if r["citing_synced_at"] is None]
+    refresh = [r for r in rows if r["citing_synced_at"] is not None]
+    jobs: list[tuple[list[tuple[str, str, int]], str | None]] = []
+    for batch in openalex_src.plan_citing_batches(
+        [(r["doi"], r["openalex_id"].rsplit("/", 1)[-1], r["cited_by_count"]) for r in full]
+    ):
+        jobs.append((batch, None))
+    if refresh:
+        from_date = min(openalex_src.refresh_from_date(r["citing_synced_at"]) or "1900-01-01" for r in refresh)
+        expected = [
+            (r["doi"], r["openalex_id"].rsplit("/", 1)[-1], max(r["cited_by_count"] - r["citing_fetched_count"], r["cited_by_count"] // 6, 1))
+            for r in refresh
+        ]
+        for batch in openalex_src.plan_citing_batches(expected):
+            jobs.append((batch, from_date))
+
+    expected_counts = {r["doi"]: r["cited_by_count"] for r in rows}
+    run.stage("openalex", "running", f"Fetching dated citations for {len(rows)} papers ({len(jobs)} batches)")
+    done_papers = 0
+    try:
+        for idx, (batch, from_date) in enumerate(jobs, start=1):
+            found = openalex_src.fetch_citing_batch(client, batch, from_date=from_date)
+            batch_dois = [d for d, _, _ in batch]
+            with get_connection(run.db_path) as conn:
+                if from_date is None:
+                    conn.executemany("DELETE FROM promo_citing_works WHERE cited_doi = ?", [(d,) for d in batch_dois])
+                conn.executemany(
+                    "INSERT OR REPLACE INTO promo_citing_works (cited_doi, citing_id, citing_date) VALUES (?, ?, ?)",
+                    [(doi, wid, wdate) for doi, works in found.items() for wid, wdate in works],
+                )
+                conn.executemany(
+                    "UPDATE promo_paper_dates SET citing_fetched_count = ?, citing_synced_at = datetime('now') WHERE doi = ?",
+                    [(expected_counts.get(d, 0), d) for d in batch_dois],
+                )
+            done_papers += len(batch)
+            run.progress(done_papers, len(rows))
+        run.stage(
+            "openalex",
+            "done",
+            f"{len(dates)} online dates; dated citations updated for {done_papers} papers "
+            f"({client.requests_made} OpenAlex requests)",
+            count=done_papers,
+        )
+    except openalex_src.BudgetExhausted as exc:
+        run.stage("openalex", "paused", f"{exc}. {done_papers} of {len(rows)} papers done; the rest resume next sync.", count=done_papers)
+
+
+# ---------------------------------------------------------------- Crossref
+def _stage_crossref(run: _Run, email: str | None) -> None:
+    run.stage("crossref", "running", "Fetching DOI registration dates from Crossref")
+    created = fetch_crossref_dates(email)
+    with get_connection(run.db_path) as conn:
+        conn.executemany(
+            "INSERT INTO promo_crossref_dates (doi, created_date, fetched_at) VALUES (?, ?, datetime('now')) "
+            "ON CONFLICT(doi) DO UPDATE SET created_date = excluded.created_date, fetched_at = excluded.fetched_at",
+            list(created.items()),
+        )
+    run.stage("crossref", "done", f"{len(created)} registration dates", count=len(created))
+
+
+# ---------------------------------------------------------------- Altmetric
+def _stage_altmetric(run: _Run, api_key: str | None, *, max_per_run: int = ALTMETRIC_MAX_PER_RUN) -> None:
+    if not api_key:
+        run.stage("altmetric", "not_configured", "Add ALTMETRIC_API_KEY to .env")
+        return
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=ALTMETRIC_REFRESH_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    with get_connection(run.db_path) as conn:
+        known = _family_dois(conn)
+        fetched = {
+            r["doi"]: (r["status"], r["fetched_at"])
+            for r in conn.execute("SELECT doi, status, fetched_at FROM promo_altmetric").fetchall()
+        }
+    never = sorted(d for d in known if d not in fetched)
+    stale = sorted(
+        (d for d in known if d in fetched and (fetched[d][0] == "error" or fetched[d][1] < cutoff)),
+        key=lambda d: fetched[d][1],
+    )
+    todo = (never + stale)[:max_per_run]
+    if not todo:
+        run.stage("altmetric", "done", "All papers checked within the last week", count=0)
+        return
+
+    session = requests.Session()
+    done = 0
+    tracked = 0
+    run.stage("altmetric", "running", f"Checking {len(todo)} papers on Altmetric")
+    run.progress(0, len(todo))
+    try:
+        for doi in todo:
+            res = altmetric_src.fetch_altmetric(doi, api_key, session)
+            with get_connection(run.db_path) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO promo_altmetric (
+                        doi, status, altmetric_id, score, counts_json, readers_json, details_url, first_seen, fetched_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                    ON CONFLICT(doi) DO UPDATE SET
+                        status = excluded.status, altmetric_id = excluded.altmetric_id, score = excluded.score,
+                        counts_json = excluded.counts_json, readers_json = excluded.readers_json,
+                        details_url = excluded.details_url, first_seen = excluded.first_seen,
+                        fetched_at = excluded.fetched_at
+                    """,
+                    (
+                        doi,
+                        res["status"],
+                        res.get("altmetric_id"),
+                        res.get("score"),
+                        json.dumps(res.get("counts") or {}),
+                        json.dumps(res.get("readers") or {}),
+                        res.get("details_url"),
+                        res.get("first_seen"),
+                    ),
+                )
+            done += 1
+            tracked += 1 if res["status"] == "ok" else 0
+            if done % 20 == 0:
+                run.progress(done, len(todo))
+            time.sleep(altmetric_src.REQUEST_GAP_SECONDS)
+        run.progress(done, len(todo))
+        run.stage("altmetric", "done", f"{done} papers checked; {tracked} have Altmetric mentions", count=done)
+    except altmetric_src.AltmetricRateLimited as exc:
+        run.stage("altmetric", "paused", f"{exc}. {done} of {len(todo)} checked.", count=done)
+    except altmetric_src.AltmetricAuthError as exc:
+        run.stage("altmetric", "failed", str(exc), count=done)
+
+
+# ---------------------------------------------------------------- Orchestration
+def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, Any]:
+    global _ACTIVE_RUN_ID
+    settings = get_settings()
+    run = _Run(db_path, run_id)
+    status = "completed"
+    try:
+        if "openalex" in stages:
+            try:
+                client = openalex_src.OpenAlexClient(api_key=settings.openalex_api_key, email=settings.unpaywall_email)
+                _stage_openalex(run, client)
+            except Exception as exc:  # keep going with the other sources
+                run.stage("openalex", "failed", str(exc)[:300])
+        if "crossref" in stages:
+            try:
+                _stage_crossref(run, settings.unpaywall_email)
+            except Exception as exc:
+                run.stage("crossref", "failed", str(exc)[:300])
+        if "altmetric" in stages:
+            try:
+                _stage_altmetric(run, settings.altmetric_api_key)
+            except Exception as exc:
+                run.stage("altmetric", "failed", str(exc)[:300])
+    except Exception as exc:
+        status = "failed"
+        with get_connection(db_path) as conn:
+            conn.execute("UPDATE promo_sync_runs SET error_message = ? WHERE id = ?", (str(exc)[:500], run_id))
+    finally:
+        with get_connection(db_path) as conn:
+            conn.execute(
+                "UPDATE promo_sync_runs SET status = ?, stage = NULL, finished_at = datetime('now') WHERE id = ?",
+                (status, run_id),
+            )
+        with _LOCK:
+            if _ACTIVE_RUN_ID == run_id:
+                _ACTIVE_RUN_ID = None
+    return {"run_id": run_id, "status": status, "stages": run.stages}
+
+
+def start_promotion_sync(
+    db_path: Path | str | None = None,
+    *,
+    stages: tuple[str, ...] | None = None,
+    background: bool = True,
+) -> dict[str, Any]:
+    global _ACTIVE_RUN_ID
+    target = Path(db_path) if db_path is not None else get_settings().db_path
+    init_db(target)
+    chosen = tuple(s for s in (stages or ALL_STAGES) if s in ALL_STAGES)
+    with _LOCK:
+        if _ACTIVE_RUN_ID is not None:
+            return {"status": "already_running", "run_id": _ACTIVE_RUN_ID}
+        with get_connection(target) as conn:
+            # A run left 'running' by a killed process is closed off first
+            conn.execute(
+                "UPDATE promo_sync_runs SET status = 'interrupted', finished_at = datetime('now') WHERE status = 'running'"
+            )
+            run_id = int(conn.execute("INSERT INTO promo_sync_runs (status) VALUES ('running')").lastrowid)
+        _ACTIVE_RUN_ID = run_id
+
+    if background:
+        threading.Thread(target=_run_job, args=(run_id, target, chosen), daemon=True).start()
+        return {"status": "started", "run_id": run_id, "stages": list(chosen)}
+    return _run_job(run_id, target, chosen)
+
+
+def data_through_date(today: date | None = None) -> date:
+    """Citations are counted up to two weeks ago: OpenAlex is still adding the most recent ones."""
+    return (today or datetime.now(timezone.utc).date()) - timedelta(days=14)
