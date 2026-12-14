@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 from starlette.types import Scope
 
-from backend.api.routers import citations, cns, dashboard, health, i18n, papers
+from backend.api.routers import ai_detection, citations, cns, dashboard, health, i18n, papers
 from backend.config import get_settings
 from backend.db.database import get_connection, init_db
 from backend.services.citations.sync import start_daily_citation_scheduler, stop_daily_citation_scheduler
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(citations.router, prefix="/api")
     app.include_router(cns.router, prefix="/api")
     app.include_router(papers.router, prefix="/api")
+    app.include_router(ai_detection.router, prefix="/api")
 
     frontend_dir = settings.project_root / "frontend"
     if frontend_dir.exists() and (frontend_dir / "index.html").exists():

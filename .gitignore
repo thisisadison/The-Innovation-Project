@@ -20,3 +20,6 @@ downloads/
 # Frontend (when initialized)
 frontend/node_modules/
 frontend/dist/
+
+# Locally downloaded model weights (AI detection)
+models/

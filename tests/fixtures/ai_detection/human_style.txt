@@ -1,0 +1,61 @@
+Soil moisture memory and the timing of spring green-up in semi-arid grasslands
+
+Abstract
+
+Spring green-up in dryland grasslands is usually modelled as a response to temperature. We tested whether soil moisture stored over winter changes that response. Using 14 years of plot data from three sites, we found that green-up came 9 days earlier, on average, after wet winters (95% CI 5-13 days). The effect was strongest at the driest site. Temperature alone explained less than a third of the year-to-year variation, which is much lower than reported for mesic systems. Models that ignore winter storage will, we think, misjudge how these grasslands respond to warming, especially where winter rain is becoming less reliable.
+
+1. Introduction
+
+Phenology models for grasslands lean heavily on accumulated temperature. That works reasonably well in wet temperate regions. It works less well in drylands, where plants can sit dormant for weeks after the soil has warmed because there is simply not enough water to start growth (Reynolds et al., 2004). Several groups have noticed this mismatch. Few have measured it directly.
+
+Part of the problem is data. Long phenology records exist for forests, but grassland plots are rarely followed for more than a few seasons, and soil moisture is often measured at a single depth, if at all. A second problem is that winter precipitation and spring temperature are correlated in many regions, so their effects are hard to separate without many years of observations. Short records cannot do it.
+
+Here we use a 14-year record from three sites along a rainfall gradient. We ask two questions. Does over-winter soil moisture shift the date of green-up once temperature is accounted for? And does the size of that shift depend on how dry the site is?
+
+2. Materials and methods
+
+2.1 Study sites
+
+The three sites lie between 380 and 620 m elevation and receive 210, 305 and 410 mm of rain a year. All are grazed lightly in late summer. Vegetation is dominated by perennial bunchgrasses, with annual forbs making up 10-25% of cover depending on the year.
+
+At each site we marked 12 permanent plots of 1 m by 1 m in 2009. Plots were photographed every 3 to 4 days from February to June with a fixed camera. Green-up was defined as the first day on which green chromatic coordinate exceeded the winter baseline by two standard deviations for at least three consecutive images. We checked this rule against field notes for 2011 and 2015 and found that it matched observers to within 4 days in 87% of plot-years.
+
+Soil moisture was logged hourly at 10 and 30 cm with capacitance probes, calibrated gravimetrically each autumn. Probes failed in 2013 at the driest site; those plot-years were dropped (n = 12). Winter storage was the mean volumetric water content at 30 cm from 1 December to 28 February.
+
+2.2 Statistical analysis
+
+We fitted linear mixed models with green-up day as the response, growing degree days and winter storage as fixed effects, and plot nested in site as random intercepts. An interaction between storage and site tested whether the effect varied along the gradient. Models were fitted in R 4.1 with lme4. Confidence intervals came from parametric bootstrap with 2000 draws.
+
+Figure 1. Location of the three study sites and their mean annual rainfall.
+
+3. Results
+
+Green-up dates ranged from 3 March to 19 May across all plot-years. Variation between years was larger than variation between sites. At the wettest site the spread was 31 days; at the driest it was 58.
+
+Winter storage had a clear effect. Each additional 0.05 m3 m-3 of water at 30 cm advanced green-up by 9 days (95% CI 5-13), after accounting for degree days. The interaction with site was significant (p = 0.004). At the driest site the slope was nearly twice that at the wettest. Degree days on their own explained 29% of the variation between years. Adding storage raised this to 61%.
+
+Two years stand out. In 2012 a warm, dry winter produced the latest green-up in the record at the driest site, despite early warmth in March. In 2017, heavy January rain was followed by a cool spring, and green-up came early anyway. Neither year fits a temperature-only model.
+
+4. Discussion
+
+Our results support what many field ecologists have suspected: in drylands, water stored over winter matters as much as spring warmth, and sometimes more. The effect was not small. Nine days is comparable to the advance usually attributed to a full degree of warming.
+
+The stronger response at the driest site makes sense. Where water is scarce, a wet winter removes the main constraint on growth, so temperature can act. Where water is more plentiful, the constraint is weaker to begin with. We did not expect the difference between sites to be this large, though, and we are cautious about it, because the driest site also lost a year of probe data.
+
+There are limits to what we can say. Three sites is a short gradient. We measured storage at one depth that matters for grasses but perhaps not for deeper-rooted shrubs. And camera-based green-up picks up the dominant grasses more easily than the small early forbs, which may respond to shallower water.
+
+Even so, the practical point is clear enough. Phenology models used for dryland grasslands should include winter water, not just degree days. Without it, they will tend to predict green-up too early in dry years and too late in wet ones.
+
+5. Conclusions
+
+Over-winter soil moisture shifted spring green-up by more than a week across a 14-year record, and the shift grew as sites became drier. Temperature-only models leave most of the year-to-year variation unexplained in these systems.
+
+Acknowledgments
+
+We thank the site managers for access and the field crews who replaced the cameras each spring.
+
+References
+
+1. Reynolds, J.F., Kemp, P.R., Ogle, K., and Fernandez, R.J. (2004). Modifying the pulse-reserve paradigm for deserts of North America. Oecologia 141, 194-210. https://doi.org/10.1007/s00442-004-1524-4.
+2. Bates, D., Maechler, M., Bolker, B., and Walker, S. (2015). Fitting linear mixed-effects models using lme4. Journal of Statistical Software 67, 1-48. doi:10.18637/jss.v067.i01.
+3. Richardson, A.D., Keenan, T.F., Migliavacca, M., et al. (2013). Climate change, phenology, and phenological control of vegetation feedbacks to the climate system. Agricultural and Forest Meteorology 169, 156-173.

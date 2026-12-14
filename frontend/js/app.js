@@ -47,6 +47,7 @@
     "weekly-brief",
     "cns-h2h",
     "cns-papers",
+    "ai-detection",
   ];
 
   const VIEW_TO_PILLAR = {
@@ -65,6 +66,7 @@
     "weekly-brief": "weekly-brief",
     "cns-h2h": "cns-h2h",
     "cns-papers": "cns-papers",
+    "ai-detection": "ai-detection",
   };
 
   const CNS_VIEWS = new Set(["cns-h2h", "trend-global", "trend-cns", "cns-papers"]);
@@ -86,6 +88,7 @@
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
+      "ai-detection": "ai-detection",
     },
     activeView: "overview",
     filterOptions: null,
@@ -654,6 +657,9 @@
     } else if (v === "cns-papers") {
       titleEl.textContent = `${t("navSectionCns")} · ${t("pillarCnsPapers")}`;
       subEl.textContent = t("cnsPapersSub");
+    } else if (v === "ai-detection") {
+      titleEl.textContent = t("aidTitle");
+      subEl.textContent = t("aidSubtitle");
     }
   }
 
@@ -1232,6 +1238,7 @@
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
+      "ai-detection": "ai-detection",
     };
     const sub = state.activeSubtab[pillar] || defaults[pillar] || "overview";
     switchView(sub);
@@ -1245,6 +1252,7 @@
 
     const isCns = CNS_VIEWS.has(view);
     const isBrief = view === "weekly-brief";
+    const isAid = view === "ai-detection"; // Editorial Integrity: no catalog filters or citation sync widgets
 
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
     $("#subtabs-innovation").hidden = pillar !== "innovation";
@@ -1256,16 +1264,16 @@
     $("#hero-toolbar-row").classList.toggle("no-subtabs", !hasSubtabs);
 
     // Strictly separate Internal vs. CNS sync widgets & filter bars
-    $("#live-sync-widget").hidden = isCns;
+    $("#live-sync-widget").hidden = isCns || isAid;
     $("#cns-sync-widget").hidden = !isCns;
     if (isCns) $("#sync-progress-strip").hidden = true;
     else $("#cns-progress-strip").hidden = true;
 
-    $("#global-filter-bar").hidden = isCns || isBrief;
+    $("#global-filter-bar").hidden = isCns || isBrief || isAid;
     $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
     $("#trend-global-filter-bar").hidden = view !== "trend-global";
     $("#cns-frontiers-filter-bar").hidden = view !== "trend-cns";
-    $("#hero-toolbar-row").hidden = view === "cns-papers" || isBrief;
+    $("#hero-toolbar-row").hidden = view === "cns-papers" || isBrief || isAid;
 
     $$(".subtab-pill-btn[data-subtab]").forEach((b) => b.classList.toggle("active", b.dataset.subtab === view));
 
@@ -1705,6 +1713,7 @@
       else if (v === "weekly-brief") await loadWeeklyBriefPanel();
       else if (v === "cns-h2h") await loadCnsH2hPanel();
       else if (v === "cns-papers") await loadCnsTopPapersPanel();
+      else if (v === "ai-detection" && window.AIDetection) await window.AIDetection.load();
     } catch (err) {
       console.error(err);
     }

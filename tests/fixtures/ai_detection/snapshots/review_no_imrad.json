@@ -1,0 +1,63 @@
+{
+ "name": "review_no_imrad",
+ "why": "long review without IMRaD headings (body rescued from early back matter)",
+ "tolerance": {
+  "score": 0.02,
+  "words": 0.02
+ },
+ "source": {
+  "pmc_version": "PMC12806876.1",
+  "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC12806876.1/PMC12806876.1.pdf",
+  "md5": "1e5079721f9818dec2bd470aae83ccc7",
+  "licence": "PMC Open Access subset; PDF not stored in the repo"
+ },
+ "overall_band": "low",
+ "reference_count": 191,
+ "baseline_version": "pmc-20261210",
+ "detector_versions": {
+  "stylometry": "stylometry-v1",
+  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+ },
+ "sections": [
+  {
+   "type": "front_matter",
+   "words": 138,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "abstract",
+   "words": 124,
+   "scored": true,
+   "chunks": 1,
+   "score": 0.0088,
+   "band": "low"
+  },
+  {
+   "type": "body",
+   "words": 8466,
+   "scored": true,
+   "chunks": 28,
+   "score": 0.1996,
+   "band": "low"
+  },
+  {
+   "type": "back_matter",
+   "words": 1134,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  },
+  {
+   "type": "references",
+   "words": 7631,
+   "scored": false,
+   "chunks": 0,
+   "score": null,
+   "band": null
+  }
+ ]
+}
