@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -469,7 +470,10 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
         conn.execute("DELETE FROM promo_citing_works WHERE cited_doi = ?", (_doi(1),))
         conn.execute("DELETE FROM promo_paper_dates WHERE doi = ?", (_doi(1),))
 
+    asked: list[str] = []
+
     def fake_dates(_client, dois):
+        asked.extend(dois)
         return {_doi(1): {"openalex_id": "https://openalex.org/W1", "online_date": ONLINE.isoformat(), "cited_by_count": 2}}
 
     def fake_citing(_client, batch, from_date=None):
@@ -490,6 +494,8 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
 
     assert res["status"] == "completed"
     assert {k: v["status"] for k, v in res["stages"].items()} == {"openalex": "done", "crossref": "done", "altmetric": "done"}
+    # Papers 2-20 went online in Jan 2024 and were fetched already: their numbers are final, so only paper 1 is asked
+    assert asked == [_doi(1)]
     with get_connection(promo_db) as conn:
         cited = conn.execute("SELECT COUNT(*) FROM promo_citing_works WHERE cited_doi = ?", (_doi(1),)).fetchone()[0]
         alt = dict(conn.execute("SELECT doi, status FROM promo_altmetric").fetchall())
@@ -577,3 +583,49 @@ def test_promotion_api_endpoints(promo_db: Path) -> None:
         resp = client.post("/api/promotion/sync", params={"sources": "crossref,altmetric"})
     assert resp.status_code == 200
     assert m.call_args.kwargs["stages"] == ("crossref", "altmetric")
+
+
+# ------------------------------------------------------------------ incremental refresh and data transfer
+def test_settled_papers_are_skipped_once_their_window_is_final(promo_db: Path) -> None:
+    with get_connection(promo_db) as conn:
+        conn.execute("UPDATE promo_paper_dates SET citing_synced_at = NULL WHERE doi = ?", (_doi(2),))
+        # Online 2024-01-15: the 1-year window plus six months ends mid-July 2025
+        assert promo_sync._settled_dois(conn, today=date(2025, 7, 1)) == set()
+        settled = promo_sync._settled_dois(conn, today=date(2025, 8, 1))
+    assert len(settled) == 19 and _doi(2) not in settled  # never fetched: still needs its one full pull
+
+
+def test_export_and_import_promotion_data(promo_db: Path, tmp_path: Path) -> None:
+    from backend.services.promotion.transfer import export_promo_data, import_promo_data
+
+    with get_connection(promo_db) as conn:
+        conn.execute("INSERT INTO promo_crossref_dates (doi, created_date) VALUES (?, '2024-01-15')", (_doi(1),))
+        conn.execute(
+            "INSERT INTO promo_altmetric (doi, status, score, fetched_at) VALUES (?, 'ok', 4.0, '2026-01-01 00:00:00')",
+            (_doi(1),),
+        )
+    out = tmp_path / "promo-data.db"
+    exported = export_promo_data(promo_db, out)
+    assert exported == {"promo_paper_dates": 20, "promo_citing_works": 61, "promo_crossref_dates": 1, "promo_altmetric": 1}
+    with pytest.raises(FileExistsError):
+        export_promo_data(promo_db, out)
+
+    other = tmp_path / "work-pc.db"
+    init_db(other)
+    with get_connection(other) as conn:  # the other machine already has a newer Altmetric check for paper 1
+        conn.execute(
+            "INSERT INTO promo_altmetric (doi, status, score, fetched_at) VALUES (?, 'ok', 9.0, '2026-06-01 00:00:00')",
+            (_doi(1),),
+        )
+    gained = import_promo_data(other, out)
+    assert gained == {"promo_paper_dates": 20, "promo_citing_works": 61, "promo_crossref_dates": 1, "promo_altmetric": 0}
+    assert import_promo_data(other, out) == dict.fromkeys(gained, 0)  # importing twice changes nothing
+    with get_connection(other) as conn:
+        assert conn.execute("SELECT score FROM promo_altmetric WHERE doi = ?", (_doi(1),)).fetchone()[0] == 9.0
+        row = conn.execute("SELECT citing_synced_at, cited_by_count FROM promo_paper_dates WHERE doi = ?", (_doi(1),)).fetchone()
+    assert row["citing_synced_at"] is not None and row["cited_by_count"] == 5
+
+    junk = tmp_path / "junk.db"
+    sqlite3.connect(junk).execute("CREATE TABLE x (a)").connection.commit()
+    with pytest.raises(ValueError, match="not a promotion data export"):
+        import_promo_data(other, junk)

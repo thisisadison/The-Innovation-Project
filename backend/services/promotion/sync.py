@@ -22,7 +22,10 @@ from backend.services.promotion import altmetric as altmetric_src
 from backend.services.promotion import openalex as openalex_src
 from backend.services.promotion.crossref import fetch_crossref_dates
 
-ALL_STAGES = ("openalex", "crossref", "altmetric")
+ALL_STAGES = ("crossref", "openalex", "altmetric")
+# A paper's citations only count within its first year online; after that year plus six months for OpenAlex to
+# index late citing works, its numbers are final and refreshes skip it
+CITATIONS_SETTLE_DAYS = 365 + 183
 ALTMETRIC_REFRESH_DAYS = 7
 ALTMETRIC_MAX_PER_RUN = 3000
 
@@ -61,6 +64,34 @@ class _Run:
             )
 
 
+def _settled_dois(conn, today: date | None = None) -> set[str]:
+    """Papers whose citation numbers can no longer change: fetched once, and online long enough ago."""
+    from backend.services.promotion.analytics import resolve_online_date  # analytics imports this module
+
+    def _d(v: str | None) -> date | None:
+        try:
+            return date.fromisoformat(str(v)[:10]) if v else None
+        except ValueError:
+            return None
+
+    cutoff = (today or datetime.now(timezone.utc).date()) - timedelta(days=CITATIONS_SETTLE_DAYS)
+    settled: set[str] = set()
+    for r in conn.execute(
+        """
+        SELECT d.doi, d.online_date, d.citing_synced_at, c.created_date, MIN(p.issue_date) AS issue_date
+        FROM promo_paper_dates d
+        JOIN publications p ON LOWER(TRIM(p.doi)) = d.doi
+        LEFT JOIN promo_crossref_dates c ON c.doi = d.doi
+        WHERE d.citing_synced_at IS NOT NULL
+        GROUP BY d.doi
+        """
+    ):
+        online, _ = resolve_online_date(_d(r["online_date"]), _d(r["created_date"]), _d(r["issue_date"]))
+        if online and online < cutoff:
+            settled.add(r["doi"])
+    return settled
+
+
 def _family_dois(conn) -> set[str]:
     return {
         r[0].strip().lower()
@@ -73,8 +104,11 @@ def _family_dois(conn) -> set[str]:
 # ---------------------------------------------------------------- OpenAlex
 def _stage_openalex(run: _Run, client: openalex_src.OpenAlexClient) -> None:
     with get_connection(run.db_path) as conn:
-        dois = sorted(_family_dois(conn))
-    run.stage("openalex", "running", "Fetching online publication dates")
+        settled = _settled_dois(conn)
+        dois = sorted(_family_dois(conn) - settled)
+    run.stage(
+        "openalex", "running", f"Checking {len(dois)} papers still in their citation window ({len(settled)} final, skipped)"
+    )
     run.progress(0, len(dois))
     dates = openalex_src.fetch_online_dates(client, dois)
     with get_connection(run.db_path) as conn:
@@ -103,6 +137,7 @@ def _stage_openalex(run: _Run, client: openalex_src.OpenAlexClient) -> None:
               AND (citing_synced_at IS NULL OR cited_by_count > citing_fetched_count)
             """
         ).fetchall()
+        rows = [r for r in rows if r["doi"] not in settled]
 
     full = [r for r in rows if r["citing_synced_at"] is None]
     refresh = [r for r in rows if r["citing_synced_at"] is not None]
@@ -143,8 +178,8 @@ def _stage_openalex(run: _Run, client: openalex_src.OpenAlexClient) -> None:
         run.stage(
             "openalex",
             "done",
-            f"{len(dates)} online dates; dated citations updated for {done_papers} papers "
-            f"({client.requests_made} OpenAlex requests)",
+            f"{len(dates)} papers checked, {len(settled)} with final numbers skipped; dated citations updated for "
+            f"{done_papers} papers ({client.requests_made} OpenAlex requests)",
             count=done_papers,
         )
     except openalex_src.BudgetExhausted as exc:
@@ -276,17 +311,17 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
     run = _Run(db_path, run_id)
     status = "completed"
     try:
+        if "crossref" in stages:
+            try:
+                _stage_crossref(run, settings.unpaywall_email)
+            except Exception as exc:  # keep going with the other sources
+                run.stage("crossref", "failed", str(exc)[:300])
         if "openalex" in stages:
             try:
                 client = openalex_src.OpenAlexClient(api_key=settings.openalex_api_key, email=settings.unpaywall_email)
                 _stage_openalex(run, client)
-            except Exception as exc:  # keep going with the other sources
-                run.stage("openalex", "failed", str(exc)[:300])
-        if "crossref" in stages:
-            try:
-                _stage_crossref(run, settings.unpaywall_email)
             except Exception as exc:
-                run.stage("crossref", "failed", str(exc)[:300])
+                run.stage("openalex", "failed", str(exc)[:300])
         if "altmetric" in stages:
             try:
                 _stage_altmetric(run, settings.altmetric_api_key, settings.altmetric_api_secret)
