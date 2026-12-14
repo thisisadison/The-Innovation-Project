@@ -165,10 +165,70 @@ def _stage_crossref(run: _Run, email: str | None) -> None:
 
 
 # ---------------------------------------------------------------- Altmetric
-def _stage_altmetric(run: _Run, api_key: str | None, *, max_per_run: int = ALTMETRIC_MAX_PER_RUN) -> None:
+def _save_altmetric(conn, rows: list[tuple[str, dict[str, Any]]]) -> None:
+    conn.executemany(
+        """
+        INSERT INTO promo_altmetric (
+            doi, status, altmetric_id, score, counts_json, readers_json, details_url, first_seen, fetched_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(doi) DO UPDATE SET
+            status = excluded.status, altmetric_id = excluded.altmetric_id, score = excluded.score,
+            counts_json = excluded.counts_json, readers_json = excluded.readers_json,
+            details_url = excluded.details_url, first_seen = excluded.first_seen,
+            fetched_at = excluded.fetched_at
+        """,
+        [
+            (
+                doi,
+                res["status"],
+                res.get("altmetric_id"),
+                res.get("score"),
+                json.dumps(res.get("counts") or {}),
+                json.dumps(res.get("readers") or {}),
+                res.get("details_url"),
+                res.get("first_seen"),
+            )
+            for doi, res in rows
+        ],
+    )
+
+
+def _stage_altmetric(
+    run: _Run, api_key: str | None, api_secret: str | None = None, *, max_per_run: int = ALTMETRIC_MAX_PER_RUN
+) -> None:
     if not api_key:
-        run.stage("altmetric", "not_configured", "Add ALTMETRIC_API_KEY to .env")
+        run.stage("altmetric", "not_configured", "Add ALTMETRIC_API_KEY (and ALTMETRIC_API_SECRET for Explorer) to .env")
         return
+    if api_secret:
+        _stage_altmetric_explorer(run, api_key, api_secret)
+    else:
+        _stage_altmetric_details(run, api_key, max_per_run=max_per_run)
+
+
+def _stage_altmetric_explorer(run: _Run, api_key: str, api_secret: str) -> None:
+    """One bulk pull of everything Altmetric tracks for the journals; papers it does not return have no attention."""
+    with get_connection(run.db_path) as conn:
+        known = _family_dois(conn)
+    run.stage("altmetric", "running", "Fetching the journals' research outputs from Altmetric Explorer")
+    try:
+        found = altmetric_src.fetch_explorer_outputs(api_key, api_secret, on_page=run.progress)
+    except altmetric_src.AltmetricRateLimited as exc:
+        run.stage("altmetric", "paused", str(exc), count=0)
+        return
+    except altmetric_src.AltmetricAuthError as exc:
+        run.stage("altmetric", "failed", str(exc), count=0)
+        return
+    none = {"status": "not_found", "score": 0.0, "counts": {}, "readers": {}}
+    rows = [(doi, found.get(doi, none)) for doi in sorted(known)]
+    with get_connection(run.db_path) as conn:
+        _save_altmetric(conn, rows)
+    mentioned = sum(1 for _, res in rows if res.get("counts"))
+    run.stage(
+        "altmetric", "done", f"{len(rows)} papers checked; {mentioned} have Altmetric mentions", count=len(rows)
+    )
+
+
+def _stage_altmetric_details(run: _Run, api_key: str, *, max_per_run: int = ALTMETRIC_MAX_PER_RUN) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=ALTMETRIC_REFRESH_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     with get_connection(run.db_path) as conn:
         known = _family_dois(conn)
@@ -195,28 +255,7 @@ def _stage_altmetric(run: _Run, api_key: str | None, *, max_per_run: int = ALTME
         for doi in todo:
             res = altmetric_src.fetch_altmetric(doi, api_key, session)
             with get_connection(run.db_path) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO promo_altmetric (
-                        doi, status, altmetric_id, score, counts_json, readers_json, details_url, first_seen, fetched_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-                    ON CONFLICT(doi) DO UPDATE SET
-                        status = excluded.status, altmetric_id = excluded.altmetric_id, score = excluded.score,
-                        counts_json = excluded.counts_json, readers_json = excluded.readers_json,
-                        details_url = excluded.details_url, first_seen = excluded.first_seen,
-                        fetched_at = excluded.fetched_at
-                    """,
-                    (
-                        doi,
-                        res["status"],
-                        res.get("altmetric_id"),
-                        res.get("score"),
-                        json.dumps(res.get("counts") or {}),
-                        json.dumps(res.get("readers") or {}),
-                        res.get("details_url"),
-                        res.get("first_seen"),
-                    ),
-                )
+                _save_altmetric(conn, [(doi, res)])
             done += 1
             tracked += 1 if res["status"] == "ok" else 0
             if done % 20 == 0:
@@ -250,7 +289,7 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
                 run.stage("crossref", "failed", str(exc)[:300])
         if "altmetric" in stages:
             try:
-                _stage_altmetric(run, settings.altmetric_api_key)
+                _stage_altmetric(run, settings.altmetric_api_key, settings.altmetric_api_secret)
             except Exception as exc:
                 run.stage("altmetric", "failed", str(exc)[:300])
     except Exception as exc:

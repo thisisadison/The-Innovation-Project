@@ -1,19 +1,37 @@
-"""Altmetric Details Page API (needs ALTMETRIC_API_KEY): per-paper mentions across X, Facebook, news, blogs, policy,
-Reddit, Wikipedia, video and more, plus Mendeley readers and the Altmetric Attention Score.
+"""Altmetric mentions across X, Bluesky, Facebook, news, blogs, policy, Reddit, Wikipedia, video and more, plus
+Mendeley readers and the Altmetric Attention Score.
 
-A 404 means Altmetric has seen no mentions of the paper, which is recorded as a real zero.
+Two ways in:
+- Explorer API (ALTMETRIC_API_KEY + ALTMETRIC_API_SECRET): signed requests that return every tracked output of the
+  flagship journal and of the 10.59717 sister journals, 100 per page, so a full refresh takes about 25 requests.
+- Details Page API (ALTMETRIC_API_KEY only): one request per paper.
+
+A paper Altmetric does not return (Explorer) or answers 404 for (Details Page) has no tracked attention, which is
+recorded as a real zero.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
 DETAILS_URL = "https://api.altmetric.com/v1/doi/{doi}"
 REQUEST_GAP_SECONDS = 1.0
+
+EXPLORER_URL = "https://www.altmetric.com/explorer/api/research_outputs"
+EXPLORER_PAGE_SIZE = 100
+EXPLORER_GAP_SECONDS = 0.5
+# Altmetric's journal record for The Innovation; the sister journals all share the 10.59717 DOI prefix
+FLAGSHIP_JOURNAL_ID = "6655ab26d714020001ac81a2"
+EXPLORER_QUERIES: tuple[dict[str, Any], ...] = (
+    {"journal_id": [FLAGSHIP_JOURNAL_ID]},
+    {"doi_prefix": "10.59717"},
+)
 
 # Altmetric's "cited_by_*_count" fields -> platform label shown on the dashboard
 PLATFORM_FIELDS: dict[str, str] = {
@@ -23,6 +41,8 @@ PLATFORM_FIELDS: dict[str, str] = {
     "cited_by_msm_count": "News",
     "cited_by_feeds_count": "Blogs",
     "cited_by_policies_count": "Policy",
+    "cited_by_guidelines_count": "Guidelines",
+    "cited_by_podcasts_count": "Podcasts",
     "cited_by_rdts_count": "Reddit",
     "cited_by_wikipedia_count": "Wikipedia",
     "cited_by_videos_count": "Video",
@@ -36,11 +56,34 @@ PLATFORM_FIELDS: dict[str, str] = {
     "cited_by_pinners_count": "Pinterest",
 }
 
+# Explorer's mention source names -> the Details Page field names above, so stored data look the same either way
+EXPLORER_MENTION_FIELDS: dict[str, str] = {
+    "tweet": "cited_by_tweeters_count",
+    "bluesky": "cited_by_bluesky_count",
+    "fbwall": "cited_by_fbwalls_count",
+    "msm": "cited_by_msm_count",
+    "blog": "cited_by_feeds_count",
+    "policy": "cited_by_policies_count",
+    "guideline": "cited_by_guidelines_count",
+    "podcast": "cited_by_podcasts_count",
+    "rdt": "cited_by_rdts_count",
+    "wikipedia": "cited_by_wikipedia_count",
+    "video": "cited_by_videos_count",
+    "patent": "cited_by_patents_count",
+    "linkedin": "cited_by_linkedin_count",
+    "weibo": "cited_by_weibo_count",
+    "qna": "cited_by_qna_count",
+    "peer_review": "cited_by_peer_review_sites_count",
+    "rh": "cited_by_rh_count",
+    "gplus": "cited_by_gplus_count",
+    "pinterest": "cited_by_pinners_count",
+}
+
 
 # Groupings for the Platforms tab
 SOCIAL_PLATFORMS = frozenset({"X", "Bluesky", "Facebook", "Reddit", "LinkedIn", "Weibo", "Video", "Q&A", "Google+", "Pinterest"})
-NEWS_PLATFORMS = frozenset({"News", "Blogs"})
-POLICY_PLATFORMS = frozenset({"Policy"})
+NEWS_PLATFORMS = frozenset({"News", "Blogs", "Podcasts"})
+POLICY_PLATFORMS = frozenset({"Policy", "Guidelines"})
 
 
 class AltmetricAuthError(RuntimeError):
@@ -79,7 +122,10 @@ def fetch_altmetric(doi: str, api_key: str, session: requests.Session) -> dict[s
         if resp.status_code == 404:
             return {"status": "not_found", "counts": {}, "readers": {}, "score": 0.0}
         if resp.status_code in (401, 403):
-            raise AltmetricAuthError(f"Altmetric refused the key ({resp.status_code}): check ALTMETRIC_API_KEY in .env")
+            raise AltmetricAuthError(
+                f"Altmetric refused the key ({resp.status_code}). If it is an Altmetric Explorer key, "
+                "also add its secret as ALTMETRIC_API_SECRET in .env"
+            )
         if resp.status_code == 429:
             raise AltmetricRateLimited("Altmetric rate limit reached; the rest will be fetched on the next sync")
         if resp.status_code >= 500:
@@ -87,3 +133,108 @@ def fetch_altmetric(doi: str, api_key: str, session: requests.Session) -> dict[s
             continue
         resp.raise_for_status()
     return {"status": "error", "counts": {}, "readers": {}, "score": None}
+
+
+# ------------------------------------------------------------------ Explorer API
+def explorer_digest(secret: str, filters: dict[str, Any]) -> str:
+    """HMAC-SHA1 of the filters, sorted by name and joined with pipes: "doi_prefix|10.59717|scope|all"."""
+    parts: list[str] = []
+    for name, value in sorted(filters.items()):
+        parts.append(name)
+        if isinstance(value, (list, tuple)):
+            parts.extend(str(v) for v in value)
+        else:
+            parts.append(str(value))
+    return hmac.new(secret.encode(), "|".join(parts).encode(), hashlib.sha1).hexdigest()
+
+
+def _explorer_params(api_key: str, secret: str, filters: dict[str, Any], page: int) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "key": api_key,
+        "digest": explorer_digest(secret, filters),
+        "page[size]": EXPLORER_PAGE_SIZE,
+        "page[number]": page,
+    }
+    for name, value in filters.items():
+        params[f"filter[{name}][]" if isinstance(value, (list, tuple)) else f"filter[{name}]"] = value
+    return params
+
+
+def parse_explorer_output(item: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    attrs = item.get("attributes") or {}
+    dois = [str(d).strip().lower() for d in (attrs.get("identifiers") or {}).get("dois") or [] if d]
+    counts = {
+        EXPLORER_MENTION_FIELDS.get(name, f"cited_by_{name}_count"): int(n)
+        for name, n in (attrs.get("mentions") or {}).items()
+        if isinstance(n, (int, float)) and n > 0
+    }
+    readers = {name: int(n) for name, n in (attrs.get("readers") or {}).items() if isinstance(n, (int, float))}
+    score = attrs.get("altmetric-score")
+    output_id = str(item.get("id") or "")
+    return dois, {
+        "status": "ok",
+        "altmetric_id": int(output_id) if output_id.isdigit() else None,
+        "score": float(score) if isinstance(score, (int, float)) else 0.0,
+        "counts": counts,
+        "readers": readers,
+        "details_url": f"https://www.altmetric.com/details/{output_id}" if output_id else None,
+        "first_seen": None,
+    }
+
+
+def _explorer_get(session: requests.Session, params: dict[str, Any]) -> dict[str, Any]:
+    for attempt in range(3):
+        try:
+            resp = session.get(EXPLORER_URL, params=params, timeout=60)
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+            continue
+        if resp.status_code == 200:
+            return resp.json()
+        if resp.status_code == 429:
+            raise AltmetricRateLimited("Altmetric Explorer rate limit reached; try again later")
+        if resp.status_code in (400, 401, 403):
+            try:
+                err = (resp.json().get("errors") or [{}])[0]
+                reason = err.get("title") or err.get("code") or ""
+            except ValueError:
+                reason = ""
+            raise AltmetricAuthError(
+                f"Altmetric Explorer refused the request ({resp.status_code}{': ' + reason if reason else ''}). "
+                "Check ALTMETRIC_API_KEY and ALTMETRIC_API_SECRET in .env"
+            )
+        if attempt == 2:
+            resp.raise_for_status()
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError("unreachable")
+
+
+def fetch_explorer_outputs(
+    api_key: str,
+    secret: str,
+    session: requests.Session | None = None,
+    *,
+    queries: tuple[dict[str, Any], ...] = EXPLORER_QUERIES,
+    on_page: Callable[[int, int], None] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Every output Altmetric tracks for the journal family, keyed by lowercase DOI."""
+    session = session or requests.Session()
+    found: dict[str, dict[str, Any]] = {}
+    for query in queries:
+        filters = {"scope": "all", **query}
+        page, pages = 1, 1
+        while page <= pages:
+            body = _explorer_get(session, _explorer_params(api_key, secret, filters, page))
+            pages = int(((body.get("meta") or {}).get("response") or {}).get("total-pages") or 0)
+            for item in body.get("data") or []:
+                dois, record = parse_explorer_output(item)
+                for doi in dois:
+                    found[doi] = record
+            if on_page:
+                on_page(page, pages)
+            page += 1
+            if page <= pages:
+                time.sleep(EXPLORER_GAP_SECONDS)
+    return found

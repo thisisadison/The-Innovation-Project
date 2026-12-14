@@ -30,7 +30,7 @@
       promoNeverSynced: "Promotion data not refreshed yet",
       promoSyncRunning: (detail, done, total) => (total ? `${detail} (${done} / ${total})` : detail),
       promoSyncTip:
-        "Updates online dates and dated citations (OpenAlex), DOI registration dates (Crossref) and mentions beyond WeChat (Altmetric, once ALTMETRIC_API_KEY is in .env). The first run takes several minutes; Altmetric checks about one paper per second.",
+        "Updates online dates and dated citations (OpenAlex), DOI registration dates (Crossref) and mentions beyond WeChat (Altmetric, once ALTMETRIC_API_KEY and ALTMETRIC_API_SECRET are in .env). Usually takes a few minutes.",
 
       // Source status strip
       promoSrcOpenalex: "OpenAlex citations",
@@ -122,8 +122,8 @@
         "Reach beyond WeChat comes only from Altmetric, which tracks news, blogs, policy documents, X, Bluesky, Facebook, Reddit, Wikipedia and more, and weights them into one Attention Score.",
 
       // Platforms tab
-      promoPlatformsEmptyKey: "Connect Altmetric to see where papers were shared beyond WeChat: add ALTMETRIC_API_KEY to .env, restart the server, then click Refresh Promotion Data.",
-      promoPlatformsEmptySync: "Altmetric is connected but hasn't checked any papers yet. Click Refresh Promotion Data; it checks about one paper per second.",
+      promoPlatformsEmptyKey: "Connect Altmetric to see where papers were shared beyond WeChat: add ALTMETRIC_API_KEY and ALTMETRIC_API_SECRET to .env, restart the server, then click Refresh Promotion Data.",
+      promoPlatformsEmptySync: "Altmetric is connected but hasn't checked any papers yet. Click Refresh Promotion Data.",
       promoKpiBeyond: "Mentioned Beyond WeChat",
       promoKpiBeyondSub: (n, m) => `${n} of ${m} papers checked on Altmetric have at least one mention`,
       promoKpiAttention: "Median Attention Score",
@@ -131,7 +131,7 @@
       promoKpiSocial: "Social Media Posts",
       promoKpiSocialSub: (x) => `X, Bluesky, Facebook, Reddit and more · ${x} on X`,
       promoKpiNews: "News & Policy",
-      promoKpiNewsSub: (news, policy) => `${news} news and blog stories · ${policy} policy documents`,
+      promoKpiNewsSub: (news, policy) => `${news} news, blog and podcast stories · ${policy} policy documents and guidelines`,
       promoCardReachTitle: "Where the Papers Were Shared",
       promoCardReachDesc: "Papers mentioned at least once on each platform. WeChat comes from the Excel; everything else from Altmetric.",
       promoCardReachYearTitle: "Mentioned Beyond WeChat, by Online Year",
@@ -183,7 +183,7 @@
       promoNeverSynced: "推广数据尚未刷新",
       promoSyncRunning: (detail, done, total) => (total ? `${detail}（${done} / ${total}）` : detail),
       promoSyncTip:
-        "更新上线日期与带日期的引用（OpenAlex）、DOI 注册日期（Crossref）以及微信以外的提及（Altmetric，需在 .env 中配置 ALTMETRIC_API_KEY）。首次运行需要几分钟；Altmetric 约每秒查询一篇。",
+        "更新上线日期与带日期的引用（OpenAlex）、DOI 注册日期（Crossref）以及微信以外的提及（Altmetric，需在 .env 中配置 ALTMETRIC_API_KEY 和 ALTMETRIC_API_SECRET）。通常需要几分钟。",
 
       promoSrcOpenalex: "OpenAlex 引用",
       promoSrcCrossref: "Crossref 日期",
@@ -269,8 +269,8 @@
       promoMethod5: "95% 区间表示差值的不确定程度。若区间包含 0，则数据无法区分推送与未推送论文。",
       promoMethod6: "微信以外的传播数据全部来自 Altmetric，涵盖新闻、博客、政策文件、X、Bluesky、Facebook、Reddit、维基百科等，并汇总为一个关注度得分。",
 
-      promoPlatformsEmptyKey: "连接 Altmetric 后即可查看论文在微信以外的传播情况：在 .env 中添加 ALTMETRIC_API_KEY，重启服务器，然后点击“刷新推广数据”。",
-      promoPlatformsEmptySync: "Altmetric 已连接，但尚未查询任何论文。请点击“刷新推广数据”，约每秒查询一篇。",
+      promoPlatformsEmptyKey: "连接 Altmetric 后即可查看论文在微信以外的传播情况：在 .env 中添加 ALTMETRIC_API_KEY 和 ALTMETRIC_API_SECRET，重启服务器，然后点击“刷新推广数据”。",
+      promoPlatformsEmptySync: "Altmetric 已连接，但尚未查询任何论文。请点击“刷新推广数据”。",
       promoKpiBeyond: "微信以外有提及",
       promoKpiBeyondSub: (n, m) => `已在 Altmetric 查询的 ${m} 篇中，${n} 篇至少有一次提及`,
       promoKpiAttention: "关注度得分中位数",
@@ -278,7 +278,7 @@
       promoKpiSocial: "社交媒体帖子",
       promoKpiSocialSub: (x) => `X、Bluesky、Facebook、Reddit 等 · X 上 ${x} 条`,
       promoKpiNews: "新闻与政策",
-      promoKpiNewsSub: (news, policy) => `新闻和博客 ${news} 篇 · 政策文件 ${policy} 份`,
+      promoKpiNewsSub: (news, policy) => `新闻、博客和播客 ${news} 篇 · 政策文件和指南 ${policy} 份`,
       promoCardReachTitle: "论文在哪些平台被分享",
       promoCardReachDesc: "在各平台至少被提及一次的论文数。微信来自 Excel，其余全部来自 Altmetric。",
       promoCardReachYearTitle: "按上线年份看微信以外的提及",

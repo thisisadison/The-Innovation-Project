@@ -397,9 +397,71 @@ def test_altmetric_fetch_handles_each_status() -> None:
         altmetric_src.fetch_altmetric("10.1/x", "k", FakeSession([FakeResponse(429)]))
 
 
+def _explorer_item(output_id: str, doi: str, score: float, mentions: dict[str, int], mendeley: int = 0) -> dict:
+    return {
+        "id": output_id,
+        "type": "research-output",
+        "attributes": {
+            "identifiers": {"dois": [doi]},
+            "altmetric-score": score,
+            "mentions": mentions,
+            "readers": {"mendeley": mendeley},
+        },
+    }
+
+
+def _explorer_page(items: list[dict], pages: int) -> dict:
+    return {"meta": {"response": {"status": "ok", "total-pages": pages}}, "data": items}
+
+
+def test_explorer_digest_sorts_filters_and_joins_with_pipes() -> None:
+    import hashlib
+    import hmac
+
+    filters = {"scope": "all", "doi_prefix": "10.59717"}
+    expected = hmac.new(b"s3cret", b"doi_prefix|10.59717|scope|all", hashlib.sha1).hexdigest()
+    assert altmetric_src.explorer_digest("s3cret", filters) == expected
+    listed = altmetric_src.explorer_digest("s3cret", {"scope": "all", "journal_id": ["a", "b"]})
+    assert listed == hmac.new(b"s3cret", b"journal_id|a|b|scope|all", hashlib.sha1).hexdigest()
+
+
+def test_explorer_fetch_pages_through_both_journal_queries(monkeypatch) -> None:
+    monkeypatch.setattr(altmetric_src, "EXPLORER_GAP_SECONDS", 0)
+    sess = FakeSession([
+        FakeResponse(200, _explorer_page([_explorer_item("11", "10.1016/J.XINN.2024.100001", 12.5,
+                                                         {"tweet": 3, "msm": 1, "podcast": 0}, mendeley=4)], 2)),
+        FakeResponse(200, _explorer_page([_explorer_item("12", "10.1016/j.xinn.2024.100002", 1.0, {"bluesky": 2})], 2)),
+        FakeResponse(200, _explorer_page([_explorer_item("13", "10.59717/j.xinn-geo.2024.100003", 0.0, {})], 1)),
+    ])
+    pages: list[tuple[int, int]] = []
+    found = altmetric_src.fetch_explorer_outputs("k", "s", sess, on_page=lambda p, n: pages.append((p, n)))
+    assert set(found) == {"10.1016/j.xinn.2024.100001", "10.1016/j.xinn.2024.100002", "10.59717/j.xinn-geo.2024.100003"}
+    first = found["10.1016/j.xinn.2024.100001"]
+    assert first["counts"] == {"cited_by_tweeters_count": 3, "cited_by_msm_count": 1}  # zero counts dropped
+    assert first["readers"] == {"mendeley": 4} and first["score"] == 12.5 and first["altmetric_id"] == 11
+    assert first["details_url"] == "https://www.altmetric.com/details/11"
+    assert found["10.1016/j.xinn.2024.100002"]["counts"] == {"cited_by_bluesky_count": 2}
+    assert pages == [(1, 2), (2, 2), (1, 1)]
+    q1, q2 = sess.calls[0]["params"], sess.calls[2]["params"]
+    assert q1["filter[journal_id][]"] == [altmetric_src.FLAGSHIP_JOURNAL_ID] and q1["filter[scope]"] == "all"
+    assert q1["digest"] == altmetric_src.explorer_digest("s", {"scope": "all", "journal_id": [altmetric_src.FLAGSHIP_JOURNAL_ID]})
+    assert sess.calls[1]["params"]["page[number]"] == 2
+    assert q2["filter[doi_prefix]"] == "10.59717"
+
+
+def test_explorer_errors_explain_what_to_check() -> None:
+    expired = {"errors": [{"status": "400", "code": "expired_api_key", "title": "Expired API key"}]}
+    with pytest.raises(altmetric_src.AltmetricAuthError, match="Expired API key.*ALTMETRIC_API_SECRET"):
+        altmetric_src.fetch_explorer_outputs("k", "s", FakeSession([FakeResponse(400, expired)]))
+    with pytest.raises(altmetric_src.AltmetricRateLimited):
+        altmetric_src.fetch_explorer_outputs("k", "s", FakeSession([FakeResponse(429)]))
+
+
 # ------------------------------------------------------------------ full sync with every source mocked
 def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) -> None:
-    settings = SimpleNamespace(openalex_api_key=None, unpaywall_email=None, altmetric_api_key="placeholder")
+    settings = SimpleNamespace(
+        openalex_api_key=None, unpaywall_email=None, altmetric_api_key="placeholder", altmetric_api_secret=None
+    )
     monkeypatch.setattr(promo_sync, "get_settings", lambda: settings)
     monkeypatch.setattr(altmetric_src, "REQUEST_GAP_SECONDS", 0)
 
@@ -441,11 +503,43 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
 
 
 def test_sync_marks_altmetric_not_configured(promo_db: Path, monkeypatch) -> None:
-    settings = SimpleNamespace(openalex_api_key=None, unpaywall_email=None, altmetric_api_key=None)
+    settings = SimpleNamespace(openalex_api_key=None, unpaywall_email=None, altmetric_api_key=None, altmetric_api_secret=None)
     monkeypatch.setattr(promo_sync, "get_settings", lambda: settings)
     res = promo_sync.start_promotion_sync(promo_db, stages=("altmetric", "bluesky"), background=False)
     # Unknown stage names (such as the removed "bluesky") are ignored
     assert {k: v["status"] for k, v in res["stages"].items()} == {"altmetric": "not_configured"}
+
+
+def test_sync_uses_altmetric_explorer_when_a_secret_is_set(promo_db: Path, monkeypatch) -> None:
+    settings = SimpleNamespace(
+        openalex_api_key=None, unpaywall_email=None, altmetric_api_key="placeholder", altmetric_api_secret="placeholder"
+    )
+    monkeypatch.setattr(promo_sync, "get_settings", lambda: settings)
+    found = {
+        _doi(1): {"status": "ok", "altmetric_id": 11, "score": 12.5, "counts": {"cited_by_tweeters_count": 3},
+                  "readers": {"mendeley": 4}, "details_url": "https://www.altmetric.com/details/11"},
+        _doi(2): {"status": "ok", "altmetric_id": 12, "score": 0.0, "counts": {}, "readers": {"mendeley": 2}},
+        "10.1016/j.xinn.2099.199999": {"status": "ok", "score": 5.0, "counts": {"cited_by_msm_count": 1}, "readers": {}},
+    }
+    with (
+        patch.object(promo_sync.altmetric_src, "fetch_explorer_outputs", return_value=found) as explorer,
+        patch.object(promo_sync.altmetric_src, "fetch_altmetric") as per_paper,
+    ):
+        res = promo_sync.start_promotion_sync(promo_db, stages=("altmetric",), background=False)
+    assert res["stages"]["altmetric"]["status"] == "done"
+    assert res["stages"]["altmetric"]["detail"] == "20 papers checked; 1 have Altmetric mentions"
+    assert explorer.call_args.args == ("placeholder", "placeholder")
+    per_paper.assert_not_called()
+    with get_connection(promo_db) as conn:
+        rows = {r["doi"]: dict(r) for r in conn.execute("SELECT doi, status, score, details_url FROM promo_altmetric")}
+    assert len(rows) == 20  # every catalog paper; outputs outside the catalog are ignored
+    assert rows[_doi(1)]["status"] == "ok" and rows[_doi(1)]["score"] == 12.5
+    assert rows[_doi(3)]["status"] == "not_found" and rows[_doi(3)]["score"] == 0.0
+
+    monkeypatch.setattr(promo_sync.altmetric_src, "fetch_explorer_outputs",
+                        lambda *a, **k: (_ for _ in ()).throw(altmetric_src.AltmetricAuthError("Expired API key")))
+    res = promo_sync.start_promotion_sync(promo_db, stages=("altmetric",), background=False)
+    assert res["stages"]["altmetric"] == {**res["stages"]["altmetric"], "status": "failed", "detail": "Expired API key"}
 
 
 # ------------------------------------------------------------------ API

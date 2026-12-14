@@ -43,6 +43,7 @@ class Settings:
     core_api_key: str | None = field(default_factory=lambda: os.getenv("CORE_API_KEY") or None)
     # Promotional effectiveness sources (optional; each source is skipped until its credentials are set)
     altmetric_api_key: str | None = field(default_factory=lambda: (os.getenv("ALTMETRIC_API_KEY") or "").strip() or None)
+    altmetric_api_secret: str | None = field(default_factory=lambda: (os.getenv("ALTMETRIC_API_SECRET") or "").strip() or None)
     auto_sync_daily: bool = field(
         default_factory=lambda: (os.getenv("AUTO_SYNC_DAILY") or "true").strip().lower() not in {"0", "false", "no"}
     )
