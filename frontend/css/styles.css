@@ -1057,6 +1057,26 @@ html, body {
   min-width: 220px;
 }
 
+/* Chart "Save PNG" button pinned to the card's top-right corner. */
+.card.has-chart-save {
+  position: relative;
+}
+
+.card.has-chart-save > .card-header {
+  padding-right: 36px;
+}
+
+.chart-save-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  line-height: 0;
+}
+
 .card-controls {
   display: flex;
   align-items: center;
