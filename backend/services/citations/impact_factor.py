@@ -1,12 +1,14 @@
-"""Estimated journal impact factor from OpenAlex yearly citation counts.
+"""Estimated journal impact factor from OpenAlex CWTS Core yearly citation counts.
 
-Same formula as Clarivate's two-year Journal Impact Factor, different citation source:
+Same formula as Clarivate's two-year Journal Impact Factor, filtered to OpenAlex CWTS Core
+peer-reviewed journals (``primary_location.source.is_core:true``, excluding preprints/theses):
 
-    estimate for year Y = citations received in Y (to anything the journal published in Y-1 and Y-2)
+    estimate for year Y = CWTS Core citations received in Y (to items published in Y-1 and Y-2)
                           / citable items the journal published in Y-1 and Y-2
 
-Citations come from OpenAlex ``counts_by_year`` (the citing paper's publication year). OpenAlex indexes more
-sources than Web of Science, so this is an estimate to track direction and compare journals, not the official JIF.
+When ``impact_factor_core_cache`` has not yet been synced for a journal-year, falls back to raw
+OpenAlex ``counts_by_year``. Because CWTS Core (~36k-40k journals) is broader than Clarivate's
+Web of Science Core Collection (~22k journals), estimates run consistently higher than official JIFs.
 Publication year is the issue year, which is how Clarivate assigns items to a JIF window.
 """
 
@@ -55,6 +57,18 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
 
     full_year, ytd_year = _detect_reference_years(rows)
 
+    core_cache: dict[tuple[int, int], sqlite3.Row] = {}
+    try:
+        for cr in conn.execute(
+            "SELECT journal_id, year, cites_all, cites_citable, synced_at FROM impact_factor_core_cache"
+        ).fetchall():
+            core_cache[(int(cr["journal_id"]), int(cr["year"]))] = cr
+    except sqlite3.OperationalError:
+        core_cache = {}
+
+    used_scopes: set[str] = set()
+    used_synced_at: list[str] = []
+
     by_journal: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for r in rows:
         by_journal[r["journal_id"]].append(r)
@@ -87,6 +101,17 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
                 if r["category"] in CITABLE_CATEGORIES:
                     cites_citable += c
 
+            cached = core_cache.get((int(jid), int(year)))
+            if cached is not None:
+                cites_all = int(cached["cites_all"])
+                cites_citable = int(cached["cites_citable"])
+                citation_scope = "cwts_core"
+                if cached["synced_at"]:
+                    used_synced_at.append(str(cached["synced_at"]))
+            else:
+                citation_scope = "all_openalex"
+            used_scopes.add(citation_scope)
+
             n_citable = len(citable)
             years.append(
                 {
@@ -95,7 +120,7 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
                     "est_if_citable_only": _round(cites_citable / n_citable),
                     "citations": cites_all,
                     "citations_to_citable": cites_citable,
-                    "citations_to_non_citable": cites_all - cites_citable,
+                    "citations_to_non_citable": max(0, cites_all - cites_citable),
                     "non_citable_share_pct": _round(
                         (cites_all - cites_citable) / cites_all * 100.0 if cites_all else 0.0, 1
                     ),
@@ -105,13 +130,14 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
                     # Clarivate publishes a JIF only once both window years have items
                     "window_complete": (year - 2) >= first_year,
                     "is_partial_year": year == ytd_year,
+                    "citation_scope": citation_scope,
                 }
             )
 
         latest = next((y for y in years if y["year"] == full_year), None)
         prev = next((y for y in years if y["year"] == full_year - 1), None)
         change_pct = None
-        if latest and prev and prev["est_if"]:
+        if latest and prev and prev["est_if"] and latest["window_complete"] and prev["window_complete"]:
             change_pct = _round((latest["est_if"] - prev["est_if"]) / prev["est_if"] * 100.0, 1)
 
         name = meta["name"]
@@ -133,8 +159,17 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
         )
 
     out.sort(key=lambda j: j["display_order"])
+    if used_scopes == {"cwts_core"}:
+        overall_scope = "cwts_core"
+    elif "cwts_core" in used_scopes:
+        overall_scope = "mixed"
+    else:
+        overall_scope = "all_openalex"
+
     return {
         "ref_years": {"full_year": full_year, "ytd_year": ytd_year},
         "citable_categories": sorted(CITABLE_CATEGORIES),
+        "citation_scope": overall_scope,
+        "core_synced_at": max(used_synced_at) if used_synced_at else None,
         "journals": out,
     }

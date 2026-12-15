@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -172,30 +173,21 @@ def _fetch_openalex_batch(
     return {}
 
 
-def _fetch_weekly_citing_batch(
-    short_ids: list[str],
-    period_14d_start: str,
-    period_7d_start: str,
-    period_end: str,
+def _iter_openalex_citing_pages(
+    filter_expr: str,
+    select_fields: str,
     *,
-    api_key: str | None,
-    email: str | None,
-) -> tuple[dict[str, int], dict[str, int], int]:
-    """Count verified citing works published in 7d & 14d windows per OpenAlex work ID."""
-    if not short_ids:
-        return {}, {}, 0
-
-    target_set = {f"https://openalex.org/{sid}" for sid in short_ids}
+    max_pages: int = 25,
+    api_key: str | None = None,
+    email: str | None = None,
+):
+    """Yield pages of OpenAlex works for a cursor-paginated filter with retry on 429/5xx."""
     headers = {"User-Agent": f"TheInnovationDashboard/1.0 (mailto:{email or 'editorial@the-innovation.org'})"}
-    counts_7d: dict[str, int] = {}
-    counts_14d: dict[str, int] = {}
-    works_seen = 0
     cursor = "*"
-
-    for _page in range(25):
+    for _page in range(max_pages):
         params: dict[str, Any] = {
-            "filter": f"cites:{'|'.join(short_ids)},from_publication_date:{period_14d_start},to_publication_date:{period_end}",
-            "select": "id,publication_date,referenced_works",
+            "filter": filter_expr,
+            "select": select_fields,
             "per-page": 200,
             "cursor": cursor,
         }
@@ -228,7 +220,40 @@ def _fetch_weekly_citing_batch(
         results = payload.get("results") or []
         if not results:
             break
+        yield results
 
+        next_cursor = (payload.get("meta") or {}).get("next_cursor")
+        if not next_cursor or next_cursor == cursor:
+            break
+        cursor = str(next_cursor)
+
+
+def _fetch_weekly_citing_batch(
+    short_ids: list[str],
+    period_14d_start: str,
+    period_7d_start: str,
+    period_end: str,
+    *,
+    api_key: str | None,
+    email: str | None,
+) -> tuple[dict[str, int], dict[str, int], int]:
+    """Count verified citing works published in 7d & 14d windows per OpenAlex work ID."""
+    if not short_ids:
+        return {}, {}, 0
+
+    target_set = {f"https://openalex.org/{sid}" for sid in short_ids}
+    counts_7d: dict[str, int] = {}
+    counts_14d: dict[str, int] = {}
+    works_seen = 0
+    filter_expr = f"cites:{'|'.join(short_ids)},from_publication_date:{period_14d_start},to_publication_date:{period_end}"
+
+    for results in _iter_openalex_citing_pages(
+        filter_expr,
+        "id,publication_date,referenced_works",
+        max_pages=25,
+        api_key=api_key,
+        email=email,
+    ):
         works_seen += len(results)
         for work in results:
             pub_date = work.get("publication_date")
@@ -239,12 +264,44 @@ def _fetch_weekly_citing_batch(
                     if in_7d:
                         counts_7d[ref] = counts_7d.get(ref, 0) + 1
 
-        next_cursor = (payload.get("meta") or {}).get("next_cursor")
-        if not next_cursor or next_cursor == cursor:
-            break
-        cursor = str(next_cursor)
-
     return counts_7d, counts_14d, works_seen
+
+
+def _fetch_core_if_batch(
+    short_ids: list[str],
+    citable_short_ids: set[str],
+    year: int,
+    *,
+    api_key: str | None = None,
+    email: str | None = None,
+) -> tuple[int, int, int]:
+    """Count exact (cites_all, cites_citable, works_seen) from OpenAlex CWTS Core journals."""
+    if not short_ids:
+        return 0, 0, 0
+
+    target_all = {f"https://openalex.org/{sid}" for sid in short_ids}
+    target_citable = {f"https://openalex.org/{sid}" for sid in citable_short_ids}
+    cites_all = 0
+    cites_citable = 0
+    works_seen = 0
+    filter_expr = f"cites:{'|'.join(short_ids)},publication_year:{year},primary_location.source.is_core:true"
+
+    for results in _iter_openalex_citing_pages(
+        filter_expr,
+        "id,referenced_works",
+        max_pages=50,
+        api_key=api_key,
+        email=email,
+    ):
+        works_seen += len(results)
+        for work in results:
+            for ref in set(work.get("referenced_works") or []):
+                if ref in target_all:
+                    cites_all += 1
+                    if ref in target_citable:
+                        cites_citable += 1
+
+    return cites_all, cites_citable, works_seen
 
 
 def sync_weekly_paper_citations(
@@ -390,6 +447,143 @@ def sync_weekly_paper_citations(
     }
 
 
+def sync_core_impact_factor_citations(
+    db_path: Path | str | None = None,
+    *,
+    force_all_years: bool = False,
+    api_key: str | None = None,
+    email: str | None = None,
+) -> dict[str, Any]:
+    """Fetch CWTS Core (is_core:true) 2-year JIF citation counts per journal & year."""
+    from collections import defaultdict
+
+    from backend.services.citations.analytics import _detect_reference_years
+    from backend.services.citations.impact_factor import CITABLE_CATEGORIES
+
+    settings = get_settings()
+    target_db = Path(db_path) if db_path is not None else settings.db_path
+    key = api_key if api_key is not None else settings.openalex_api_key
+    mailto = email if email is not None else settings.unpaywall_email
+    init_db(target_db)
+
+    with get_connection(target_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT p.journal_id, p.issue_year, p.category,
+                   COALESCE(pc.matched, 0) AS matched,
+                   pc.openalex_id,
+                   COALESCE(pc.cited_by_count, 0) AS cited_by_count,
+                   pc.counts_by_year_json
+            FROM publications p
+            LEFT JOIN publication_citations pc ON pc.doi = p.doi
+            WHERE p.is_planned = 0 AND p.issue_year IS NOT NULL
+            """
+        ).fetchall()
+        existing_cache = {
+            (int(r["journal_id"]), int(r["year"]))
+            for r in conn.execute("SELECT journal_id, year FROM impact_factor_core_cache").fetchall()
+        }
+
+    full_year, ytd_year = _detect_reference_years(rows)
+    by_journal: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for r in rows:
+        by_journal[int(r["journal_id"])].append(r)
+
+    tasks: list[tuple[int, int, list[str], set[str]]] = []
+    upsert_rows: list[tuple[int, int, int, int, int]] = []
+    skipped_cached_pairs = 0
+
+    for jid, j_rows in by_journal.items():
+        first_year = min(int(r["issue_year"]) for r in j_rows)
+        by_year: dict[int, list[sqlite3.Row]] = defaultdict(list)
+        for r in j_rows:
+            by_year[int(r["issue_year"])].append(r)
+
+        for year in range(first_year + 1, ytd_year + 1):
+            window_items = by_year.get(year - 1, []) + by_year.get(year - 2, [])
+            if not any(r["category"] in CITABLE_CATEGORIES for r in window_items):
+                continue
+            if not force_all_years and year < full_year and (jid, year) in existing_cache:
+                skipped_cached_pairs += 1
+                continue
+
+            short_ids: list[str] = []
+            citable_short_ids: set[str] = set()
+            seen_ids: set[str] = set()
+            for r in window_items:
+                if not r["matched"] or int(r["cited_by_count"] or 0) <= 0:
+                    continue
+                raw_oid = str(r["openalex_id"] or "").strip()
+                short_id = raw_oid.rsplit("/", 1)[-1]
+                if not short_id or short_id in seen_ids:
+                    continue
+                seen_ids.add(short_id)
+                short_ids.append(short_id)
+                if r["category"] in CITABLE_CATEGORIES:
+                    citable_short_ids.add(short_id)
+
+            if not short_ids:
+                upsert_rows.append((jid, year, 0, 0, 0))
+            else:
+                tasks.append((jid, year, short_ids, citable_short_ids))
+
+    total_works_scanned = 0
+    if tasks:
+        batch_jobs: list[tuple[int, int, list[str], set[str]]] = []
+        for jid, year, short_ids, citable_short_ids in tasks:
+            for i in range(0, len(short_ids), BATCH_SIZE):
+                batch_jobs.append((jid, year, short_ids[i : i + BATCH_SIZE], citable_short_ids))
+
+        agg: dict[tuple[int, int], list[int]] = defaultdict(lambda: [0, 0, 0])
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+            futs = {
+                pool.submit(
+                    _fetch_core_if_batch,
+                    b_ids,
+                    citable_set,
+                    yr,
+                    api_key=key,
+                    email=mailto,
+                ): (jid, yr)
+                for jid, yr, b_ids, citable_set in batch_jobs
+            }
+            for fut in as_completed(futs):
+                jid, yr = futs[fut]
+                c_all, c_cit, seen = fut.result()
+                acc = agg[(jid, yr)]
+                acc[0] += c_all
+                acc[1] += c_cit
+                acc[2] += seen
+                total_works_scanned += seen
+
+        for (jid, yr), (c_all, c_cit, seen) in agg.items():
+            upsert_rows.append((jid, yr, c_all, c_cit, seen))
+
+    if upsert_rows:
+        with get_connection(target_db) as conn:
+            conn.executemany(
+                """
+                INSERT INTO impact_factor_core_cache (
+                    journal_id, year, cites_all, cites_citable, citing_works_scanned, synced_at
+                ) VALUES (?, ?, ?, ?, ?, datetime('now'))
+                ON CONFLICT(journal_id, year) DO UPDATE SET
+                    cites_all = excluded.cites_all,
+                    cites_citable = excluded.cites_citable,
+                    citing_works_scanned = excluded.citing_works_scanned,
+                    synced_at = datetime('now')
+                """,
+                upsert_rows,
+            )
+
+    return {
+        "status": "completed",
+        "updated_pairs": len(upsert_rows),
+        "skipped_cached_pairs": skipped_cached_pairs,
+        "total_works_scanned": total_works_scanned,
+        "ref_years": {"full_year": full_year, "ytd_year": ytd_year},
+    }
+
+
 def is_sync_running() -> bool:
     return _ACTIVE_SYNC_RUN_ID is not None
 
@@ -512,6 +706,11 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
 
         try:
             sync_weekly_paper_citations(db_path, api_key=api_key, email=email)
+        except Exception:
+            pass
+
+        try:
+            sync_core_impact_factor_citations(db_path, api_key=api_key, email=email)
         except Exception:
             pass
 

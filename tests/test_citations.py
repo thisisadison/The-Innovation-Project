@@ -19,7 +19,13 @@ from backend.services.citations.analytics import (
     get_top_cited_papers,
     get_weekly_rising_papers,
 )
-from backend.services.citations.sync import _parse_openalex_work, start_citation_sync, sync_weekly_paper_citations
+from backend.services.citations.impact_factor import get_estimated_impact_factors
+from backend.services.citations.sync import (
+    _parse_openalex_work,
+    start_citation_sync,
+    sync_core_impact_factor_citations,
+    sync_weekly_paper_citations,
+)
 from backend.services.publications.analytics import DashboardFilter
 
 
@@ -247,6 +253,10 @@ def test_mocked_sync_and_api_endpoints(tmp_path: Path, monkeypatch) -> None:
         patch(
             "backend.services.citations.sync._fetch_weekly_citing_batch",
             return_value=({"https://openalex.org/W999": 3}, {"https://openalex.org/W999": 7}, 7),
+        ),
+        patch(
+            "backend.services.citations.sync.sync_core_impact_factor_citations",
+            return_value={"status": "completed", "updated_pairs": 0},
         ),
     ):
         res = start_citation_sync(db_path=db_path, background=False)
@@ -635,3 +645,92 @@ def test_weekly_citing_works_strict_and_14d_sync(tmp_path: Path) -> None:
     assert len(brief["rising_papers"]) == 1
     assert brief["rising_papers"][0]["cites_7d"] == 8
     assert brief["rising_papers"][0]["cited_by_count"] == 2418
+
+
+def test_cwts_core_impact_factor_sync_cache_and_early_window_guard(tmp_path: Path) -> None:
+    """CWTS Core sync caches journal-year citations, skips completed historical years, and suppresses early YoY arrows."""
+    db_path = tmp_path / "core_if.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        xinn_id = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        tig_id = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation Geoscience', 'TIG', 2, 0, 2023)"
+        ).lastrowid
+
+        papers = [
+            # XINN 2022-2024 -> complete 2024 & 2025 windows
+            (xinn_id, "The Innovation", "XINN", 1, 2022, "Article", "10.1016/j.xinn.2022.1", "W100", {"2024": 10, "2025": 20, "2026": 5}),
+            (xinn_id, "The Innovation", "XINN", 2, 2023, "Article", "10.1016/j.xinn.2023.1", "W101", {"2024": 10, "2025": 30, "2026": 8}),
+            (xinn_id, "The Innovation", "XINN", 3, 2024, "Commentary", "10.1016/j.xinn.2024.1", "W102", {"2025": 12, "2026": 3}),
+            # TIG launched 2023 -> 2024 window is early (window_complete=False), 2025 window is complete
+            (tig_id, "The Innovation Geoscience", "TIG", 1, 2023, "Article", "10.1016/j.tig.2023.1", "W200", {"2024": 25, "2025": 15, "2026": 6}),
+            (tig_id, "The Innovation Geoscience", "TIG", 2, 2024, "Review", "10.1016/j.tig.2024.1", "W201", {"2025": 15, "2026": 6}),
+        ]
+        for jid, jname, jcode, row_idx, yr, cat, doi, oid, cby in papers:
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, 1, 0, ?, ?, ?, 'Original Research', ?, ?, 'promoted')
+                """,
+                (jid, jname, jcode, row_idx, f"{yr}-01-01", yr, f"Paper {doi}", f"Paper {doi}", cat, doi, f"https://doi.org/{doi}"),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json, matched
+                ) VALUES (?, ?, ?, ?, 1)
+                """,
+                (doi, f"https://openalex.org/{oid}", sum(cby.values()), json.dumps(cby)),
+            )
+
+        # Fallback path before cache is populated: XINN has complete 2024 & 2025 -> change_pct set; TIG 2024 was early -> None
+        fallback = get_estimated_impact_factors(conn)
+        assert fallback["citation_scope"] == "all_openalex"
+        xinn_fb = next(j for j in fallback["journals"] if j["short_code"] == "XINN")
+        tig_fb = next(j for j in fallback["journals"] if j["short_code"] == "TIG")
+        assert xinn_fb["change_pct"] is not None
+        assert tig_fb["change_pct"] is None
+
+    calls: list[tuple[tuple[str, ...], int]] = []
+
+    def fake_core_batch(short_ids, citable_short_ids, year, **kwargs):
+        calls.append((tuple(short_ids), year))
+        c_all = len(short_ids) * 10 + (year - 2020)
+        c_cit = len([s for s in short_ids if s in citable_short_ids]) * 9
+        return c_all, c_cit, c_all
+
+    with patch("backend.services.citations.sync._fetch_core_if_batch", side_effect=fake_core_batch):
+        first_sync = sync_core_impact_factor_citations(db_path=db_path)
+        assert first_sync["skipped_cached_pairs"] == 0
+        # Second incremental sync skips completed historical years (year < full_year=2025)
+        calls.clear()
+        second_sync = sync_core_impact_factor_citations(db_path=db_path)
+        assert second_sync["skipped_cached_pairs"] > 0
+        assert all(yr >= 2025 for _, yr in calls)
+        # Force refresh recomputes every historical year too
+        calls.clear()
+        forced_sync = sync_core_impact_factor_citations(db_path=db_path, force_all_years=True)
+        assert forced_sync["skipped_cached_pairs"] == 0
+        assert any(yr < 2025 for _, yr in calls)
+
+    with get_connection(db_path) as conn:
+        cached_if = get_estimated_impact_factors(conn)
+        assert cached_if["citation_scope"] == "cwts_core"
+        assert cached_if["core_synced_at"] is not None
+        xinn_c = next(j for j in cached_if["journals"] if j["short_code"] == "XINN")
+        tig_c = next(j for j in cached_if["journals"] if j["short_code"] == "TIG")
+        y2025_xinn = next(y for y in xinn_c["years"] if y["year"] == 2025)
+        assert y2025_xinn["citation_scope"] == "cwts_core"
+        # XINN 2025 window: W101 (Article) + W102 (Commentary) => c_all=25, c_cit=9, n_citable=1
+        assert y2025_xinn["citations"] == 25
+        assert y2025_xinn["citations_to_citable"] == 9
+        assert y2025_xinn["est_if"] == 25.0
+        assert y2025_xinn["est_if_citable_only"] == 9.0
+        assert xinn_c["change_pct"] is not None
+        assert tig_c["change_pct"] is None

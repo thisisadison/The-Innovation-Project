@@ -504,7 +504,7 @@ def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date |
             sum(per[p.doi]["platforms"].values()),
         ),
         reverse=True,
-    )[:15]
+    )
 
     return {
         "sources_active": active,

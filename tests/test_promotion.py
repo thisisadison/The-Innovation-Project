@@ -297,6 +297,20 @@ def test_platforms_come_from_altmetric(promo_db: Path) -> None:
     assert not {"kpis", "promoted_vs_not", "attention_compare", "by_year"} & set(plat)
 
 
+def test_platforms_top_papers_returns_all_mentioned_for_pagination(promo_db: Path) -> None:
+    """Platforms endpoint returns all mentioned papers (>15) so frontend pagination can browse every page."""
+    with get_connection(promo_db) as conn:
+        conn.executemany(
+            "INSERT INTO promo_altmetric (doi, status, score, counts_json, readers_json, fetched_at) "
+            "VALUES (?, 'ok', ?, '{\"cited_by_tweeters_count\": 1}', '{}', datetime('now'))",
+            [(_doi(i), float(100 - i)) for i in range(1, 21)],
+        )
+        plat = A.get_platforms(conn, DashboardFilter())
+    assert len(plat["top_papers"]) == 20
+    assert plat["top_papers"][0]["doi"] == _doi(1)
+    assert plat["top_papers"][-1]["doi"] == _doi(20)
+
+
 # ------------------------------------------------------------------ sources (no network)
 def test_openalex_client_stops_at_budget_floor() -> None:
     sess = FakeSession([FakeResponse(200, {"results": []}, {"x-ratelimit-remaining": "100"})])

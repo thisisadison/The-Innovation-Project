@@ -403,10 +403,10 @@
       thYtdCitesCol: (yr) => `Cited in ${yr}`,
       thEstIf: (yr) => `Est. IF ${yr}`,
       tipThEstIf:
-        "Estimated two-year impact factor from OpenAlex: citations in the year to anything published in the two previous years, divided by citable items (Articles, Reviews, Reports). An estimate, not Clarivate's official JIF. The arrow compares with the year before.",
-      cardEstIfTitle: "Estimated Impact Factor (OpenAlex)",
+        "Estimated two-year impact factor from OpenAlex CWTS Core peer-reviewed journals (is_core:true — excludes preprints, theses, and books), divided by citable items (Articles, Reviews, Reports). Runs consistently higher than Clarivate's JIF (+5.8% to +19.2% on The Innovation 2022–2024) due to CWTS Core's broader journal list. YoY arrows only compare two complete two-year windows.",
+      cardEstIfTitle: "Estimated Impact Factor (OpenAlex CWTS Core)",
       cardEstIfDesc:
-        "Citations in year Y to papers from Y-1 and Y-2, divided by citable items (Articles, Reviews, Reports). OpenAlex counts more citing sources than Clarivate, so expect it to differ from the official JIF.",
+        "CWTS Core journal citations (is_core:true; excludes preprints & theses) in year Y to items from Y-1 and Y-2, divided by citable items. Runs consistently higher than Clarivate's JIF (~+6% to +19%) because CWTS Core covers ~36k–40k journals vs. ~22k in WoS.",
       segEstIfAll: "All citations",
       segEstIfCitable: "Citable items only",
       estIfAll: "Estimated IF",
@@ -420,7 +420,7 @@
       estIfEarlyTip: "Only one publication year behind this estimate. Clarivate publishes a JIF only once a journal has two.",
       estIfTooNew: "Too new: needs at least one full publication year",
       estIfNote: (ytd) =>
-        `"Citable items only" leaves out citations to commentaries, editorials and news, which raise the official JIF without adding to its denominator. Hollow points have only one publication year behind them. ${ytd} is year to date.`,
+        `Uses OpenAlex CWTS Core journals only (is_core:true). "Citable items only" removes citations to commentaries, editorials and news. Hollow points have only one publication year behind them. ${ytd} is year to date.`,
       thAvgCites: "Avg / Paper",
       thMedianCites: "Median",
       thHigh50: "50+ Cited",
@@ -1171,10 +1171,10 @@
       thYtdCitesCol: (yr) => `${yr}年获引`,
       thEstIf: (yr) => `估算 IF ${yr}`,
       tipThEstIf:
-        "基于 OpenAlex 的两年影响因子估算：当年对前两年所发表全部内容的引用数，除以前两年的可被引条目（Article、Review、Report）。仅为估算，并非科睿唯安官方 JIF。箭头为与上一年相比的变化。",
-      cardEstIfTitle: "影响因子估算（OpenAlex）",
+        "基于 OpenAlex CWTS Core 同行评审期刊（is_core:true，已剔除预印本、学位论文与书籍）的两年影响因子估算：当年引用 ÷ 前两年可被引条目（Article、Review、Report）。因 CWTS Core 收录期刊范围更广，数值系统性高于科睿唯安官方 JIF（主刊 2022–2024 约高 +5.8% 至 +19.2%）。同比箭头仅对比两个完整两年窗口。",
+      cardEstIfTitle: "影响因子估算（OpenAlex CWTS Core）",
       cardEstIfDesc:
-        "第 Y 年对 Y-1、Y-2 年论文的引用数 ÷ 可被引条目（Article、Review、Report）。OpenAlex 收录的施引来源多于科睿唯安，因此数值会与官方 JIF 不同。",
+        "CWTS Core 同行评审期刊（is_core:true，排除预印本与论文）第 Y 年对 Y-1、Y-2 年论文的引用 ÷ 可被引条目。因 CWTS Core 覆盖约 3.6–4 万种期刊（WoS 约 2.2 万种），数值持续高于官方 JIF（约 +6% 至 +19%）。",
       segEstIfAll: "全部引用",
       segEstIfCitable: "仅可被引条目",
       estIfAll: "估算影响因子",
@@ -1188,7 +1188,7 @@
       estIfEarlyTip: "该估算仅基于一个出版年。科睿唯安需期刊具备两个出版年后才发布 JIF。",
       estIfTooNew: "期刊过新：至少需要一个完整出版年",
       estIfNote: (ytd) =>
-        `“仅可被引条目”不计对述评、社论、新闻的引用——这些引用会抬高官方 JIF，却不计入分母。空心点表示仅基于一个出版年。${ytd} 为年初至今。`,
+        `仅统计 OpenAlex CWTS Core 期刊（is_core:true）。“仅可被引条目”不计对述评、社论、新闻的引用。空心点表示仅基于一个出版年。${ytd} 为年初至今。`,
       thAvgCites: "篇均被引",
       thMedianCites: "中位数",
       thHigh50: "50+高引",

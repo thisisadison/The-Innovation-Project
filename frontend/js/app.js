@@ -121,7 +121,11 @@
     catalogView: "papers",
     wechatData: null,
     wechatQueueMode: "pending",
+    wechatQueuePage: 1,
+    wechatQueuePageSize: 20,
     qualityData: null,
+    qualityPage: 1,
+    qualityPageSize: 20,
     // Citations & Impact state
     citStatus: null,
     citSyncPollTimer: null,
@@ -190,6 +194,8 @@
       field: "",
       onlyGaps: false,
       lineMode: "shares",
+      page: 1,
+      pageSize: 20,
       data: null,
     },
     cnsFrontiersFilters: {
@@ -197,6 +203,9 @@
       journal: "ALL",
       field: "",
       onlyWhitespace: false,
+      page: 1,
+      pageSize: 20,
+      data: null,
     },
     cnsPaperState: {
       window: "6m",
@@ -994,14 +1003,25 @@
       });
     });
 
-    // WeChat queue toggle
+    // WeChat queue toggle & pagination
     $$("#wechat-queue-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#wechat-queue-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.wechatQueueMode = btn.dataset.queue;
+        state.wechatQueuePage = 1;
         if (state.wechatData) renderWeChatQueueTable(state.wechatData);
       });
+    });
+    $("#wc-queue-prev").addEventListener("click", () => {
+      if (state.wechatQueuePage > 1) {
+        state.wechatQueuePage -= 1;
+        if (state.wechatData) renderWeChatQueueTable(state.wechatData);
+      }
+    });
+    $("#wc-queue-next").addEventListener("click", () => {
+      state.wechatQueuePage += 1;
+      if (state.wechatData) renderWeChatQueueTable(state.wechatData);
     });
 
     // Explorer controls
@@ -1055,6 +1075,17 @@
     });
 
     $("#dq-severity-filter").addEventListener("change", () => {
+      state.qualityPage = 1;
+      if (state.qualityData) renderQualityTable(state.qualityData);
+    });
+    $("#dq-prev").addEventListener("click", () => {
+      if (state.qualityPage > 1) {
+        state.qualityPage -= 1;
+        if (state.qualityData) renderQualityTable(state.qualityData);
+      }
+    });
+    $("#dq-next").addEventListener("click", () => {
+      state.qualityPage += 1;
       if (state.qualityData) renderQualityTable(state.qualityData);
     });
 
@@ -2653,18 +2684,48 @@
       ],
     }, true);
 
+    state.wechatQueuePage = 1;
     renderWeChatQueueTable(data);
+  }
+
+  function paginateSlice(items, page, pageSize, prevSel, infoSel, nextSel) {
+    const total = items.length;
+    const prevBtn = $(prevSel);
+    const infoEl = $(infoSel);
+    const nextBtn = $(nextSel);
+    if (!total) {
+      if (infoEl) infoEl.textContent = t("pageInfo", 1, 1);
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+      return { page: 1, slice: [] };
+    }
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const curPage = Math.max(1, Math.min(page || 1, totalPages));
+    if (infoEl) infoEl.textContent = `${t("pageInfo", curPage, totalPages)} · ${fmtNum(total)}`;
+    if (prevBtn) prevBtn.disabled = curPage <= 1;
+    if (nextBtn) nextBtn.disabled = curPage >= totalPages;
+    const start = (curPage - 1) * pageSize;
+    return { page: curPage, slice: items.slice(start, start + pageSize) };
   }
 
   function renderWeChatQueueTable(data) {
     const isPendingTab = state.wechatQueueMode === "pending";
-    const items = isPendingTab ? data.pending_queue : data.recent_unpromoted;
+    const items = (isPendingTab ? data.pending_queue : data.recent_unpromoted) || [];
+    const { page, slice } = paginateSlice(
+      items,
+      state.wechatQueuePage,
+      state.wechatQueuePageSize,
+      "#wc-queue-prev",
+      "#wc-queue-page-info",
+      "#wc-queue-next"
+    );
+    state.wechatQueuePage = page;
     const tbody = $("#table-wechat-queue tbody");
-    if (!items.length) {
+    if (!slice.length) {
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:22px;">${esc(t("emptyQueue"))}</td></tr>`;
       return;
     }
-    tbody.innerHTML = items
+    tbody.innerHTML = slice
       .map(
         (r) => `
         <tr data-wc-pub-id="${r.id}">
@@ -2792,18 +2853,29 @@
       </div>
     `;
 
+    state.qualityPage = 1;
     renderQualityTable(data);
   }
 
   function renderQualityTable(data) {
     const sev = $("#dq-severity-filter").value;
-    const rows = sev ? data.issues.filter((i) => i.severity === sev) : data.issues;
+    const allRows = data.issues || [];
+    const rows = sev ? allRows.filter((i) => i.severity === sev) : allRows;
+    const { page, slice } = paginateSlice(
+      rows,
+      state.qualityPage,
+      state.qualityPageSize,
+      "#dq-prev",
+      "#dq-page-info",
+      "#dq-next"
+    );
+    state.qualityPage = page;
     const tbody = $("#table-quality tbody");
-    if (!rows.length) {
+    if (!slice.length) {
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:24px;">${esc(t("emptyQuality"))}</td></tr>`;
       return;
     }
-    tbody.innerHTML = rows
+    tbody.innerHTML = slice
       .map(
         (i) => `
         <tr>
@@ -4408,6 +4480,16 @@
         if (state.trendGlobalFilters.data) renderGlobalTrendLinesChart(state.trendGlobalFilters.data);
       });
     });
+    $("#trend-global-prev").addEventListener("click", () => {
+      if (state.trendGlobalFilters.page > 1) {
+        state.trendGlobalFilters.page -= 1;
+        if (state.trendGlobalFilters.data) renderGlobalTopicsTable(state.trendGlobalFilters.data);
+      }
+    });
+    $("#trend-global-next").addEventListener("click", () => {
+      state.trendGlobalFilters.page += 1;
+      if (state.trendGlobalFilters.data) renderGlobalTopicsTable(state.trendGlobalFilters.data);
+    });
 
     // Weekly Brief: the queue list lives on the WeChat tab only
     $("#btn-wb-open-wechat").addEventListener("click", async () => {
@@ -4446,6 +4528,16 @@
     $("#cns-fr-whitespace").addEventListener("change", (e) => {
       state.cnsFrontiersFilters.onlyWhitespace = e.target.checked;
       loadCnsFrontiersPanel();
+    });
+    $("#cns-fr-prev").addEventListener("click", () => {
+      if (state.cnsFrontiersFilters.page > 1) {
+        state.cnsFrontiersFilters.page -= 1;
+        if (state.cnsFrontiersFilters.data) renderCnsFrontiersTable(state.cnsFrontiersFilters.data);
+      }
+    });
+    $("#cns-fr-next").addEventListener("click", () => {
+      state.cnsFrontiersFilters.page += 1;
+      if (state.cnsFrontiersFilters.data) renderCnsFrontiersTable(state.cnsFrontiersFilters.data);
     });
 
     // CNS Top Papers filters
@@ -4782,6 +4874,8 @@
     if (state.cnsFrontiersFilters.field) p.set("field", state.cnsFrontiersFilters.field);
 
     const data = await apiGet("/api/cns/frontiers", p);
+    state.cnsFrontiersFilters.data = data;
+    state.cnsFrontiersFilters.page = 1;
     const is12m = (data.window || win) === "12m";
     const isZh = window.I18N.lang === "zh";
     if (isZh) {
@@ -4880,13 +4974,29 @@
     });
 
     // Table
+    renderCnsFrontiersTable(data);
+  }
+
+  function renderCnsFrontiersTable(data) {
+    const win = state.cnsFrontiersFilters.window || "12m";
+    const isZh = window.I18N.lang === "zh";
     const tbody = $("#table-cns-frontiers tbody");
-    const frRows = data.topics || [];
-    if (!frRows.length && !(data.available_windows || []).includes(win)) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsWindowResync"))}</td></tr>`;
+    const frRows = data?.topics || [];
+    const { page, slice } = paginateSlice(
+      frRows,
+      state.cnsFrontiersFilters.page,
+      state.cnsFrontiersFilters.pageSize,
+      "#cns-fr-prev",
+      "#cns-fr-page-info",
+      "#cns-fr-next"
+    );
+    state.cnsFrontiersFilters.page = page;
+    if (!slice.length) {
+      const msg = !(data?.available_windows || []).includes(win) ? t("emptyCnsWindowResync") : t("promoNoData");
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(msg)}</td></tr>`;
       return;
     }
-    tbody.innerHTML = frRows
+    tbody.innerHTML = slice
       .map((r) => {
         const gHtml =
           r.growth_pct === null
@@ -4936,6 +5046,7 @@
 
     const data = await apiGet("/api/cns/global-topics", p);
     state.trendGlobalFilters.data = data;
+    state.trendGlobalFilters.page = 1;
     const isZh = window.I18N.lang === "zh";
     if (isZh) {
       const toTranslate = [
@@ -5048,14 +5159,29 @@
     }, true);
 
     renderGlobalTrendLinesChart(data);
+    renderGlobalTopicsTable(data);
+  }
 
+  function renderGlobalTopicsTable(data) {
+    const win = state.trendGlobalFilters.window || "6m";
+    const isZh = window.I18N.lang === "zh";
     const tbody = $("#table-trend-global tbody");
-    const gRows = data.topics || [];
-    if (!gRows.length && !(data.available_windows || []).includes(win)) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(t("emptyCnsWindowResync"))}</td></tr>`;
+    const gRows = data?.topics || [];
+    const { page, slice } = paginateSlice(
+      gRows,
+      state.trendGlobalFilters.page,
+      state.trendGlobalFilters.pageSize,
+      "#trend-global-prev",
+      "#trend-global-page-info",
+      "#trend-global-next"
+    );
+    state.trendGlobalFilters.page = page;
+    if (!slice.length) {
+      const msg = !(data?.available_windows || []).includes(win) ? t("emptyCnsWindowResync") : t("promoNoData");
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(msg)}</td></tr>`;
       return;
     }
-    tbody.innerHTML = gRows
+    tbody.innerHTML = slice
       .map((r) => {
         const momHtml =
           r.share_momentum_pct === null

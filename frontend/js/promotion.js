@@ -119,7 +119,7 @@
       promoAxisPapers: "Papers",
       promoTipReach: (papers, mentions) => `${papers} papers · ${mentions} mentions`,
       promoTopTitle: "Most-Discussed Papers",
-      promoTopDesc: "Top 15 by Altmetric Attention Score",
+      promoTopDesc: "Ranked by Altmetric Attention Score",
       thPromoWechat: "WeChat",
       thPromoAltmetric: "Attention Score",
       thPromoMendeley: "Mendeley Readers",
@@ -236,7 +236,7 @@
       promoAxisPapers: "论文数",
       promoTipReach: (papers, mentions) => `${papers} 篇 · ${mentions} 次提及`,
       promoTopTitle: "讨论最多的论文",
-      promoTopDesc: "按 Altmetric 关注度得分排序的前 15 篇",
+      promoTopDesc: "按 Altmetric 关注度得分排序",
       thPromoWechat: "微信",
       thPromoAltmetric: "关注度得分",
       thPromoMendeley: "Mendeley 读者",
@@ -255,6 +255,8 @@
     status: null,
     effect: null,
     platforms: null,
+    topPage: 1,
+    topPageSize: 20,
     bound: false,
   };
 
@@ -691,6 +693,7 @@
     if (!active) banner.textContent = st.status?.configured?.altmetric ? t("promoPlatformsEmptySync") : t("promoPlatformsEmptyKey");
     $("#promo-reach-desc").textContent = t("promoCardReachDesc", K().fmtNum(data.altmetric_checked || 0));
     renderReachChart(data);
+    st.topPage = 1;
     renderTopTable(data);
   }
 
@@ -731,12 +734,34 @@
   }
 
   function renderTopTable(data) {
-    const rows = data.top_papers || [];
+    const rows = data?.top_papers || [];
     const wcLabel = { promoted: "promoWcPromoted", not_promoted: "promoWcNot", pending: "promoWcPending" };
-    $("#table-promo-top tbody").innerHTML = rows.length
-      ? rows
-          .map(
-            (r) => `
+    const prevBtn = $("#promo-top-prev");
+    const nextBtn = $("#promo-top-next");
+    const infoEl = $("#promo-top-page-info");
+
+    if (!rows.length) {
+      if (infoEl) infoEl.textContent = t("pageInfo", 1, 1);
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+      $("#table-promo-top tbody").innerHTML = `<tr><td colspan="5" class="promo-empty-row">${esc(t("promoTopEmpty"))}</td></tr>`;
+      return;
+    }
+
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / st.topPageSize));
+    const curPage = Math.max(1, Math.min(st.topPage || 1, totalPages));
+    st.topPage = curPage;
+    if (infoEl) infoEl.textContent = `${t("pageInfo", curPage, totalPages)} · ${K().fmtNum(total)}`;
+    if (prevBtn) prevBtn.disabled = curPage <= 1;
+    if (nextBtn) nextBtn.disabled = curPage >= totalPages;
+
+    const start = (curPage - 1) * st.topPageSize;
+    const pageRows = rows.slice(start, start + st.topPageSize);
+
+    $("#table-promo-top tbody").innerHTML = pageRows
+      .map(
+        (r) => `
           <tr>
             <td>${paperCell(r)}</td>
             <td><span class="tag tag-${esc(r.wechat_status)}">${esc(t(wcLabel[r.wechat_status] || "promoWcNot"))}</span></td>
@@ -744,9 +769,8 @@
             <td class="num">${r.mendeley ? K().fmtNum(r.mendeley) : "—"}</td>
             <td>${platformChips(r.platforms)}</td>
           </tr>`
-          )
-          .join("")
-      : `<tr><td colspan="5" class="promo-empty-row">${esc(t("promoTopEmpty"))}</td></tr>`;
+      )
+      .join("");
   }
 
   // ------------------------------------------------------------------ binding
@@ -761,6 +785,22 @@
         K().rerender();
       });
     });
+    const topPrev = $("#promo-top-prev");
+    const topNext = $("#promo-top-next");
+    if (topPrev) {
+      topPrev.addEventListener("click", () => {
+        if (st.topPage > 1) {
+          st.topPage -= 1;
+          if (st.platforms) renderTopTable(st.platforms);
+        }
+      });
+    }
+    if (topNext) {
+      topNext.addEventListener("click", () => {
+        st.topPage += 1;
+        if (st.platforms) renderTopTable(st.platforms);
+      });
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {

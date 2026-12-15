@@ -72,6 +72,16 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
             synced_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
+        CREATE TABLE IF NOT EXISTS impact_factor_core_cache (
+            journal_id INTEGER NOT NULL,
+            year INTEGER NOT NULL,
+            cites_all INTEGER NOT NULL DEFAULT 0,
+            cites_citable INTEGER NOT NULL DEFAULT 0,
+            citing_works_scanned INTEGER NOT NULL DEFAULT 0,
+            synced_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (journal_id, year)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_cit_count ON publication_citations(cited_by_count DESC);
         CREATE INDEX IF NOT EXISTS idx_cit_intl ON publication_citations(is_international, matched);
         CREATE INDEX IF NOT EXISTS idx_cit_snap_doi_date ON citation_snapshots(doi, snapshot_date DESC);
