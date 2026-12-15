@@ -1301,7 +1301,7 @@
 
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${view}`));
     updateHeroHeader();
-    renderActiveView();
+    return renderActiveView();
   }
 
   function syncGlobalFilterBarMode() {
@@ -4409,6 +4409,12 @@
       });
     });
 
+    // Weekly Brief: the queue list lives on the WeChat tab only
+    $("#btn-wb-open-wechat").addEventListener("click", async () => {
+      await switchView("wechat");
+      $("#table-wechat-queue")?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
     // Weekly Brief PDF export
     $("#btn-export-weekly-pdf").addEventListener("click", () => {
       const prevTitle = document.title;
@@ -5180,7 +5186,6 @@
         ...(data.cns_breakthroughs || []).map((c) => c.title),
         ...(data.cns_breakthroughs || []).map((c) => c.topic_name),
         ...(data.rising_papers || []).filter((p) => !p.chinese_title).map((p) => p.title),
-        ...(data.wechat_pending || []).filter((w) => !w.chinese_title).map((w) => w.title),
       ].filter(Boolean);
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
@@ -5301,33 +5306,14 @@
           .join("")
       : `<tr><td colspan="5" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyCns"))}</td></tr>`;
 
-    // 4. Editorial & WeChat Queue
-    $("#wb-sec-wechat-desc").textContent = t(
-      "wbSecWechatDescLive",
-      fmtNum(s.wechat_pending_count || 0),
-      fmtNum(s.recent_papers_7d_count || 0)
+    // 4. Editorial & WeChat Queue: counts only; the list itself is on the WeChat tab
+    const pendN = s.wechat_pending_count || 0;
+    $("#wb-wechat-line").innerHTML = t(
+      "wbWechatLine",
+      `<strong>${fmtNum(pendN)}</strong>`,
+      `<strong>${fmtNum(s.wechat_recent_unpromoted_count || 0)}</strong>`,
+      pendN
     );
-    const wBody = $("#table-wb-wechat tbody");
-    const wcList = data.wechat_pending || [];
-    wBody.innerHTML = wcList.length
-      ? wcList
-          .map((w) => {
-            const zhSub = w.chinese_title || (isZh && window.I18N.dyn(w.title) !== w.title ? window.I18N.dyn(w.title) : "");
-            return `
-              <tr>
-                <td><span class="journal-badge ${w.journal_code === "XINN" ? "flagship" : ""}">${esc(w.journal_code)}</span></td>
-                <td style="white-space:nowrap">Vol ${w.volume} Iss ${w.issue}</td>
-                <td style="white-space:nowrap">${esc(w.issue_date || "—")}</td>
-                <td>
-                  <div class="pub-title">${w.doi_url ? `<a href="${esc(w.doi_url)}" target="_blank" rel="noopener">${esc(w.title)}</a>` : esc(w.title)}</div>
-                  ${zhSub ? `<div class="pub-zh">${esc(zhSub)}</div>` : ""}
-                </td>
-                <td><span class="tag tag-${esc(w.wechat_status)}">${esc(w.wechat_raw || w.wechat_status)}</span></td>
-              </tr>
-            `;
-          })
-          .join("")
-      : `<tr><td colspan="5" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyWechat"))}</td></tr>`;
   }
 
   // Shared helpers for feature modules that render inside a dashboard view (e.g. js/promotion.js)

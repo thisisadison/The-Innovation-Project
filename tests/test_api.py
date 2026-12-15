@@ -98,7 +98,10 @@ def test_weekly_brief_endpoint(tmp_path: Path) -> None:
     assert "freshness" in data
     assert data["summary"]["total_catalog_papers"] == 2
     assert "recent_papers_7d_count" in data["summary"]
-    assert len(data["wechat_pending"]) == 2
+    # The brief carries counts only; the full queue lives on the WeChat tab
+    assert data["summary"]["wechat_pending_count"] == 2
+    assert "wechat_recent_unpromoted_count" in data["summary"]
+    assert "wechat_pending" not in data
     assert data["rising_window_meta"]["mode"] == "uninitialized"
     assert data["rising_papers"] == []
     assert isinstance(data["global_gaps"], list)

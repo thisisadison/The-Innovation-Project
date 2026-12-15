@@ -1401,6 +1401,15 @@ html, body {
   color: #ffffff;
 }
 
+/* Secondary citation column (e.g. Cited in 2026): same shape, outlined and lighter, so the ranked column keeps the solid pill */
+.cite-count-pill.soft {
+  padding: 2px 8px;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.05);
+  color: var(--blue-primary);
+  font-weight: 700;
+}
+
 .empty-sync-banner {
   background: linear-gradient(135deg, #eff5ff 0%, #ffffff 100%);
   border: 1px solid #bfd7fe;
@@ -2523,6 +2532,12 @@ html, body {
   color: #ffffff;
 }
 
+[data-theme="dark"] .cite-count-pill.soft {
+  border-color: rgba(96, 165, 250, 0.4);
+  background: rgba(37, 99, 235, 0.12);
+  color: #93c5fd;
+}
+
 [data-theme="dark"] .empty-sync-banner {
   background: #14171d;
   border-color: var(--border-strong);
@@ -2686,6 +2701,20 @@ html, body {
   margin-bottom: 18px;
 }
 
+/* Weekly Brief section 4: one summary line; the list itself is on the WeChat tab */
+.wb-queue-line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.wb-queue-line strong {
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 [data-theme="dark"] .print-masthead {
   background: linear-gradient(135deg, #0b162c 0%, #1d4ed8 100%);
   border: 1px solid #263450;
@@ -2709,6 +2738,7 @@ html, body {
   .topbar,
   .hero-banner,
   .weekly-brief-controls,
+  .wb-open-queue,
   .drawer-backdrop,
   .modal-backdrop,
   .ui-tooltip {

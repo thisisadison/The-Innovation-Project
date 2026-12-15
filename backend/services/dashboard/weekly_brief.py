@@ -103,6 +103,8 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             "global_gap_count": int(gap_summary.get("gap_count") or 0),
             "cns_recent_count": int(cns_recent.get("total") or 0),
             "wechat_pending_count": int(wc_summary.get("pending") or 0),
+            # Published in the last 30 days with no WeChat date (same list as the WeChat tab's "Recent Unpromoted (30d)")
+            "wechat_recent_unpromoted_count": len(wechat.get("recent_unpromoted") or []),
             "wechat_coverage_pct": float(wc_summary.get("rate_pct") or 0.0),
             "recent_papers_7d_count": int(recent_7d_total or 0),
             "recent_papers_30d_count": int(recent_30d_total or 0),
@@ -118,6 +120,5 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
         "global_window_meta": global_gaps.get("window_meta"),
         "cns_breakthroughs": cns_recent.get("items") or [],
         "cns_window_meta": cns_recent.get("window_meta"),
-        "wechat_pending": (wechat.get("pending_queue") or [])[:8],
         "recent_publications": recent_pubs,
     }
