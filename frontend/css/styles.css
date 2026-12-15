@@ -106,17 +106,20 @@ html, body {
   min-width: 0;
 }
 
+/* The journal's own mark (blue bar with the white bracket), kept at its real proportions */
 .brand-mark {
   width: 40px;
   height: 40px;
-  border-radius: 13px;
-  background: linear-gradient(145deg, #1e4fd8 0%, #0b2253 100%);
-  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(30, 79, 216, 0.26);
+}
+
+.brand-mark img {
+  display: block;
+  height: 40px;
+  width: auto;
 }
 
 .brand-text {
