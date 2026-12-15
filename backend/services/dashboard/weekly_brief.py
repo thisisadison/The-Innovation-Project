@@ -105,7 +105,7 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             "wechat_pending_count": int(wc_summary.get("pending") or 0),
             # Published in the last 30 days with no WeChat date (same list as the WeChat tab's "Recent Unpromoted (30d)")
             "wechat_recent_unpromoted_count": len(wechat.get("recent_unpromoted") or []),
-            "wechat_coverage_pct": float(wc_summary.get("rate_pct") or 0.0),
+            "wechat_coverage_pct": float(wc_summary.get("recorded_rate_pct") or 0.0),
             "recent_papers_7d_count": int(recent_7d_total or 0),
             "recent_papers_30d_count": int(recent_30d_total or 0),
         },

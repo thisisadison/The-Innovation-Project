@@ -292,3 +292,68 @@ def test_wechat_recent_unpromoted_30d_only(tmp_path: Path) -> None:
     # Blank cells are left out of the rate: 0 promoted out of the 1 paper with a WeChat entry
     assert (s["rate_pct"], s["recorded_rate_pct"]) == (0.0, 0.0)
     assert (wc["by_journal"][0]["blank"], wc["by_journal"][0]["total"]) == (2, 3)
+
+
+def test_wechat_rate_consistent_across_overview_journals_collections_wechat_and_brief(tmp_path: Path) -> None:
+    """Overview, Journal Scorecard, Collections, WeChat tab, and Weekly Brief use the exact same recorded-entry denominator."""
+    from backend.db.database import get_connection
+    from backend.services.dashboard.weekly_brief import get_weekly_brief
+    from backend.services.publications.analytics import (
+        DashboardFilter,
+        get_collections,
+        get_journal_comparison,
+        get_overview,
+        get_wechat_analytics,
+    )
+
+    db_path = tmp_path / "wechat_consistency.db"
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        cid = conn.execute(
+            "INSERT INTO virtual_collections (code, display_order, name_raw, name_en, name_zh) VALUES ('I', 1, 'I Life & Health', 'Life & Health', '生命健康')"
+        ).lastrowid
+        # 2 promoted, 1 explicit NA, 1 pending, 2 blank => 4 recorded, 2/4 = 50.0%
+        samples = [
+            (1, "Promoted 1", "promoted", "2026-01-05"),
+            (2, "Promoted 2", "promoted", "2026-01-06"),
+            (3, "Explicit NA", "not_promoted", "NA"),
+            (4, "Pending", "pending", "待推送"),
+            (5, "Blank 1", "not_promoted", ""),
+            (6, "Blank 2", "not_promoted", None),
+        ]
+        for row_idx, title, status, raw in samples:
+            pid = conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_raw, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, '2026-01-05', 2026, 1, 0,
+                          ?, ?, 'Article', 'Original Research', ?, ?, ?)
+                """,
+                (jid, row_idx, title, title, f"10.1016/j.xinn.2026.9{row_idx:04d}", raw, status),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO publication_collections (publication_id, collection_id, sheet_row, matched) VALUES (?, ?, ?, 1)",
+                (pid, cid, row_idx),
+            )
+
+        f = DashboardFilter()
+        ov = get_overview(conn, f)
+        jr = get_journal_comparison(conn, f)
+        cols = get_collections(conn, f)
+        wc = get_wechat_analytics(conn, f)
+        wb = get_weekly_brief(conn)
+
+        expected = 50.0
+        assert ov["kpis"]["wechat_rate_pct"] == expected
+        assert ov["kpis"]["wechat_blank_count"] == 2
+        assert jr["journals"][0]["wechat_rate_pct"] == expected
+        assert jr["journals"][0]["wechat_blank_count"] == 2
+        assert cols["collections"][0]["wechat_rate_pct"] == expected
+        assert wc["summary"]["recorded_rate_pct"] == expected
+        assert wc["by_journal"][0]["recorded_rate_pct"] == expected
+        assert wb["summary"]["wechat_coverage_pct"] == expected

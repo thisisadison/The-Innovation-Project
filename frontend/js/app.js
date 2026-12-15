@@ -1842,7 +1842,7 @@
     const sparkTotal = tr.annual.map((d) => d.total);
     const sparkJournals = tr.annual.map((d) => d.active_journals);
     const sparkResearch = cat.by_year.map((y) => y.pcts["Original Research"] || 0);
-    const sparkWechat = wc.by_year.map((y) => y.rate_pct || 0);
+    const sparkWechat = wc.by_year.map((y) => y.recorded_rate_pct || 0);
     const sparkSisterShare = tr.annual.map((d) => d.sister_share_pct || 0);
 
     const kpiContainer = $("#overview-kpis");

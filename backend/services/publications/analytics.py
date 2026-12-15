@@ -73,6 +73,11 @@ def _pct(part: int | float, total: int | float) -> float:
     return round((part / total) * 100.0, 1)
 
 
+def _is_wechat_blank(row: sqlite3.Row) -> bool:
+    """Blank Excel WeChat cell means not yet recorded (unknown), not explicitly unpromoted."""
+    return row["wechat_status"] == "not_promoted" and not (row["wechat_raw"] or "").strip()
+
+
 def _median_or_none(values: list[int | float]) -> float | None:
     if not values:
         return None
@@ -164,7 +169,7 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
         f"""
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code, j.is_flagship,
                p.volume, p.issue, p.issue_year, p.issue_month, p.is_planned, p.is_embargo,
-               p.category, p.macro_category, p.wechat_status, p.wechat_lag_days
+               p.category, p.macro_category, p.wechat_raw, p.wechat_status, p.wechat_lag_days
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
         {where_sql}
@@ -187,6 +192,8 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
 
     wc_promoted = sum(1 for r in rows if r["wechat_status"] == "promoted")
     wc_pending = sum(1 for r in rows if r["wechat_status"] == "pending")
+    wc_blank = sum(1 for r in rows if _is_wechat_blank(r))
+    wc_recorded = total - wc_blank
     wc_lags = [r["wechat_lag_days"] for r in rows if r["wechat_lag_days"] is not None]
 
     # YoY growth between latest two years in current filter
@@ -259,7 +266,9 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
             "news_pct": _pct(news_features, total),
             "wechat_promoted_count": wc_promoted,
             "wechat_pending_count": wc_pending,
-            "wechat_rate_pct": _pct(wc_promoted, total),
+            "wechat_recorded_count": wc_recorded,
+            "wechat_blank_count": wc_blank,
+            "wechat_rate_pct": _pct(wc_promoted, wc_recorded),
             "wechat_median_lag_days": _median_or_none(wc_lags),
             "virtual_collections_count": vc_total,
             "multi_collection_count": multi_vc_count,
@@ -284,7 +293,7 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code,
                j.display_order, j.is_flagship, j.launch_date, j.launch_year,
                p.volume, p.issue, p.issue_date, p.issue_year, p.is_planned,
-               p.macro_category, p.category, p.wechat_status, p.wechat_lag_days
+               p.macro_category, p.category, p.wechat_raw, p.wechat_status, p.wechat_lag_days
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
         {where_sql}
@@ -331,6 +340,8 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
         news = sum(1 for r in j_rows if r["macro_category"] == "News & Features")
         wc_prom = sum(1 for r in j_rows if r["wechat_status"] == "promoted")
         wc_pend = sum(1 for r in j_rows if r["wechat_status"] == "pending")
+        wc_blank = sum(1 for r in j_rows if _is_wechat_blank(r))
+        wc_recorded = n - wc_blank
         lags = [r["wechat_lag_days"] for r in j_rows if r["wechat_lag_days"] is not None]
         multi_vc = sum(1 for r in j_rows if vc_counts.get(r["id"], 0) >= 2)
         non_planned_dates = [r["issue_date"] for r in j_rows if r["issue_date"] and not r["is_planned"]]
@@ -367,7 +378,9 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
                 "news_pct": _pct(news, n),
                 "wechat_promoted_count": wc_prom,
                 "wechat_pending_count": wc_pend,
-                "wechat_rate_pct": _pct(wc_prom, n),
+                "wechat_recorded_count": wc_recorded,
+                "wechat_blank_count": wc_blank,
+                "wechat_rate_pct": _pct(wc_prom, wc_recorded),
                 "median_wechat_lag": _median_or_none(lags),
                 "multi_vc_pct": _pct(multi_vc, n),
                 "yoy_growth_pct": yoy_pct,
@@ -579,7 +592,7 @@ def get_collections(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, A
     pub_rows = conn.execute(
         f"""
         SELECT p.id, p.journal_code, p.journal_name, j.display_order, j.is_flagship,
-               p.disciplines_json, p.wechat_status
+               p.disciplines_json, p.wechat_raw, p.wechat_status
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
         {where_sql}
@@ -620,6 +633,7 @@ def get_collections(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, A
         n = len(pids)
         flag = sum(1 for pid in pids if pub_map[pid]["is_flagship"] == 1)
         wc = sum(1 for pid in pids if pub_map[pid]["wechat_status"] == "promoted")
+        wc_blank = sum(1 for pid in pids if _is_wechat_blank(pub_map[pid]))
         collections_summary.append(
             {
                 "id": v["id"],
@@ -629,7 +643,7 @@ def get_collections(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, A
                 "count": n,
                 "flagship_count": flag,
                 "sister_count": n - flag,
-                "wechat_rate_pct": _pct(wc, n),
+                "wechat_rate_pct": _pct(wc, n - wc_blank),
             }
         )
 
@@ -715,12 +729,7 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
     promoted = sum(1 for r in rows if r["wechat_status"] == "promoted")
     pending = sum(1 for r in rows if r["wechat_status"] == "pending")
     not_promoted = total - promoted - pending
-    # "Not promoted" covers two different things: an explicit NA, "/" or 无, and a blank cell where nothing was
-    # recorded yet (mostly the newest papers)
-    def is_blank(r: sqlite3.Row) -> bool:
-        return r["wechat_status"] == "not_promoted" and not (r["wechat_raw"] or "").strip()
-
-    blank = sum(1 for r in rows if is_blank(r))
+    blank = sum(1 for r in rows if _is_wechat_blank(r))
     lags = [r["wechat_lag_days"] for r in rows if r["wechat_lag_days"] is not None]
     within_7d = sum(1 for lg in lags if lg <= 7)
 
@@ -765,7 +774,7 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
         )
         s["total"] += 1
         s[r["wechat_status"]] += 1
-        s["blank"] += is_blank(r)
+        s["blank"] += _is_wechat_blank(r)
         if r["wechat_lag_days"] is not None:
             s["lags"].append(r["wechat_lag_days"])
 
@@ -793,12 +802,12 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
     yr_stats: dict[int, dict[str, int]] = defaultdict(lambda: {"total": 0, "promoted": 0, "pending": 0, "blank": 0})
     for r in rows:
         cat_stats[r["category"]]["total"] += 1
-        cat_stats[r["category"]]["blank"] += is_blank(r)
+        cat_stats[r["category"]]["blank"] += _is_wechat_blank(r)
         if r["wechat_status"] in ("promoted", "pending"):
             cat_stats[r["category"]][r["wechat_status"]] += 1
         if r["issue_year"] is not None:
             yr_stats[r["issue_year"]]["total"] += 1
-            yr_stats[r["issue_year"]]["blank"] += is_blank(r)
+            yr_stats[r["issue_year"]]["blank"] += _is_wechat_blank(r)
             if r["wechat_status"] in ("promoted", "pending"):
                 yr_stats[r["issue_year"]][r["wechat_status"]] += 1
 
