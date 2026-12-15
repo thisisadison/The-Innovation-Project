@@ -13,10 +13,10 @@
  },
  "overall_band": "low",
  "reference_count": 10,
- "baseline_version": "pmc-20261211",
+ "baseline_version": "pmc-20261215",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+  "encoder": "ai-detector-sci-v1-modernbert"
  },
  "sections": [
   {
@@ -32,7 +32,7 @@
    "words": 286,
    "scored": true,
    "chunks": 1,
-   "score": 0.005,
+   "score": 0.0129,
    "band": "low"
   },
   {
@@ -40,7 +40,7 @@
    "words": 683,
    "scored": true,
    "chunks": 2,
-   "score": 0.0482,
+   "score": 0.021,
    "band": "low"
   },
   {

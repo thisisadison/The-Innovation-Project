@@ -24,6 +24,9 @@ Steps
      not papers); leave-one-generator-out with refit and recalibration; reliability table.
   6. Baseline JSON in backend/services/ai_detection/baselines/<version>.json (numbers only, no text) and, with
      --install, rows in aid_baselines.
+
+For our own encoder (trained on the fit papers) run it as build_calib_set.py says: --encoder sci-v1 --cal-splits calib,
+so that the fusion and the thresholds only use papers the encoder has never seen.
 """
 
 from __future__ import annotations
@@ -58,10 +61,10 @@ EVAL_DIR = PROJECT_ROOT / "data" / "ai_detection" / "eval"
 
 
 # --------------------------------------------------------------------------------------------------------- loading
-def load(dev: Path, cache_dir: Path) -> list[dict]:
+def load(dev: Path, cache_dir: Path, encoder: str = "fakespot") -> list[dict]:
     rows = [json.loads(line) for line in dev.read_text(encoding="utf-8").splitlines() if line.strip()]
     caches = {}
-    for system, prefix in (("stylometry", "stylometry"), ("fakespot", "encoder"), ("binoculars", "binoculars")):
+    for system, prefix in (("stylometry", "stylometry"), (encoder, "encoder"), ("binoculars", "binoculars")):
         path = cache_dir / f"{system}.jsonl"
         caches[prefix] = {}
         if path.exists():
@@ -202,13 +205,20 @@ def main() -> None:
     ap.add_argument("--dev", type=Path, default=DEVSETS / "eval_v1.jsonl")
     ap.add_argument("--sections", type=Path, default=DEVSETS / "pmc_sections_v1.jsonl")
     ap.add_argument("--variant", default="encoder+stylometry", choices=list(VARIANTS))
+    ap.add_argument("--encoder", default="fakespot", help="run_eval.py system name of the encoder (e.g. sci-v1)")
+    ap.add_argument("--cal-splits", default="fit,calib",
+                    help="Papers that set the thresholds. Use 'calib' for an encoder trained on the fit papers")
     ap.add_argument("--l2", type=float, default=1.0)
     ap.add_argument("--version", default=f"pmc-{date.today():%Y%m%d}")
+    ap.add_argument("--no-write", action="store_true", help="Only report; do not save a baseline")
     ap.add_argument("--install", action="store_true", help="Write the baseline into aid_baselines (active)")
     ap.add_argument("--db", type=Path, default=None)
     args = ap.parse_args()
-    rows = load(args.dev, EVAL_DIR / args.dev.stem)
-    sec_rows = load(args.sections, EVAL_DIR / args.sections.stem)
+    rows = load(args.dev, EVAL_DIR / args.dev.stem, args.encoder)
+    sec_rows = load(args.sections, EVAL_DIR / args.sections.stem, args.encoder)
+    cal_splits = tuple(args.cal_splits.split(","))
+    if cal_splits == ("calib",):  # the fit papers trained the encoder: leave them out completely
+        sec_rows = [r for r in sec_rows if r["split"] != "fit"]
     report: dict = {"version": args.version, "variant": args.variant, "calibration_level": "paper",
                     "targets": TARGETS, "variants": {}}
 
@@ -244,12 +254,14 @@ def main() -> None:
 
     sections = section_scores(sec_rows, model)
     missing = sum(1 for r in sec_rows if not has(r, feats))
-    cal = [s for s in sections if s["split"] in ("fit", "calib")]
+    cal = [s for s in sections if s["split"] in cal_splits]
     test = [s for s in sections if s["split"] == "test"]
-    a_leak = auroc([1 if s["split"] == "fit" else 0 for s in cal], [s["score"] for s in cal])
+    both = {s["split"] for s in cal} == {"fit", "calib"}
+    a_leak = auroc([1 if s["split"] == "fit" else 0 for s in cal], [s["score"] for s in cal]) if both else None
     print(f"   {len(sec_rows)} PMC chunks ({missing} unscorable), {len(sections)} sections, "
           f"{len({s['paper'] for s in sections})} papers")
-    print(f"   fit-vs-calib papers, section scores: AUROC {a_leak:.3f} (0.5 = the fit papers score like unseen ones)")
+    if both:
+        print(f"   fit-vs-calib papers, section scores: AUROC {a_leak:.3f} (0.5 = the fit papers score like unseen ones)")
     report["fit_vs_calib_auroc"] = a_leak
 
     # 3. Paper-level calibration
@@ -258,7 +270,7 @@ def main() -> None:
     report["section_quantile"] = qs
     k_m, n_cal, _ = papers_flagged(cal, level_th(th, "moderate"))
     k_e, _, _ = papers_flagged(cal, level_th(th, "elevated"))
-    print(f"\n== thresholds (fit + calib papers, n={n_cal}): per-section quantile Moderate {qs['moderate']:.4f}, "
+    print(f"\n== thresholds ({args.cal_splits} papers, n={n_cal}): per-section quantile Moderate {qs['moderate']:.4f}, "
           f"Elevated {qs['elevated']:.4f}; papers flagged {fmt(k_m, n_cal)} / {fmt(k_e, n_cal)}")
     n_type: dict[str, int] = defaultdict(int)
     for s in cal:
@@ -334,12 +346,13 @@ def main() -> None:
 
     print("\n== leave-one-generator-out (refit without it, recalibrate on papers, score the held-out generator)")
     report["logo"] = {}
-    gens = sorted({r["generator"] for r in usable if r["label"] == 1 and r["source"] in ("ai_polish", "ai_ga")})
+    gens = sorted({r["generator"] for r in usable if r["label"] == 1 and r["split"] == "fit"
+                   and r["source"] in ("ai_polish", "ai_ga", "gen")})
     for g in gens:
         fr_g = [r for r in fr if r["generator"] != g]
         m_g = fusion.fit([r["raw"] for r in fr_g], [r["label"] for r in fr_g], feats, l2=args.l2)
         sc_g = {r["id"]: m_g.predict(r["raw"]) for r in usable}
-        th_g, _ = calibrate([s for s in section_scores(sec_rows, m_g) if s["split"] in ("fit", "calib")])
+        th_g, _ = calibrate([s for s in section_scores(sec_rows, m_g) if s["split"] in cal_splits])
         held = [r for r in ai_test if r["generator"] == g]
         mm, n = chunk_recall(held, sc_g, th_g, "moderate")
         ee, _ = chunk_recall(held, sc_g, th_g, "elevated")
@@ -370,7 +383,7 @@ def main() -> None:
     for feat in feats:
         det = feat.split(".")[0]
         if det == "encoder":
-            det_versions["encoder"] = SYSTEMS["fakespot"][1]["encoder_model"]
+            det_versions["encoder"] = SYSTEMS[args.encoder][1]["encoder_model"]
         elif det == "binoculars":
             det_versions["binoculars"] = build_detector("binoculars").version
         elif det == "stylometry":
@@ -399,6 +412,9 @@ def main() -> None:
                            "test_section_fpr": report["test"]["sections"].get(sec)},
             "stats": {"fusion": model.to_dict(), "stylometry": priors.get(sec) or priors["all"]},
         })
+    if args.no_write:
+        print("\n(--no-write: baseline not saved)")
+        return
     out_json = PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / f"{args.version}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps({"version": args.version, "rows": baseline_rows}, indent=1), encoding="utf-8")

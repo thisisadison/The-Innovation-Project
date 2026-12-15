@@ -13,6 +13,12 @@ from pathlib import Path
 
 from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 
+# Our own classifier: ModernBERT-base fine-tuned on scientific manuscripts (scripts/ai_detection/train_classifier.py).
+# Its ~0.6 GB folder, models/<this name>/, is not in git and not on the Hugging Face hub: copy it to each machine.
+# To go back to the previous public encoder, set AI_ENCODER_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1 and
+# activate the baseline fitted for it (pmc-20261211).
+OWN_ENCODER = "ai-detector-sci-v1-modernbert"
+
 # Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA, 32 GB) with a ~6 GB model footprint;
 # "laptop-large" uses the bigger Binoculars pair on the same machine when it has 32 GB RAM.
 PROFILES: dict[str, dict[str, str]] = {
@@ -22,7 +28,7 @@ PROFILES: dict[str, dict[str, str]] = {
         # not improve the fused score (0.979 with vs 0.981 without), while costing ~90% of the runtime per paper.
         # Enable it with AI_DETECTORS=stylometry,encoder,binoculars (the calibrated fusion then ignores it).
         "AI_DETECTORS": "stylometry,encoder",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         # int8 measured on a Ryzen laptop: 3.7 s vs 6.4 s per 8k-word paper but +0.5 GB RAM; Binoculars dominates the
         # time (~89 s), so the float32 encoder is the better trade.
         "AI_ENCODER_INT8": "0",
@@ -38,7 +44,7 @@ PROFILES: dict[str, dict[str, str]] = {
     "laptop-large": {
         "AI_DEVICE": "cpu",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         "AI_ENCODER_INT8": "1",
         "AI_BINOCULARS_OBSERVER": "Qwen/Qwen2.5-1.5B",
         "AI_BINOCULARS_PERFORMER": "Qwen/Qwen2.5-1.5B-Instruct",
@@ -49,7 +55,7 @@ PROFILES: dict[str, dict[str, str]] = {
     "cloud-gpu": {
         "AI_DEVICE": "cuda",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         "AI_ENCODER_INT8": "0",
         "AI_BINOCULARS_OBSERVER": "tiiuae/falcon-7b",
         "AI_BINOCULARS_PERFORMER": "tiiuae/falcon-7b-instruct",

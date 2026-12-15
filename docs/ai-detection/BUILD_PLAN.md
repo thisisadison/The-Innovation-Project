@@ -328,6 +328,48 @@ Build in this order, testing each step before the next:
   limit, and it also misses current models writing naturally (GPTZero spot check). Next: our own classifier trained
   on current AI text (steps B and C); see `scripts/ai_detection/generate_ai_set.py`.
 
+### Steps B/C: our own encoder ✅ (model `ai-detector-sci-v1-modernbert`, baseline `pmc-20261215`)
+**Why.** The public encoder (fakespot) caught none of 20 passages written or edited by Claude.
+
+**Model.** ModernBERT-base fine-tuned on 39,643 passages (about half human, half AI): PMC fit papers, passages written
+from those same papers by 6 open models (write / continue / polish / rewrite), and part of RAID. Surface cues alone
+(citations, digits, length) reach only AUROC 0.616 on it. DeBERTa-v3-base was trained too: 88.5% vs 89.4% validation
+recall at 1% false positives, and 25% slower on CPU.
+
+**Calibration.** Fusion and thresholds use only the 681 *calib* papers, because the encoder was trained on the fit
+papers (`build_calib_set.py`, `fit_calibration.py --encoder sci-v1 --cal-splits calib`). The score is the encoder alone:
+adding stylometry caught no more ChatGPT/Claude passages (19/39 either way), raised human papers flagged from 4.5% to
+4.9%, and left 320 chunks unscorable. Stylometry is still shown as context.
+
+| Held-out results, thresholds at 5% / 1% of papers | fakespot (`pmc-20261211`) | own encoder (`pmc-20261215`) |
+|---|---|---|
+| Human test papers flagged Moderate or higher / Elevated (n=696) | 5.3% / 1.9% | **4.5% / 1.1%** |
+| ... non-native / native-English authors, Moderate or higher | 6.2% / 3.7% | 4.5% / 2.4% (p = 0.55) |
+| ChatGPT passages flagged (n=19) | 11 | **14** (GPTZero 15) |
+| Claude passages flagged (n=20) | 0 | **5** (GPTZero 12) |
+| Both together (n=39) | 11 | **19** (GPTZero 27) |
+| AI_Polish (n=638) | 79.2% | **89.8%** |
+| APT-Eval, all degrees of AI polish / major polish | 7.8% / 37.5% | **21.0% / 67.8%** |
+| GPT-3 abstracts (AI-GA, n=250) | **90.0%** | 13.2% |
+| Mistral / Yi passages, models never trained on | not run | 92.4% / 94.4% |
+| Stage 6: human articles flagged (37 PDFs) | 3 | **1** |
+| Stage 6: PDF and JATS XML versions get the same band | - | 28/28 |
+
+Scoring takes 5-12 s per paper on the development laptop's CPU, with no network access; peak server memory 1.2 GB.
+
+**Known limits**
+- **Claude:** 5 of 20 caught, 4 of 8 when written from scratch. Polished or rewritten ChatGPT/Claude text: 7 of 23.
+- **GPT-3 (2020-22) text** is mostly missed; the old encoder caught it.
+- **One short section can flag a paper:** the one human article flagged in stage 6 (PMC8842433) is Elevated because of a
+  single 200-word Results passage.
+- The 39 ChatGPT/Claude passages are a small sample, and GPTZero was only run on AI text, so its false-positive rate on
+  our papers is not known. They must stay out of training and threshold setting.
+
+**Deploying.** The model is not in git or on a hub: copy `models/ai-detector-sci-v1-modernbert/` (~0.6 GB, without its
+`checkpoint/` folder) to each machine. Without it the encoder is reported as unavailable and bands are provisional. A
+database that already holds an older baseline needs the new one activated (`fit_calibration.py ... --install`).
+- [ ] Measure speed on the V14
+
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor
 (e.g. GPTZero's API) inside our pipeline?

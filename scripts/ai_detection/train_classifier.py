@@ -127,7 +127,10 @@ def main() -> None:
     src = ckpt if args.resume and ckpt.exists() else args.base
     tok = AutoTokenizer.from_pretrained(src)
     model = AutoModelForSequenceClassification.from_pretrained(
-        src, num_labels=2, id2label={0: "human", 1: "ai"}, label2id={"human": 0, "ai": 1}).to(dev)
+        src, num_labels=2, id2label={0: "human", 1: "ai"}, label2id={"human": 0, "ai": 1},
+        dtype=torch.float32,  # DeBERTa's checkpoint is fp16; training on fp16 weights is unstable
+        use_kernels=False,  # hub kernels call Hugging Face at every eval()/train(): a network drop kills the run
+    ).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     steps_per_epoch = len(train) // (args.batch * args.accum)
     total = int(steps_per_epoch * args.epochs)
@@ -144,12 +147,19 @@ def main() -> None:
 
     def evaluate() -> dict:
         model.eval()
-        scores = []
+        scores = [0.0] * len(val_text)
+        by_len = sorted(range(len(val_text)), key=lambda i: len(val_text[i]))  # little padding: faster, less memory
+        if dev.startswith("cuda"):
+            torch.cuda.empty_cache()
         with torch.inference_mode(), torch.autocast(dev.split(":")[0], dtype=torch.bfloat16):
-            for i in range(0, len(val_text), 64):
-                enc = tok(val_text[i: i + 64], return_tensors="pt", padding=True, truncation=True,
+            for i in range(0, len(by_len), 16):  # 64 spills out of 8 GB
+                idx = by_len[i: i + 16]
+                enc = tok([val_text[j] for j in idx], return_tensors="pt", padding=True, truncation=True,
                           max_length=args.max_len).to(dev)
-                scores += torch.softmax(model(**enc).logits.float(), -1)[:, 1].tolist()
+                for j, p_ai in zip(idx, torch.softmax(model(**enc).logits.float(), -1)[:, 1].tolist()):
+                    scores[j] = p_ai
+        if dev.startswith("cuda"):
+            torch.cuda.empty_cache()
         model.train()
         return metrics([r["label"] for r in val], scores, [r["generator"] for r in val])
 
@@ -164,6 +174,7 @@ def main() -> None:
 
     model.train()
     t0, loss_sum, n_loss = time.time(), 0.0, 0
+    start = state["step"]
     order: list[int] = []
     while state["step"] < total:
         if len(order) < args.batch * args.accum:
@@ -187,7 +198,7 @@ def main() -> None:
         if state["step"] % 50 == 0:
             el = time.time() - t0
             print(f"  step {state['step']}/{total}  loss {loss_sum / n_loss:.4f}  "
-                  f"{el / 60:.0f} min  ~{(total - state['step']) * el / state['step'] / 3600:.1f} h left", flush=True)
+                  f"{el / 60:.0f} min  ~{(total - state['step']) * el / (state['step'] - start) / 3600:.1f} h left", flush=True)
             loss_sum, n_loss = 0.0, 0
         if state["step"] % args.eval_every == 0 or state["step"] == total:
             m = evaluate()
