@@ -3087,36 +3087,3 @@ html, body {
   color: var(--primary);
 }
 
-.x-roadmap-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 8px;
-}
-
-.x-roadmap-item {
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-blue);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.x-roadmap-item strong {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--navy);
-}
-
-.x-roadmap-item p {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
-@media (max-width: 960px) {
-  .x-roadmap-grid {
-    grid-template-columns: 1fr;
-  }
-}
-

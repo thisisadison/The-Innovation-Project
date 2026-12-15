@@ -1206,7 +1206,11 @@
                 <div class="card-header">
                   <div>
                     <h2 class="card-title" data-i18n="xCardCadenceTitle">Posting Cadence Efficiency</h2>
-                    <p class="card-desc" data-i18n="xCardCadenceDesc">Median daily impressions vs. median impressions per post grouped by daily post volume</p>
+                    <p class="card-desc" data-i18n="xCardCadenceDesc">Daily impressions vs. impressions per post grouped by daily post volume (toggle Median / Average)</p>
+                  </div>
+                  <div class="segmented" id="x-cadence-stat-toggle">
+                    <button type="button" class="seg-btn active" data-stat="median" data-i18n="xSegMedian">Median</button>
+                    <button type="button" class="seg-btn" data-stat="avg" data-i18n="xSegAverage">Average</button>
                   </div>
                 </div>
                 <div class="chart-box" id="chart-x-cadence"></div>
@@ -1261,29 +1265,6 @@
                 <button type="button" class="btn btn-ghost btn-sm" id="x-posts-prev" data-i18n="btnPrev">← Prev</button>
                 <span id="x-posts-page-info">—</span>
                 <button type="button" class="btn btn-ghost btn-sm" id="x-posts-next" data-i18n="btnNext">Next →</button>
-              </div>
-            </div>
-
-            <div class="card card-elevated x-roadmap-card" id="x-api-roadmap">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="xRoadmapTitle">What X API v2 Unlocks Next (~$10–$20 Prepaid Credit)</h2>
-                  <p class="card-desc" id="x-roadmap-desc"></p>
-                </div>
-              </div>
-              <div class="x-roadmap-grid">
-                <div class="x-roadmap-item">
-                  <strong data-i18n="xRmTagTitle">1. Complete Hashtag &amp; Global Trend Tracking</strong>
-                  <p data-i18n="xRmTagDesc">X's CSV cuts long posts around 280 chars — stripping trailing #hashtags even on top-performing posts. API v2 returns full untruncated text plus 7-day global hashtag counts ($0.005/query).</p>
-                </div>
-                <div class="x-roadmap-item">
-                  <strong data-i18n="xRmDoiTitle">2. Full Journal &amp; DOI-to-Citation Attribution</strong>
-                  <p data-i18n="xRmDoiDesc">Shortened doi.org/… links in CSV cannot safely link back to individual papers or journals. API v2 expands full URLs so X reach can be paired directly with OpenAlex citations.</p>
-                </div>
-                <div class="x-roadmap-item">
-                  <strong data-i18n="xRmAutoTitle">3. Zero-Touch Daily Sync &amp; Sister Accounts</strong>
-                  <p data-i18n="xRmAutoDesc">Replaces manual CSV exports and automatically monitors sister handles (@Innov_Medicine, @Innov_Geosci, etc.) inside the existing SQLite schema.</p>
-                </div>
               </div>
             </div>
           </div>

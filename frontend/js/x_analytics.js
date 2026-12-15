@@ -45,7 +45,9 @@
       xSegReachPosts: "Reach & Posts",
       xSegFollowers: "Follower Growth",
       xCardCadenceTitle: "Posting Cadence Efficiency",
-      xCardCadenceDesc: "Median daily impressions vs. median impressions per post grouped by daily post volume",
+      xCardCadenceDesc: "Daily impressions vs. impressions per post grouped by daily post volume (toggle Median / Average)",
+      xSegMedian: "Median",
+      xSegAverage: "Average",
       xCardWeekdayTitle: "Day-of-Week Performance (Mon–Sun)",
       xCardWeekdayDesc: "Median daily impressions and engagement rate % by day of week",
       xSeriesDailyImpr: "Daily Impressions",
@@ -55,6 +57,12 @@
       xSeriesUnfollows: "Unfollows",
       xSeriesMedDailyImpr: "Median Daily Views",
       xSeriesMedPerPost: "Median Views / Post",
+      xSeriesAvgDailyImpr: "Avg Daily Views",
+      xSeriesAvgPerPost: "Avg Views / Post",
+      xTipDaily: "Daily Views",
+      xTipPerPost: "Views / Post",
+      xTipMed: "Median",
+      xTipAvg: "Avg",
       xSeriesMedEngRate: "Median Eng. Rate %",
       xAxisDay: "Date",
       xAxisDailyPosts: "Posts / Day",
@@ -85,21 +93,6 @@
       xTagTruncated: "CSV truncated",
       xTagTruncatedTip: "X's CSV cuts long post text around 280 chars; trailing hashtags/DOI may be clipped.",
       xEmptyPosts: "No X posts in this window — upload Content CSV or widen the date filter.",
-
-      xRoadmapTitle: "What X API v2 Unlocks Next (~$10–$20 Prepaid Credit)",
-      xRoadmapDesc: (truncN, totalN) =>
-        truncN > 0
-          ? `Notice: ${truncN} of ${totalN} Content posts in this window appear truncated by X's CSV export (~280-char cutoff). Items below are intentionally excluded until X API v2 is connected so zero incomplete rankings are shown.`
-          : "Items below require full untruncated API access and are intentionally excluded from CSV mode to preserve 100% metric accuracy.",
-      xRmTagTitle: "1. Complete Hashtag & Global Trend Tracking",
-      xRmTagDesc:
-        "X's CSV cuts long posts around 280 chars — stripping trailing #hashtags even on top-performing posts. API v2 returns full untruncated text plus 7-day global hashtag counts ($0.005/query).",
-      xRmDoiTitle: "2. Full Journal & DOI-to-Citation Attribution",
-      xRmDoiDesc:
-        "Shortened doi.org/… links in CSV cannot safely link back to individual papers or journals. API v2 expands full URLs so X reach can be paired directly with OpenAlex citations.",
-      xRmAutoTitle: "3. Zero-Touch Daily Sync & Sister Accounts",
-      xRmAutoDesc:
-        "Replaces manual CSV exports and automatically monitors sister handles (@Innov_Medicine, @Innov_Geosci, etc.) inside the existing SQLite schema.",
     },
     zh: {
       subtabPromoX: "X (Twitter)",
@@ -139,7 +132,9 @@
       xSegReachPosts: "曝光与发帖量",
       xSegFollowers: "关注增长",
       xCardCadenceTitle: "每日发帖频率与单帖效率",
-      xCardCadenceDesc: "按日均发帖量分组，对比总曝光中位数与篇均曝光中位数",
+      xCardCadenceDesc: "按日均发帖量分组，对比日曝光与篇均曝光（可切换中位数 / 平均值）",
+      xSegMedian: "中位数",
+      xSegAverage: "平均值",
       xCardWeekdayTitle: "星期分布表现（周一至周日）",
       xCardWeekdayDesc: "按星期统计每日曝光中位数与互动率中位数",
       xSeriesDailyImpr: "日曝光量",
@@ -149,6 +144,12 @@
       xSeriesUnfollows: "取消关注",
       xSeriesMedDailyImpr: "日曝光中位数",
       xSeriesMedPerPost: "篇均曝光中位数",
+      xSeriesAvgDailyImpr: "日曝光平均值",
+      xSeriesAvgPerPost: "篇均曝光平均值",
+      xTipDaily: "日曝光",
+      xTipPerPost: "篇均曝光",
+      xTipMed: "中位数",
+      xTipAvg: "平均",
       xSeriesMedEngRate: "互动率中位数 %",
       xAxisDay: "日期",
       xAxisDailyPosts: "单日发帖数",
@@ -179,21 +180,6 @@
       xTagTruncated: "CSV 截断",
       xTagTruncatedTip: "X 导出的 CSV 会在约 280 字符处截断长帖正文，末尾 #标签 或 DOI 可能被裁剪。",
       xEmptyPosts: "当前时间范围暂无帖子明细 — 请上传 Content CSV 或放宽日期筛选。",
-
-      xRoadmapTitle: "接入 X API v2 后可解锁的能力（约 $10–$20 预付额度）",
-      xRoadmapDesc: (truncN, totalN) =>
-        truncN > 0
-          ? `实测提示：当前窗口 ${totalN} 条帖子中有 ${truncN} 条被 CSV 截断（约 280 字符上限）。为保证数据绝对准确，以下需完整文本或全局接口的功能暂不基于残缺 CSV 硬算。`
-          : "以下功能依赖完整未截断正文与 X 全局接口，暂不在 CSV 模式下强行推算，以确保全部指标 100% 严谨可靠。",
-      xRmTagTitle: "1. 完整 #标签排名与全站热度追踪",
-      xRmTagDesc:
-        "X CSV 会在 280 字符处截断长帖正文，导致末尾 #标签 丢失；API v2 可获取完整正文及全球 7 天标签趋势计数（约 $0.005/次查询）。",
-      xRmDoiTitle: "2. 完整期刊归因与 DOI → 引文打通",
-      xRmDoiDesc:
-        "CSV 中被截断的 doi.org/… 短链无法安全关联单篇论文与子刊；API v2 返回完整展开链接，可直接串联 OpenAlex 引文效果。",
-      xRmAutoTitle: "3. 自动每日同步与子刊矩阵监控",
-      xRmAutoDesc:
-        "替代手动导出上传，并可直接纳入 @Innov_Medicine、@Innov_Geosci 等子刊矩阵账号，无缝沿用现有 SQLite 表结构。",
     },
   });
 
@@ -206,6 +192,7 @@
     page: 1,
     pageSize: 20,
     timelineMode: "reach",
+    cadenceStat: "median",
     data: null,
     bound: false,
   };
@@ -391,6 +378,7 @@
     const rows = data.cadence_buckets || [];
     const P = K().PALETTE;
     const splitLine = { lineStyle: { color: "#EEF3FA" } };
+    const isAvg = st.cadenceStat === "avg";
 
     if (!rows.length) {
       K()
@@ -399,6 +387,9 @@
       return;
     }
 
+    const dailyName = t(isAvg ? "xSeriesAvgDailyImpr" : "xSeriesMedDailyImpr");
+    const perPostName = t(isAvg ? "xSeriesAvgPerPost" : "xSeriesMedPerPost");
+
     K()
       .getChart("chart-x-cadence")
       .setOption(
@@ -406,9 +397,24 @@
           tooltip: {
             trigger: "axis",
             axisPointer: { type: "shadow" },
+            formatter: (params) => {
+              const first = Array.isArray(params) ? params[0] : params;
+              if (!first) return "";
+              const r = rows[first.dataIndex];
+              if (!r) return "";
+              const hasPerPost = r.median_per_post !== null && r.median_per_post !== undefined;
+              const perPostLine = hasPerPost
+                ? `${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_per_post)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_per_post)}</strong>`
+                : "—";
+              return [
+                `<div style="font-weight:600;margin-bottom:4px">${esc(first.axisValue)}</div>`,
+                `<div>${esc(t("xTipDaily"))}: ${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_impressions)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_impressions)}</strong></div>`,
+                `<div>${esc(t("xTipPerPost"))}: ${perPostLine}</div>`,
+              ].join("");
+            },
           },
           legend: { bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
-          toolbox: K().toolboxSave("x_posting_cadence"),
+          toolbox: K().toolboxSave(`x_posting_cadence_${st.cadenceStat}`),
           graphic: [],
           grid: { top: 32, left: 56, right: 52, bottom: 64 },
           xAxis: {
@@ -420,25 +426,25 @@
           },
           yAxis: [
             { type: "value", name: t("xAxisImpressions"), splitLine, axisLabel: { color: "#6C7D99" } },
-            { type: "value", name: t("xSeriesMedPerPost"), position: "right", splitLine: { show: false }, axisLabel: { color: "#6C7D99" } },
+            { type: "value", name: perPostName, position: "right", splitLine: { show: false }, axisLabel: { color: "#6C7D99" } },
           ],
           series: [
             {
-              name: t("xSeriesMedDailyImpr"),
+              name: dailyName,
               type: "bar",
               yAxisIndex: 0,
               barMaxWidth: 28,
               itemStyle: { color: P.electric, borderRadius: [5, 5, 0, 0] },
-              data: rows.map((r) => r.median_impressions ?? 0),
+              data: rows.map((r) => (isAvg ? r.avg_impressions : r.median_impressions) ?? 0),
             },
             {
-              name: t("xSeriesMedPerPost"),
+              name: perPostName,
               type: "line",
               yAxisIndex: 1,
               symbolSize: 8,
               lineStyle: { width: 2.5, color: P.navy },
               itemStyle: { color: P.navy },
-              data: rows.map((r) => r.median_per_post ?? 0),
+              data: rows.map((r) => (isAvg ? r.avg_per_post : r.median_per_post) ?? null),
             },
           ],
         },
@@ -547,15 +553,6 @@
       .join("");
   }
 
-  function renderRoadmap(data) {
-    const k = data.kpis || {};
-    $("#x-roadmap-desc").textContent = t(
-      "xRoadmapDesc",
-      k.truncated_posts_in_window || 0,
-      k.posts_in_window || 0
-    );
-  }
-
   async function loadDashboard() {
     const params = new URLSearchParams({
       window: st.window,
@@ -586,7 +583,6 @@
     renderCadenceChart(data);
     renderWeekdayChart(data);
     renderPostsTable(data);
-    renderRoadmap(data);
   }
 
   async function handleFileUpload(fileList) {
@@ -679,6 +675,15 @@
         btn.classList.add("active");
         st.timelineMode = btn.dataset.mode || "reach";
         if (st.data) renderTimelineChart(st.data);
+      });
+    });
+
+    $$("#x-cadence-stat-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#x-cadence-stat-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        st.cadenceStat = btn.dataset.stat || "median";
+        if (st.data) renderCadenceChart(st.data);
       });
     });
 

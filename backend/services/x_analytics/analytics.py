@@ -246,6 +246,7 @@ def get_x_dashboard(
             grp = [r for r in ov_rows if pred(int(r["posts_created"]))]
             if not grp:
                 continue
+            impr_vals = [int(r["impressions"]) for r in grp]
             per_post_vals = [int(r["impressions"]) / int(r["posts_created"]) for r in grp if int(r["posts_created"]) > 0]
             eng_rates = [
                 (int(r["engagements"]) / int(r["impressions"])) * 100.0 for r in grp if int(r["impressions"]) > 0
@@ -254,8 +255,10 @@ def get_x_dashboard(
                 {
                     "bucket": b_key,
                     "days": len(grp),
-                    "median_impressions": _median_or_none([int(r["impressions"]) for r in grp]),
+                    "median_impressions": _median_or_none(impr_vals),
+                    "avg_impressions": round(sum(impr_vals) / len(impr_vals), 1),
                     "median_per_post": _median_or_none(per_post_vals),
+                    "avg_per_post": round(sum(per_post_vals) / len(per_post_vals), 1) if per_post_vals else None,
                     "median_eng_rate_pct": round(float(statistics.median(eng_rates)), 2) if eng_rates else 0.0,
                 }
             )

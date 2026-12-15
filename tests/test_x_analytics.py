@@ -194,3 +194,33 @@ def test_next_auto_sync_eta_fields(tmp_path: Path) -> None:
             assert get_citation_status(conn)["auto_sync"] == {"enabled": False, "next_sync_at": None, "due_soon": False}
             assert get_cns_status(conn)["auto_sync"]["enabled"] is False
             assert get_cns_status(conn)["auto_sync"]["next_sync_at"] is None
+
+
+def test_x_cadence_buckets_include_exact_median_and_average(tmp_path: Path) -> None:
+    db_path = tmp_path / "x_cadence.db"
+    skewed_overview = """\
+Date,Impressions,Likes,Engagements,Bookmarks,Shares,New follows,Unfollows,Replies,Reposts,Profile visits,Create Post,Video views,Media views
+"Fri, Dec 11, 2026",50,1,2,0,0,0,0,0,0,0,0,0,0
+"Sat, Dec 12, 2026",100,1,4,0,0,0,0,0,0,0,1,0,0
+"Sun, Dec 13, 2026",200,2,6,0,0,1,0,0,0,0,1,0,0
+"Mon, Dec 14, 2026",9000,40,90,5,2,5,0,1,10,4,2,0,20
+""".encode("utf-8")
+    import_x_file(skewed_overview, "overview.csv", db_path)
+
+    with get_connection(db_path) as conn:
+        dash = get_x_dashboard(conn, window="all")
+
+    buckets = {b["bucket"]: b for b in dash["cadence_buckets"]}
+    assert buckets["0"]["median_impressions"] == 50.0
+    assert buckets["0"]["avg_impressions"] == 50.0
+    assert buckets["0"]["median_per_post"] is None
+    assert buckets["0"]["avg_per_post"] is None
+
+    # "1-2" bucket has daily impressions [100, 200, 9000] and per-post [100, 200, 4500]
+    b12 = buckets["1-2"]
+    assert b12["days"] == 3
+    assert b12["median_impressions"] == 200.0
+    assert b12["avg_impressions"] == 3100.0
+    assert b12["median_per_post"] == 200.0
+    assert b12["avg_per_post"] == 1600.0
+
