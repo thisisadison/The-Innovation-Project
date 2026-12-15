@@ -27,6 +27,7 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     from backend.services.papers.repository import init_paper_tables
     from backend.services.promotion.repository import init_promotion_tables
     from backend.services.publications.repository import init_publication_tables
+    from backend.services.x_analytics.repository import init_x_analytics_tables
 
     with get_connection(db_path) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
@@ -37,3 +38,4 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
         init_cns_tables(conn)
         init_i18n_tables(conn)
         init_promotion_tables(conn)
+        init_x_analytics_tables(conn)

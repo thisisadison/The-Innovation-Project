@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.config import get_settings
-from backend.services.citations.analytics import _country_label
+from backend.services.citations.analytics import _country_label, parse_utc_timestamp
 from backend.services.cns.repository import get_cns_cache_stats, get_latest_cns_sync_run
 from backend.services.cns.sync import is_cns_sync_running
 
@@ -37,15 +37,34 @@ def get_cns_status(conn: sqlite3.Connection) -> dict[str, Any]:
     if latest_run and latest_run["status"] == "running" and not running:
         latest_run = {**latest_run, "status": "interrupted"}
     settings = get_settings()
+    enabled = bool(settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0)
+    auto_sync: dict[str, Any] = {
+        "enabled": enabled,
+        "interval_hours": settings.auto_sync_cns_interval_hours,
+        "next_sync_at": None,
+        "due_soon": False,
+    }
+    if enabled:
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        completed = conn.execute(
+            "SELECT finished_at FROM cns_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        fin_dt = parse_utc_timestamp(completed["finished_at"]) if completed else None
+        if fin_dt is not None:
+            next_dt = fin_dt + timedelta(hours=float(settings.auto_sync_cns_interval_hours))
+            if next_dt <= now_utc:
+                auto_sync["due_soon"] = True
+            else:
+                auto_sync["next_sync_at"] = next_dt.strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            auto_sync["due_soon"] = True
+
     return {
         "is_running": running,
         "has_data": cache["journals_count"] > 0,
         "latest_run": latest_run,
         "cache": cache,
-        "auto_sync": {
-            "enabled": bool(settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0),
-            "interval_hours": settings.auto_sync_cns_interval_hours,
-        },
+        "auto_sync": auto_sync,
     }
 
 

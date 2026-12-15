@@ -3013,3 +3013,90 @@ html, body {
   color: var(--text-secondary);
 }
 
+/* ==================== X (TWITTER) SUB-TAB ==================== */
+.x-date-input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.x-checkpoint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.x-checkpoint-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.x-checkpoint-primary {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.x-checkpoint-sub {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.x-post-cell {
+  max-width: 520px;
+  line-height: 1.45;
+  font-size: 13px;
+}
+
+.x-post-link {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--primary);
+}
+
+.x-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.x-roadmap-item {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-blue);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.x-roadmap-item strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--navy);
+}
+
+.x-roadmap-item p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 960px) {
+  .x-roadmap-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

@@ -41,6 +41,7 @@
     "cit-papers",
     "cit-geography",
     "promo-platforms",
+    "promo-x",
     "wechat",
     "trend-global",
     "trend-cns",
@@ -61,6 +62,7 @@
     "cit-papers": "citations",
     "cit-geography": "citations",
     "promo-platforms": "promotion",
+    "promo-x": "promotion",
     wechat: "promotion",
     "trend-global": "trends",
     "trend-cns": "trends",
@@ -652,6 +654,9 @@
     } else if (v === "promo-platforms") {
       titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoPlatforms")}`;
       subEl.textContent = t("promoPlatformsSub");
+    } else if (v === "promo-x") {
+      titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoX")}`;
+      subEl.textContent = t("promoXSub");
     } else if (v === "wechat") {
       titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabWechat")}`;
       subEl.textContent = t("promoSubtitle");
@@ -1314,18 +1319,20 @@
 
     // Strictly separate Internal vs. CNS sync widgets & filter bars
     const isPromo = pillar === "promotion";
+    const isX = view === "promo-x";
     $("#live-sync-widget").hidden = isCns || isAid || isPromo;
     $("#cns-sync-widget").hidden = !isCns;
-    $("#promo-sync-widget").hidden = !isPromo;
-    if (isPromo && window.Promotion) window.Promotion.loadStatus();
+    $("#promo-sync-widget").hidden = !isPromo || isX;
+    if (isPromo && !isX && window.Promotion) window.Promotion.loadStatus();
     if (isCns) $("#sync-progress-strip").hidden = true;
     else $("#cns-progress-strip").hidden = true;
 
-    $("#global-filter-bar").hidden = isCns || isBrief || isAid;
+    $("#global-filter-bar").hidden = isCns || isBrief || isAid || isX;
     syncGlobalFilterBarMode();
     $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
     $("#trend-global-filter-bar").hidden = view !== "trend-global";
     $("#cns-frontiers-filter-bar").hidden = view !== "trend-cns";
+    $("#x-filter-bar").hidden = !isX;
     $("#hero-toolbar-row").hidden = view === "cns-papers" || isBrief || isAid;
 
     $$(".subtab-pill-btn[data-subtab]").forEach((b) => b.classList.toggle("active", b.dataset.subtab === view));
@@ -1791,6 +1798,7 @@
       else if (v === "cit-papers") await loadCitTopPapers();
       else if (v === "cit-geography") await loadCitGeographyPanel();
       else if (v === "promo-platforms" && window.Promotion) await window.Promotion.load(v);
+      else if (v === "promo-x" && window.XAnalytics) await window.XAnalytics.load();
       else if (v === "wechat") await loadWeChatPanel();
       else if (v === "trend-global") await loadGlobalHotTopicsPanel();
       else if (v === "trend-cns") await loadCnsFrontiersPanel();
@@ -2912,6 +2920,14 @@
     }
   }
 
+  function formatNextSyncSuffix(autoSync) {
+    if (!autoSync) return "";
+    if (!autoSync.enabled) return ` · ${t("syncAutoOff")}`;
+    if (autoSync.next_sync_at) return ` · ${t("syncNextAt", formatLocalSyncTime(autoSync.next_sync_at))}`;
+    if (autoSync.due_soon) return ` · ${t("syncNextDueSoon")}`;
+    return "";
+  }
+
   function renderLiveSyncStatus(st) {
     state.citStatus = st;
     const dot = $("#live-sync-dot");
@@ -2951,10 +2967,12 @@
       statusText.textContent = t("syncStatusFailed");
     } else if (cache.last_synced_at && cache.matched_dois > 0) {
       dot.className = "live-dot";
-      statusText.textContent = t("syncStatusSynced", formatLocalSyncTime(cache.last_synced_at), cache.coverage_pct);
+      statusText.textContent =
+        t("syncStatusSynced", formatLocalSyncTime(cache.last_synced_at), cache.coverage_pct) +
+        formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
-      statusText.textContent = t("syncStatusNever");
+      statusText.textContent = t("syncStatusNever") + formatNextSyncSuffix(st.auto_sync);
     }
   }
 
@@ -4623,16 +4641,17 @@
       statusText.textContent = t("cnsSyncFailed");
     } else if (cache.last_synced_at && cache.journals_count > 0) {
       dot.className = "live-dot";
-      statusText.textContent = t(
-        "cnsSyncSynced",
-        formatLocalSyncTime(cache.last_synced_at),
-        fmtNum(cache.census_papers_count || 0),
-        cache.topics_count,
-        cache.top_papers_count
-      );
+      statusText.textContent =
+        t(
+          "cnsSyncSynced",
+          formatLocalSyncTime(cache.last_synced_at),
+          fmtNum(cache.census_papers_count || 0),
+          cache.topics_count,
+          cache.top_papers_count
+        ) + formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
-      statusText.textContent = t("cnsSyncNever");
+      statusText.textContent = t("cnsSyncNever") + formatNextSyncSuffix(st.auto_sync);
     }
   }
 

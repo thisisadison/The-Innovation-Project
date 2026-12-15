@@ -20,6 +20,7 @@
   <script src="/js/i18n.js" defer></script>
   <script src="/js/ai-detection.js" defer></script>
   <script src="/js/promotion.js" defer></script>
+  <script src="/js/x_analytics.js" defer></script>
   <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -309,10 +310,11 @@
               <button class="subtab-pill-btn" data-subtab="trend-internal" data-i18n="subtabTrendInternal">The Innovation</button>
             </div>
 
-            <!-- Sub-tabs for Promotional Effectiveness -->
+            <!-- Sub-tabs for Promotion -->
             <div class="pillar-subtabs" id="subtabs-promotion" role="tablist" hidden>
               <button class="subtab-pill-btn active" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
               <button class="subtab-pill-btn" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Platforms</button>
+              <button class="subtab-pill-btn" data-subtab="promo-x" data-i18n="subtabPromoX">X (Twitter)</button>
             </div>
           </div>
 
@@ -421,6 +423,28 @@
               <input type="checkbox" id="cns-fr-whitespace" />
               <span data-i18n="cnsChkWhitespace">White-Space Targets Only</span>
             </label>
+          </div>
+
+          <!-- Isolated Filter Bar (Promotion -> X / Twitter) -->
+          <div class="filter-pill-bar" id="x-filter-bar" hidden>
+            <div class="segmented" id="x-window-toggle" role="group" aria-label="X Date Window">
+              <button type="button" class="seg-btn" data-window="7d" data-i18n="xWin7d">7D</button>
+              <button type="button" class="seg-btn" data-window="14d" data-i18n="xWin14d">14D</button>
+              <button type="button" class="seg-btn active" data-window="30d" data-i18n="xWin30d">30D</button>
+              <button type="button" class="seg-btn" data-window="90d" data-i18n="xWin90d">90D</button>
+              <button type="button" class="seg-btn" data-window="all" data-i18n="xWinAll">All</button>
+            </div>
+            <span class="filter-divider"></span>
+            <label class="filter-field">
+              <span data-i18n="filterFrom">From</span>
+              <input type="date" id="x-date-from" class="x-date-input" />
+            </label>
+            <span class="filter-sep">–</span>
+            <label class="filter-field">
+              <span data-i18n="filterTo">To</span>
+              <input type="date" id="x-date-to" class="x-date-input" />
+            </label>
+            <button type="button" class="btn btn-ghost btn-xs" id="x-clear-dates" data-i18n="btnClear" hidden>Clear</button>
           </div>
         </div>
       </section>
@@ -1132,6 +1156,135 @@
               <button class="btn btn-ghost btn-sm" id="wc-queue-prev" data-i18n="btnPrev">← Prev</button>
               <span id="wc-queue-page-info">—</span>
               <button class="btn btn-ghost btn-sm" id="wc-queue-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 9D: PROMOTION -> X (TWITTER) ANALYTICS (js/x_analytics.js) -->
+        <section class="tab-panel" id="panel-promo-x">
+          <div class="x-checkpoint-bar" id="x-checkpoint-bar">
+            <div class="x-checkpoint-info">
+              <span class="tag tag-promoted" id="x-mode-badge" data-i18n="xModeManualBadge">Manual CSV Snapshot</span>
+              <span class="x-checkpoint-primary" id="x-checkpoint-primary">—</span>
+              <span class="x-checkpoint-sub" id="x-checkpoint-sub"></span>
+            </div>
+            <div class="x-checkpoint-actions">
+              <input type="file" id="x-file-input" accept=".csv,.xlsx,.xlsm" multiple hidden />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-x-upload" data-i18n="xBtnUpload">↑ Upload X CSV / Excel</button>
+            </div>
+          </div>
+
+          <div class="promo-empty-banner" id="x-upload-feedback" hidden></div>
+
+          <div class="empty-sync-banner" id="x-empty-card" hidden>
+            <div>
+              <h3 data-i18n="xEmptyTitle">No X (Twitter) Analytics files uploaded yet</h3>
+              <p data-i18n="xEmptyDesc">Export Content (post-level) and Overview (daily totals) from x.com/i/account_analytics, then upload one or both files here. Overlapping uploads update safely with zero duplicates.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-pill" id="btn-x-empty-upload" data-i18n="xBtnUpload">↑ Upload X CSV / Excel</button>
+          </div>
+
+          <div id="x-dashboard-body" hidden>
+            <div class="kpi-grid kpi-grid-4" id="x-kpis"></div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="xCardTimelineTitle">Daily Account Reach, Posting Volume &amp; Follower Growth</h2>
+                  <p class="card-desc" data-i18n="xCardTimelineDesc">Exact daily totals from X Analytics Overview export — exposes reach drops, viral spikes, and posting bursts</p>
+                </div>
+                <div class="segmented" id="x-timeline-mode">
+                  <button type="button" class="seg-btn active" data-mode="reach" data-i18n="xSegReachPosts">Reach &amp; Posts</button>
+                  <button type="button" class="seg-btn" data-mode="followers" data-i18n="xSegFollowers">Follower Growth</button>
+                </div>
+              </div>
+              <div class="chart-box chart-tall" id="chart-x-timeline"></div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card card-elevated">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" data-i18n="xCardCadenceTitle">Posting Cadence Efficiency</h2>
+                    <p class="card-desc" data-i18n="xCardCadenceDesc">Median daily impressions vs. median impressions per post grouped by daily post volume</p>
+                  </div>
+                </div>
+                <div class="chart-box" id="chart-x-cadence"></div>
+              </div>
+
+              <div class="card card-elevated">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" data-i18n="xCardWeekdayTitle">Day-of-Week Performance (Mon–Sun)</h2>
+                    <p class="card-desc" data-i18n="xCardWeekdayDesc">Median daily impressions and engagement rate % by day of week</p>
+                  </div>
+                </div>
+                <div class="chart-box" id="chart-x-weekday"></div>
+              </div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="xCardPostsTitle">X Post Explorer</h2>
+                  <p class="card-desc" id="x-posts-desc" data-i18n="xCardPostsDesc">Exact post-level metrics from Content export (20 per page)</p>
+                </div>
+                <div class="card-controls">
+                  <input type="search" id="x-post-search" class="inline-search" data-placeholder-i18n="xSearchPh" placeholder="Search post text..." />
+                  <select id="x-post-sort" class="inline-select">
+                    <option value="impressions" data-i18n="xSortImpr">Sort: Impressions</option>
+                    <option value="engagements" data-i18n="xSortEng">Sort: Engagements</option>
+                    <option value="reposts" data-i18n="xSortReposts">Sort: Reposts</option>
+                    <option value="bookmarks" data-i18n="xSortBookmarks">Sort: Bookmarks</option>
+                    <option value="url_clicks" data-i18n="xSortUrl">Sort: URL Clicks</option>
+                    <option value="post_date" data-i18n="xSortDate">Sort: Newest</option>
+                  </select>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="table-x-posts">
+                  <thead>
+                    <tr>
+                      <th data-i18n="thDate">Date</th>
+                      <th data-i18n="xThPost">Post</th>
+                      <th class="num" data-i18n="xThImpressions">Views</th>
+                      <th class="num" data-i18n="xThEngagements">Engagements</th>
+                      <th class="num" data-i18n="xThReposts">Reposts</th>
+                      <th class="num" data-i18n="xThBookmarks">Bookmarks</th>
+                      <th class="num" data-i18n="xThUrlClicks">URL Clicks</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="pagination-bar">
+                <button type="button" class="btn btn-ghost btn-sm" id="x-posts-prev" data-i18n="btnPrev">← Prev</button>
+                <span id="x-posts-page-info">—</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="x-posts-next" data-i18n="btnNext">Next →</button>
+              </div>
+            </div>
+
+            <div class="card card-elevated x-roadmap-card" id="x-api-roadmap">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="xRoadmapTitle">What X API v2 Unlocks Next (~$10–$20 Prepaid Credit)</h2>
+                  <p class="card-desc" id="x-roadmap-desc"></p>
+                </div>
+              </div>
+              <div class="x-roadmap-grid">
+                <div class="x-roadmap-item">
+                  <strong data-i18n="xRmTagTitle">1. Complete Hashtag &amp; Global Trend Tracking</strong>
+                  <p data-i18n="xRmTagDesc">X's CSV cuts long posts around 280 chars — stripping trailing #hashtags even on top-performing posts. API v2 returns full untruncated text plus 7-day global hashtag counts ($0.005/query).</p>
+                </div>
+                <div class="x-roadmap-item">
+                  <strong data-i18n="xRmDoiTitle">2. Full Journal &amp; DOI-to-Citation Attribution</strong>
+                  <p data-i18n="xRmDoiDesc">Shortened doi.org/… links in CSV cannot safely link back to individual papers or journals. API v2 expands full URLs so X reach can be paired directly with OpenAlex citations.</p>
+                </div>
+                <div class="x-roadmap-item">
+                  <strong data-i18n="xRmAutoTitle">3. Zero-Touch Daily Sync &amp; Sister Accounts</strong>
+                  <p data-i18n="xRmAutoDesc">Replaces manual CSV exports and automatically monitors sister handles (@Innov_Medicine, @Innov_Geosci, etc.) inside the existing SQLite schema.</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>

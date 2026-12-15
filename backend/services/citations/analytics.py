@@ -158,6 +158,17 @@ def _detect_reference_years(rows: list[sqlite3.Row]) -> tuple[int, int]:
     return full_year, ytd_year
 
 
+def parse_utc_timestamp(raw: str | None) -> datetime | None:
+    """Parse a SQLite UTC timestamp ('YYYY-MM-DD HH:MM:SS' or ISO) to naive UTC datetime."""
+    if not raw:
+        return None
+    cleaned = str(raw).strip()[:19].replace("T", " ")
+    try:
+        return datetime.strptime(cleaned, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
 def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
     cache = get_citation_cache_stats(conn)
     latest_run = get_latest_sync_run(conn)
@@ -167,6 +178,32 @@ def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
     if latest_run and latest_run["status"] == "running" and not running:
         latest_run = {**latest_run, "status": "interrupted"}
 
+    settings = get_settings()
+    enabled = bool(settings.auto_sync_daily)
+    auto_sync: dict[str, Any] = {"enabled": enabled, "next_sync_at": None, "due_soon": False}
+    if enabled and cache["catalog_dois"] > 0:
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        today_utc = now_utc.date().isoformat()
+        has_today_snap = (
+            conn.execute("SELECT 1 FROM citation_snapshots WHERE snapshot_date = ? LIMIT 1", (today_utc,)).fetchone()
+            is not None
+        )
+        completed = conn.execute(
+            "SELECT finished_at FROM citation_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        earliest_day = (
+            datetime.combine(now_utc.date() + timedelta(days=1), datetime.min.time()) if has_today_snap else now_utc
+        )
+        earliest_cd = now_utc
+        fin_dt = parse_utc_timestamp(completed["finished_at"]) if completed else None
+        if fin_dt is not None:
+            earliest_cd = fin_dt + timedelta(hours=20)
+        next_dt = max(earliest_day, earliest_cd)
+        if next_dt <= now_utc:
+            auto_sync["due_soon"] = True
+        else:
+            auto_sync["next_sync_at"] = next_dt.strftime("%Y-%m-%d %H:%M:%S")
+
     return {
         "is_running": running,
         "latest_run": latest_run,
@@ -174,6 +211,7 @@ def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
             **cache,
             "coverage_pct": _pct(cache["matched_dois"], cache["catalog_dois"]),
         },
+        "auto_sync": auto_sync,
     }
 
 
