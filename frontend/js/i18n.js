@@ -1684,10 +1684,7 @@
     applyStatic() {
       const langAtStart = currentLang;
       document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
-      document.title =
-        currentLang === "zh"
-          ? "The Innovation — 期刊数据分析平台"
-          : "The Innovation — Editorial Analytics Dashboard";
+      document.title = "The Innovation BO";
 
       const missingUi = [];
       const collectIfMissing = (key, applyFn) => {
