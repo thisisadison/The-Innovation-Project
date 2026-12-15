@@ -1321,6 +1321,7 @@
   }
 
   function invalidateAllAndRender() {
+    syncFilterNarrowedState();
     ALL_VIEWS.forEach((v) => state.dirtyViews.add(v));
     state.pubState.page = 1;
     state.citPaperState.page = 1;
@@ -1689,6 +1690,30 @@
     }
   }
 
+  function renderMonthSelects() {
+    const months = state.filterOptions?.months || [];
+    const optHtml = buildMonthOptionsHtml(months);
+    $("#flt-month-from").innerHTML = optHtml;
+    $("#flt-month-to").innerHTML = optHtml;
+    if (state.filters.monthFrom) $("#flt-month-from").value = state.filters.monthFrom;
+    if (state.filters.monthTo) $("#flt-month-to").value = state.filters.monthTo;
+  }
+
+  // Tint any filter that is narrower than "everything", so a filtered view is obvious at a glance
+  function syncFilterNarrowedState() {
+    const months = state.filterOptions?.months || [];
+    if (!months.length) return;
+    const fromNarrowed = !!state.filters.monthFrom && state.filters.monthFrom !== months[0];
+    const toNarrowed = !!state.filters.monthTo && state.filters.monthTo !== months[months.length - 1];
+    const scopeNarrowed = !!state.filters.scope && state.filters.scope !== "ALL";
+    const plannedNarrowed = !state.filters.includePlanned;
+    $("#flt-month-from").classList.toggle("is-narrowed", fromNarrowed);
+    $("#flt-month-to").classList.toggle("is-narrowed", toNarrowed);
+    $("#flt-journal-scope").classList.toggle("is-narrowed", scopeNarrowed);
+    $("#flt-include-planned").closest(".filter-check")?.classList.toggle("is-narrowed", plannedNarrowed);
+    $("#btn-reset-filters").classList.toggle("is-active", fromNarrowed || toNarrowed || scopeNarrowed || plannedNarrowed);
+  }
+
   function buildMonthOptionsHtml(months) {
     const byYear = new Map();
     for (const ym of months) {
@@ -1710,19 +1735,14 @@
     state.filterOptions = data;
 
     const months = data.months || [];
-    const fromSel = $("#flt-month-from");
-    const toSel = $("#flt-month-to");
-    const optHtml = buildMonthOptionsHtml(months);
-    fromSel.innerHTML = optHtml;
-    toSel.innerHTML = optHtml;
     if (months.length) {
       if (!state.filters.monthFrom) state.filters.monthFrom = months[0];
       if (!state.filters.monthTo) state.filters.monthTo = months[months.length - 1];
-      fromSel.value = state.filters.monthFrom;
-      toSel.value = state.filters.monthTo;
     }
+    renderMonthSelects();
 
     renderFilterDropdowns(data);
+    syncFilterNarrowedState();
     renderSidebarMeta(data);
   }
 
@@ -3438,10 +3458,10 @@
 
     let p;
     if (isSpikes) {
+      // Spikes ignore the publication-date range; only the journal scope applies (same journal list as every other view)
       p = new URLSearchParams();
-      if (state.filters.scope === "FLAGSHIP") p.set("journals", "XINN");
-      else if (state.filters.scope === "SISTERS") p.set("scope", "sisters");
-      else if (state.filters.scope && state.filters.scope !== "ALL") p.set("journals", state.filters.scope);
+      const journals = buildFilterParams().get("journals");
+      if (journals) p.set("journals", journals);
       p.set("window", state.citPaperState.window || "14d");
     } else {
       p = buildFilterParams();

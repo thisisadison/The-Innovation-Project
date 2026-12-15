@@ -81,7 +81,7 @@
       promoProblemsTitle: "Papers Left Out: Dates to Check",
       promoProblemsDesc:
         "These papers are left out of every number above until their dates are checked. A paper posted well before its recorded online date either has a wrong WeChat date in the Excel, or was online earlier than public records show (for example as a pre-proof when a press embargo lifted). Check the Excel first.",
-      promoProblemsCount: (n) => `${n} papers`,
+      promoProblemsCount: (n, k, win) => `${n} papers in all · ${k} of them online for the full ${win} (the count in the line above)`,
       promoProblemsEmpty: "No date problems in this selection.",
       thPromoPaper: "Paper",
       thPromoWechatCell: "WeChat cell in Excel",
@@ -200,7 +200,7 @@
       promoProblemsTitle: "未计入的论文：日期待核对",
       promoProblemsDesc:
         "以下论文在日期核对前不计入上方任何数字。若论文在记录的上线日期之前很久就已推送，要么 Excel 中的微信日期有误，要么论文实际上线早于公开记录（例如新闻禁发解除时以预印版先行上线）。请先核对 Excel。",
-      promoProblemsCount: (n) => `${n} 篇`,
+      promoProblemsCount: (n, k, win) => `共 ${n} 篇 · 其中 ${k} 篇已满 ${win}观察期（即上方说明中的数字）`,
       promoProblemsEmpty: "当前筛选下没有日期问题。",
       thPromoPaper: "论文",
       thPromoWechatCell: "Excel 微信列",
@@ -647,7 +647,12 @@
 
   function renderProblemTable(eff) {
     const rows = eff.date_problems || [];
-    $("#promo-problems-count").textContent = t("promoProblemsCount", K().fmtNum(rows.length));
+    $("#promo-problems-count").textContent = t(
+      "promoProblemsCount",
+      K().fmtNum(rows.length),
+      K().fmtNum(eff.coverage?.date_problems || 0),
+      t(WINDOW_LABEL_KEYS[eff.window])
+    );
     $("#table-promo-problems tbody").innerHTML = rows.length
       ? rows
           .map(

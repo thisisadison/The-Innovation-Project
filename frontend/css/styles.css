@@ -675,6 +675,26 @@ html, body {
   white-space: nowrap;
 }
 
+/* A filter narrower than "everything" is tinted, so a filtered view is obvious */
+.filter-field select.is-narrowed {
+  border-color: var(--blue-electric);
+  background: var(--surface-blue);
+  color: var(--blue-primary);
+}
+
+.filter-check.is-narrowed {
+  color: var(--blue-primary);
+}
+
+#btn-reset-filters {
+  color: var(--text-muted);
+}
+
+#btn-reset-filters.is-active {
+  color: var(--blue-primary);
+  background: var(--surface-blue);
+}
+
 .filter-field {
   display: inline-flex;
   align-items: center;
