@@ -317,6 +317,33 @@
     return adapted;
   }
 
+  // Every chart gets its "Save PNG" button in the card's top-right corner instead of
+  // ECharts' in-canvas toolbox, which overlapped axis and data labels.
+  const chartSaveNames = {};
+  const headerSaveButton = (chartId) => document.querySelector(`.chart-save-btn[data-chart-id="${chartId}"]`);
+
+  function mountHeaderSaveButton(chartEl, chartId) {
+    const card = chartEl.closest(".card");
+    if (!card) return;
+    const existing = headerSaveButton(chartId);
+    if (existing) {
+      existing.hidden = false;
+      return;
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-btn chart-save-btn";
+    btn.dataset.chartId = chartId;
+    btn.dataset.i18nTitle = "savePng";
+    btn.title = t("savePng");
+    btn.setAttribute("aria-label", t("savePng"));
+    btn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
+    btn.addEventListener("click", () => exportChartPng(chartId, chartSaveNames[chartId] || chartId));
+    card.classList.add("has-chart-save");
+    card.appendChild(btn);
+  }
+
   function getChart(id) {
     const el = document.getElementById(id);
     if (!el) return null;
@@ -324,10 +351,12 @@
       const ch = window.echarts.init(el);
       const rawSetOption = ch.setOption.bind(ch);
       ch.setOption = (option, ...rest) => {
-        if (option?.toolbox?.feature?.mySavePng && !option.toolbox.feature.mySavePng.__boundDomId) {
-          const fname = option.toolbox.feature.mySavePng.__filename || id;
-          option.toolbox.feature.mySavePng.onclick = () => exportChartPng(id, fname);
-          option.toolbox.feature.mySavePng.__boundDomId = true;
+        const save = option?.toolbox?.feature?.mySavePng;
+        if (save) {
+          chartSaveNames[id] = save.__filename || id;
+          mountHeaderSaveButton(el, id);
+        } else if (rest[0] === true && headerSaveButton(id)) {
+          headerSaveButton(id).hidden = true; // full redraw without an export name = empty "no data" chart
         }
         return rawSetOption(adaptChartOptionForTheme(option), ...rest);
       };
@@ -519,22 +548,9 @@
     img.src = chartDataUrl;
   }
 
+  // Marks a chart as exportable; getChart() reads the filename and mounts the card's Save PNG button.
   function toolboxSave(filename) {
-    return {
-      right: 6,
-      top: 0,
-      iconStyle: { borderColor: "#6C7D99" },
-      emphasis: { iconStyle: { borderColor: "#1E4FD8" } },
-      feature: {
-        mySavePng: {
-          show: true,
-          title: t("savePng"),
-          icon: "path://M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
-          __filename: filename,
-          onclick: () => {},
-        },
-      },
-    };
+    return { show: false, feature: { mySavePng: { show: false, __filename: filename } } };
   }
 
   function buildSparklineSvg(values, { stroke = "#2563EB", fill = "rgba(37, 99, 235, 0.12)" } = {}) {
