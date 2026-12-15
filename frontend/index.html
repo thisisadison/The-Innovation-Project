@@ -102,7 +102,7 @@
               <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
             </svg>
           </span>
-          <span class="nav-text" data-i18n="pillarPromotion">Promotional Effectiveness</span>
+          <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
         </button>
       </nav>
 
@@ -312,9 +312,8 @@
 
             <!-- Sub-tabs for Promotional Effectiveness -->
             <div class="pillar-subtabs" id="subtabs-promotion" role="tablist" hidden>
-              <button class="subtab-pill-btn active" data-subtab="promo-effect" data-i18n="subtabPromoEffect">Effectiveness</button>
+              <button class="subtab-pill-btn active" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
               <button class="subtab-pill-btn" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Platforms</button>
-              <button class="subtab-pill-btn" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
             </div>
           </div>
 
@@ -1027,85 +1026,8 @@
           </div>
         </section>
 
-        <!-- ==================== PILLAR 3: PROMOTIONAL EFFECTIVENESS (js/promotion.js) ==================== -->
-        <!-- VIEW 9A: PROMOTION -> EFFECTIVENESS -->
-        <section class="tab-panel" id="panel-promo-effect">
-          <div class="promo-sync-strip" data-promo-sync></div>
-
-          <div class="promo-window-row">
-            <div class="segmented" id="promo-window-toggle" role="group" aria-label="Window">
-              <button type="button" class="seg-btn" data-window="3m" data-i18n="promoWin3m">3 months</button>
-              <button type="button" class="seg-btn active" data-window="6m" data-i18n="promoWin6m">6 months</button>
-              <button type="button" class="seg-btn" data-window="1y" data-i18n="promoWin1y">1 year</button>
-            </div>
-            <div class="explorer-meta" id="promo-window-meta">—</div>
-          </div>
-
-          <div class="kpi-grid kpi-grid-3" id="promo-effect-kpis"></div>
-
-          <div class="grid-2">
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardJournalTitle">Citation Rank by Journal: Promoted vs Not Promoted</h2>
-                  <p class="card-desc" data-i18n="promoCardJournalDesc">Average citation rank (0–100) within each paper's own journal, article group and year. 50 = typical.</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-promo-journal"></div>
-            </div>
-            <div class="card card-elevated">
-              <div class="card-header">
-                <div>
-                  <h2 class="card-title" data-i18n="promoCardTimingTitle">Does Posting Sooner Help?</h2>
-                  <p class="card-desc" data-i18n="promoCardTimingDesc">Promoted papers' average citation rank by days from going online to the WeChat post</p>
-                </div>
-              </div>
-              <div class="chart-box chart-tall" id="chart-promo-timing"></div>
-            </div>
-          </div>
-
-          <div class="card card-elevated">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title" data-i18n="promoCardYearTitle">Citation Gap by Online Year</h2>
-                <p class="card-desc" data-i18n="promoCardYearDesc">Average citation rank of promoted and not-promoted papers, by the year they went online</p>
-              </div>
-            </div>
-            <div class="chart-box chart-tall" id="chart-promo-year"></div>
-          </div>
-
-          <div class="card card-elevated">
-            <div class="card-header">
-              <div class="cns-papers-toolbar">
-                <div>
-                  <h2 class="card-title" data-i18n="promoProblemsTitle">Papers Left Out: Dates to Check</h2>
-                  <p class="card-desc" data-i18n="promoProblemsDesc">These papers are left out of every number above until their dates are fixed.</p>
-                </div>
-                <div class="explorer-meta" id="promo-problems-count">—</div>
-              </div>
-            </div>
-            <div class="table-wrap promo-scroll">
-              <table class="data-table" id="table-promo-problems">
-                <thead>
-                  <tr>
-                    <th data-i18n="thPromoPaper">Paper</th>
-                    <th data-i18n="thPromoWechatCell">WeChat cell in Excel</th>
-                    <th data-i18n="thPromoOnline">Online date</th>
-                    <th data-i18n="thPromoProblem">Problem</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card card-elevated promo-method">
-            <h2 class="card-title" data-i18n="promoMethodTitle">How these numbers work</h2>
-            <ul id="promo-method-list"></ul>
-          </div>
-        </section>
-
-        <!-- VIEW 9B: PROMOTION -> PLATFORMS -->
+        <!-- ==================== PILLAR 3: PROMOTION (js/promotion.js) ==================== -->
+        <!-- VIEW 9A: PROMOTION -> PLATFORMS -->
         <section class="tab-panel" id="panel-promo-platforms">
           <div class="promo-sync-strip" data-promo-sync></div>
 

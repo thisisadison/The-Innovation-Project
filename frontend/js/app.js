@@ -40,7 +40,6 @@
     "cit-drivers",
     "cit-papers",
     "cit-geography",
-    "promo-effect",
     "promo-platforms",
     "wechat",
     "trend-global",
@@ -61,7 +60,6 @@
     "cit-drivers": "citations",
     "cit-papers": "citations",
     "cit-geography": "citations",
-    "promo-effect": "promotion",
     "promo-platforms": "promotion",
     wechat: "promotion",
     "trend-global": "trends",
@@ -87,7 +85,7 @@
     activeSubtab: {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "promo-effect",
+      promotion: "wechat",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
@@ -642,9 +640,6 @@
     } else if (v === "cit-geography") {
       titleEl.textContent = `${t("pillarCitations")} · ${t("subtabCitGeography")}`;
       subEl.textContent = t("citGeoSub");
-    } else if (v === "promo-effect") {
-      titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoEffect")}`;
-      subEl.textContent = t("promoEffectSub");
     } else if (v === "promo-platforms") {
       titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabPromoPlatforms")}`;
       subEl.textContent = t("promoPlatformsSub");
@@ -1255,7 +1250,7 @@
     const defaults = {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "promo-effect",
+      promotion: "wechat",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
@@ -1764,7 +1759,7 @@
       else if (v === "cit-drivers") await loadCitDriversPanel();
       else if (v === "cit-papers") await loadCitTopPapers();
       else if (v === "cit-geography") await loadCitGeographyPanel();
-      else if ((v === "promo-effect" || v === "promo-platforms") && window.Promotion) await window.Promotion.load(v);
+      else if (v === "promo-platforms" && window.Promotion) await window.Promotion.load(v);
       else if (v === "wechat") await loadWeChatPanel();
       else if (v === "trend-global") await loadGlobalHotTopicsPanel();
       else if (v === "trend-cns") await loadCnsFrontiersPanel();
@@ -3540,7 +3535,7 @@
 
         const metricCellHtml = isCitingLive
           ? `<span class="spike-delta-pill">+${fmtNum(r.cites_in_window || 0)}</span>`
-          : fmtNum(r.cites_ytd_year);
+          : `<span class="cite-count-pill soft">${fmtNum(r.cites_ytd_year)}</span>`;
 
         return `
           <tr>
@@ -5166,7 +5161,7 @@
               </div>
             </td>
             <td><div class="tag-list">${regTags}${extra || (!regTags ? "—" : "")}</div></td>
-            <td class="num">${fmtNum(r.cites_ytd)}</td>
+            <td class="num"><span class="cite-count-pill soft">${fmtNum(r.cites_ytd)}</span></td>
             <td class="num"><span class="cite-count-pill ${r.cited_by_count >= 500 ? "high" : ""}">${fmtNum(r.cited_by_count)}</span></td>
           </tr>
         `;

@@ -377,8 +377,8 @@
       if (s && !s.is_running) {
         clearInterval(st.pollTimer);
         st.pollTimer = null;
-        K().markDirty(["promo-effect", "promo-platforms"]);
-        if (K().isActiveView("promo-effect") || K().isActiveView("promo-platforms")) K().rerender();
+        K().markDirty(["promo-platforms"]);
+        if (K().isActiveView("promo-platforms")) K().rerender();
       }
     }, 3000);
   }
@@ -773,7 +773,6 @@
     async load(view) {
       bindOnce();
       if (view === "promo-platforms") await loadPlatforms();
-      else await loadEffect();
     },
   };
 })();

@@ -11,8 +11,8 @@
       pillarInnovationSub: "Internal publishing portfolio across all 15 journals",
       pillarCitations: "Impact & Reach",
       pillarCitationsSub: "Verified OpenAlex citation counts, editorial impact drivers, and global co-authorship across our portfolio",
-      pillarPromotion: "Promotional Effectiveness",
-      pillarPromotionSub: "How well promotion works: citation impact, reach across platforms, and WeChat coverage",
+      pillarPromotion: "Promotion",
+      pillarPromotionSub: "WeChat promotion coverage, turnaround queue, and external platform reach via Altmetric",
 
       // Live Sync & Refresh Bar
       btnRefreshLive: "Refresh Live Data",
@@ -779,8 +779,8 @@
       pillarInnovationSub: "The Innovation 全系列 15 本期刊内部发文与学科对标",
       pillarCitations: "影响力与引文",
       pillarCitationsSub: "基于 OpenAlex 的本刊群确切引文统计、高被引表现与国际合著分析（无估算指标）",
-      pillarPromotion: "推广成效",
-      pillarPromotionSub: "推广效果评估：引用影响、跨平台传播与微信公众号推送覆盖",
+      pillarPromotion: "宣传推广",
+      pillarPromotionSub: "微信公众号推送覆盖、待跟进队列及 Altmetric 跨平台传播监测",
 
       // Live Sync & Refresh Bar (ZH)
       btnRefreshLive: "刷新实时数据",
