@@ -1,6 +1,6 @@
 # AI Detection — Sequential Build & Test Plan
 
-Branch: `feature/ai-detection` · Owner: AI detection engine (dashboard UI is owned by the dashboard team)
+Merged into `main` on 2026-12-16 · Setup: [RUN_ON_COMPANY_PC.md](RUN_ON_COMPANY_PC.md) · Owner: AI detection engine (dashboard UI is owned by the dashboard team)
 
 The engine is built in stages. **Each stage has a gate**: its checks must pass before the next stage starts, so
 every later result rests on logic that has already been verified. The final stage benchmarks the engine against
@@ -366,8 +366,10 @@ Scoring takes 5-12 s per paper on the development laptop's CPU, with no network 
   our papers is not known. They must stay out of training and threshold setting.
 
 **Deploying.** The model is not in git or on a hub: copy `models/ai-detector-sci-v2-modernbert/` (~0.6 GB, without its
-`checkpoint/` folder) to each machine. Without it the encoder is reported as unavailable and bands are provisional. A
-database that already holds an older baseline needs the new one activated (`fit_calibration.py ... --install`).
+`checkpoint/` folder) to each machine. Without it the encoder is reported as unavailable and bands are provisional. The
+cut-offs (baseline) are in git and used automatically. Only a database where `fit_calibration.py --install` was run keeps
+using the one installed there; RUN_ON_COMPANY_PC.md shows how to move it to the newest. Do not run `--install` for that: it
+refits from evaluation data that exists only on the development laptop.
 - [ ] Measure speed on the V14
 
 ### Encoder v2: general research papers and current commercial models ✅ (model `ai-detector-sci-v2-modernbert`, baseline `pmc-20261216`)
@@ -558,8 +560,8 @@ and produces the same scorecard.
 
 ## Stage 8 — Hand-off & portability (milestone 5)
 - `cloud-gpu` profile tested on a GPU host, or the remote runner tested against a hosted endpoint; `Dockerfile.ai`.
-- Freeze the API contract; add an AI-detection section to the README for the dashboard team.
-- PR from `feature/ai-detection`.
+- Freeze the API contract. README section for the dashboard team and company PC guide: done.
+- Merge `feature/ai-detection` into `main`: done 2026-12-16, pushed directly, so the dashboard team has not reviewed it yet.
 - **Gate:**
   - [ ] Clean-venv check: the dashboard works without the extras
   - [ ] All stage gates above are green
