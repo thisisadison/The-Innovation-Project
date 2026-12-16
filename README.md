@@ -28,7 +28,7 @@ innovation-dashboard/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
 ├── data/                        # Local SQLite database and uploads (gitignored)
-├── models/                      # AI Detection models, copied by hand (gitignored)
+├── models/                      # AI Detection models, from the GitHub release (gitignored)
 └── downloads/                   # Downloaded PDFs & Excel batches (gitignored)
 ```
 
@@ -65,7 +65,8 @@ Open `http://127.0.0.1:8000`. Interactive API docs are at `http://127.0.0.1:8000
 ## AI Detection (optional)
 
 The AI Detection tab checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and looks
-up its references. It needs `requirements-ai.txt` and two model folders that are **not in git**. Without them the rest of
+up its references. It needs `requirements-ai.txt` and two models, downloaded from the
+[ai-models-v2 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2). Without them the rest of
 the dashboard works as usual, and results in this tab are provisional.
 
 - **[Running it on the company PC](docs/ai-detection/RUN_ON_COMPANY_PC.md)**: setup, daily use, problems
