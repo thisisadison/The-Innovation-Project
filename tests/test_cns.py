@@ -172,7 +172,8 @@ def test_cns_endpoints_and_isolation(tmp_path: Path) -> None:
     fr_all = client.get("/api/cns/frontiers?window=3y").json()
     assert fr_all["window"] == "3y"
     assert fr_all["summary"]["total_topics"] == 2
-    assert fr_all["topics"][0]["signal"] == "high_opportunity"
+    assert fr_all["summary"]["whitespace_count"] + fr_all["summary"]["covered_count"] == 2
+    assert fr_all["topics"][0]["signal"] == "gap"
     fr_ws = client.get("/api/cns/frontiers?window=3y&only_whitespace=true").json()
     assert fr_ws["summary"]["total_topics"] == 1
     assert fr_ws["topics"][0]["topic_name"] == "Single-cell transcriptomics"
@@ -182,7 +183,7 @@ def test_cns_endpoints_and_isolation(tmp_path: Path) -> None:
     assert fr_12m["window_meta"]["period_start"] == "2025-12-10"
     assert fr_12m["summary"]["total_topics"] == 1
     assert fr_12m["topics"][0]["topic_name"] == "AI Co-Scientist"
-    assert fr_12m["topics"][0]["signal"] == "high_opportunity"
+    assert fr_12m["topics"][0]["signal"] == "gap"
 
     # Top CNS papers search & recency window isolation (3m / 6m / 3y)
     tp = client.get("/api/cns/top-papers?window=3y&journal=NATURE&q=DeepSeek").json()
@@ -271,8 +272,8 @@ def test_global_hot_topics_share_momentum_and_15_journal_match(tmp_path: Path) -
             "INSERT INTO journals (name, short_code, display_order, is_flagship) VALUES ('The Innovation Medicine', 'TIM', 2, 0)"
         ).lastrowid
 
-        # 2 sister/flagship papers already cover T_GAP_1 (2 papers -> 'opportunity' since >=5% momentum & <=2 papers)
-        # 0 papers cover T_UNTAPPED (0 papers -> 'high_opportunity')
+        # 2 sister/flagship papers cover T_COV (1-2 papers -> 'early_coverage')
+        # 0 papers cover T_GAP (0 papers -> 'gap')
         for idx, (jid, jcode, jname, doi) in enumerate(
             [
                 (j1, "XINN", "The Innovation", "10.1016/j.xinn.2026.1"),
@@ -326,16 +327,18 @@ def test_global_hot_topics_share_momentum_and_15_journal_match(tmp_path: Path) -
     assert mom["window"] == "6m"
     assert mom["innovation_topics_synced"] is True
     assert mom["summary"]["total_topics"] == 2
-    assert mom["summary"]["gap_count"] == 2
+    assert mom["summary"]["gap_count"] == 1
+    assert mom["summary"]["covered_count"] == 1
+    assert mom["summary"]["gap_count"] + mom["summary"]["covered_count"] == mom["summary"]["total_topics"]
     assert mom["summary"]["fastest_topic"] == "Quantum Bio-Sensing"
     assert mom["topics"][0]["topic_name"] == "Quantum Bio-Sensing"
     assert mom["topics"][0]["innovation_papers"] == 0
-    assert mom["topics"][0]["signal"] == "high_opportunity"
+    assert mom["topics"][0]["signal"] == "gap"
 
     cov_row = next(r for r in mom["topics"] if r["topic_name"] == "Covered Horizon")
     assert cov_row["innovation_papers"] == 2
     assert cov_row["innovation_journals"] == ["TIM", "XINN"]
-    assert cov_row["signal"] == "opportunity"
+    assert cov_row["signal"] == "early_coverage"
 
     vol = client.get("/api/cns/global-topics?window=6m&sort_by=volume").json()
     assert vol["topics"][0]["topic_name"] == "Covered Horizon"
@@ -594,10 +597,13 @@ def test_preprint_radar_30d_global_and_cns_3m_6m_windows(tmp_path: Path) -> None
     pr_all = client.get("/api/cns/preprint-topics?window=30d").json()
     assert pr_all["window"] == "30d"
     assert pr_all["effective_sort"] == "momentum"
-    assert pr_all["summary"]["gap_count"] == 2
+    assert pr_all["summary"]["gap_count"] == 1
+    assert pr_all["summary"]["covered_count"] == 1
+    assert pr_all["summary"]["gap_count"] + pr_all["summary"]["covered_count"] == pr_all["summary"]["total_topics"]
     assert pr_all["topics"][0]["topic_name"] == "World Models in Robotics"
-    assert pr_all["topics"][0]["signal"] == "high_opportunity"
+    assert pr_all["topics"][0]["signal"] == "gap"
     assert pr_all["topics"][1]["innovation_papers"] == 1
+    assert pr_all["topics"][1]["signal"] == "early_coverage"
 
     # Single-server filter uses server volume and preserves exact server counts
     pr_bio = client.get("/api/cns/preprint-topics?window=30d&server=BIORXIV").json()

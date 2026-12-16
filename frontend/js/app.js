@@ -4466,10 +4466,9 @@
   }
 
   function cnsSignalLabel(sig) {
-    if (sig === "high_opportunity") return t("sigHighOpportunity");
-    if (sig === "opportunity") return t("sigOpportunity");
-    if (sig === "strong_presence") return t("sigStrongPresence");
-    return t("sigActive");
+    if (sig === "gap") return t("sigGap");
+    if (sig === "early_coverage") return t("sigEarlyCoverage");
+    return t("sigStrongPresence");
   }
 
   function bindCnsControls() {
@@ -5307,7 +5306,7 @@
           data: top15.map((r) => ({
             value: useVol ? r.active_preprint_count : r.share_momentum_pct,
             itemStyle: {
-              color: r.innovation_papers <= 2 ? "#D97706" : PALETTE.primary,
+              color: r.innovation_papers === 0 ? "#D97706" : PALETTE.primary,
               borderRadius: [0, 6, 6, 0],
             },
           })),
@@ -5496,7 +5495,7 @@
           data: top15.map((r) => ({
             value: useVol ? r.recent_count : r.share_momentum_pct,
             itemStyle: {
-              color: r.innovation_papers <= 2 ? "#D97706" : PALETTE.primary,
+              color: r.innovation_papers === 0 ? "#D97706" : PALETTE.primary,
               borderRadius: [0, 6, 6, 0],
             },
           })),

@@ -1352,12 +1352,12 @@ html, body {
   color: #0f766e;
 }
 
-.tag-signal-high_opportunity {
+.tag-signal-gap {
   background: var(--amber-soft);
   color: var(--amber);
 }
 
-.tag-signal-opportunity {
+.tag-signal-early_coverage {
   background: #e0f2fe;
   color: #0369a1;
 }
@@ -1365,11 +1365,6 @@ html, body {
 .tag-signal-strong_presence {
   background: var(--surface-blue);
   color: var(--blue-primary);
-}
-
-.tag-signal-active {
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
 }
 
 .mini-bar-cell {
@@ -2557,7 +2552,7 @@ html, body {
   color: #5eead4;
 }
 
-[data-theme="dark"] .tag-signal-opportunity {
+[data-theme="dark"] .tag-signal-early_coverage {
   background: rgba(59, 130, 246, 0.16);
   color: #93c5fd;
 }

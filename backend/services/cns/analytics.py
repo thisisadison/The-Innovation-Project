@@ -322,10 +322,6 @@ def get_cns_frontiers(
     ]
     fields = sorted({r["field_name"] for r in rows if r["field_name"]})
 
-    # Volume thresholds scale proportionally for 3m / 6m / 12m / 3y windows
-    thresh_map = {"3m": (6, 8), "6m": (10, 14), "12m": (20, 25), "3y": (50, 60)}
-    high_opp_min, opp_min = thresh_map[win]
-
     j_key = (journal or "ALL").upper()
     filtered: list[dict[str, Any]] = []
     for r in rows:
@@ -344,17 +340,9 @@ def get_cns_frontiers(
 
         x_cnt = r["xinn_count"]
         g_pct = None if win == "3m" else r["growth_pct"]
-        g_val = g_pct or 0.0
-        if x_cnt == 0 and (j_cnt >= high_opp_min or g_val >= 25.0):
-            signal = "high_opportunity"
-        elif x_cnt <= 1 and j_cnt >= opp_min:
-            signal = "opportunity"
-        elif x_cnt >= 3:
-            signal = "strong_presence"
-        else:
-            signal = "active"
+        signal = _classify_topic_coverage(x_cnt)
 
-        if only_whitespace and signal not in {"high_opportunity", "opportunity"}:
+        if only_whitespace and signal != "gap":
             continue
 
         filtered.append(
@@ -367,11 +355,11 @@ def get_cns_frontiers(
         )
 
     if only_whitespace:
-        filtered.sort(key=lambda x: (x["opportunity_score"], x["active_cns_count"]), reverse=True)
+        filtered.sort(key=lambda x: (x["active_cns_count"], x["growth_pct"] or -9999.0), reverse=True)
     else:
         filtered.sort(key=lambda x: x["active_cns_count"], reverse=True)
 
-    high_opp_count = sum(1 for t in filtered if t["signal"] in {"high_opportunity", "opportunity"})
+    high_opp_count = sum(1 for t in filtered if t["signal"] == "gap")
     covered_count = sum(1 for t in filtered if t["xinn_count"] > 0)
     fastest = sorted(
         [t for t in filtered if t["growth_pct"] is not None],
@@ -524,15 +512,13 @@ def _load_innovation_topic_coverage(conn: sqlite3.Connection) -> dict[str, dict[
     }
 
 
-def _classify_topic_signal(inn_total: int, mom: float | None) -> str:
-    mom_val = mom if mom is not None else 0.0
-    if inn_total == 0 and mom_val >= 10.0:
-        return "high_opportunity"
-    if inn_total <= 2 and mom_val >= 5.0:
-        return "opportunity"
-    if inn_total >= 3:
-        return "strong_presence"
-    return "active"
+def _classify_topic_coverage(count: int) -> str:
+    """Classify topic coverage purely by Innovation paper count so gap + covered == total."""
+    if count <= 0:
+        return "gap"
+    if count <= 2:
+        return "early_coverage"
+    return "strong_presence"
 
 
 def get_global_hot_topics(
@@ -567,9 +553,9 @@ def get_global_hot_topics(
             continue
         cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
         inn_total = cov["total"]
-        signal = _classify_topic_signal(inn_total, r["share_momentum_pct"])
+        signal = _classify_topic_coverage(inn_total)
 
-        if only_gaps and signal not in {"high_opportunity", "opportunity"}:
+        if only_gaps and signal != "gap":
             continue
 
         enriched.append(
@@ -608,7 +594,7 @@ def get_global_hot_topics(
         "fields": fields,
         "summary": {
             "total_topics": len(enriched),
-            "gap_count": sum(1 for t in enriched if t["signal"] in {"high_opportunity", "opportunity"}),
+            "gap_count": sum(1 for t in enriched if t["signal"] == "gap"),
             "covered_count": sum(1 for t in enriched if t["innovation_papers"] > 0),
             "fastest_topic": fastest["topic_name"] if fastest else None,
             "fastest_momentum_pct": fastest["share_momentum_pct"] if fastest else None,
@@ -660,8 +646,8 @@ def get_preprint_hot_topics(
             continue
         cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
         inn_total = cov["total"]
-        signal = _classify_topic_signal(inn_total, r["share_momentum_pct"])
-        if only_gaps and signal not in {"high_opportunity", "opportunity"}:
+        signal = _classify_topic_coverage(inn_total)
+        if only_gaps and signal != "gap":
             continue
 
         enriched.append(
@@ -707,7 +693,7 @@ def get_preprint_hot_topics(
         "fields": fields,
         "summary": {
             "total_topics": len(enriched),
-            "gap_count": sum(1 for t in enriched if t["signal"] in {"high_opportunity", "opportunity"}),
+            "gap_count": sum(1 for t in enriched if t["signal"] == "gap"),
             "covered_count": sum(1 for t in enriched if t["innovation_papers"] > 0),
             "fastest_topic": fastest["topic_name"] if fastest else None,
             "fastest_momentum_pct": fastest["share_momentum_pct"] if fastest else None,
