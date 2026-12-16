@@ -20,6 +20,9 @@ from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 # To go back to the previous public encoder, set AI_ENCODER_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1 and
 # activate the baseline fitted for it (pmc-20261211).
 OWN_ENCODER = "ai-detector-sci-v2-modernbert"
+# Second model: says whether a passage the detectors flagged was written by AI or is human text polished by AI. Same base,
+# same licence limits, same hand-copied folder. AI_TYPE_MODEL=off switches it off; without it passages read "likely AI".
+OWN_TYPE_MODEL = "ai-type-sci-v1-modernbert"
 
 # Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA, 32 GB) with a ~6 GB model footprint;
 # "laptop-large" uses the bigger Binoculars pair on the same machine when it has 32 GB RAM.
@@ -103,6 +106,7 @@ class AIDetectionSettings:
     encoder_url: str = ""
     encoder_int8: bool = False
     encoder_ai_label: str = ""  # override when the classifier's labels don't say which class is "AI"
+    type_model: str = ""  # local only; "" = do not tell AI-written from AI-polished
     binoculars_observer: str = ""
     binoculars_performer: str = ""
     binoculars_backend: str = "local"
@@ -161,6 +165,7 @@ def load_settings() -> AIDetectionSettings:
             name, _, val = item.partition("=")
             weights[name.strip()] = float(val)
 
+    type_model = _get("AI_TYPE_MODEL", preset, OWN_TYPE_MODEL)
     threads_raw = os.getenv("AI_TORCH_THREADS", "").strip()
     return AIDetectionSettings(
         profile=profile,
@@ -171,6 +176,7 @@ def load_settings() -> AIDetectionSettings:
         encoder_model=_get("AI_ENCODER_MODEL", preset),
         encoder_backend=_get("AI_ENCODER_BACKEND", preset, "local"),
         encoder_url=_get("AI_ENCODER_URL", preset),
+        type_model="" if type_model.lower() in ("off", "none", "0") else type_model,
         binoculars_observer=_get("AI_BINOCULARS_OBSERVER", preset),
         binoculars_performer=_get("AI_BINOCULARS_PERFORMER", preset),
         binoculars_backend=_get("AI_BINOCULARS_BACKEND", preset, "local"),

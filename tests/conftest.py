@@ -11,6 +11,7 @@ import os
 import pytest
 
 os.environ.setdefault("AI_DETECTORS", "stylometry")
+os.environ.setdefault("AI_TYPE_MODEL", "off")  # the written-or-polished model is loaded only by its own tests
 os.environ.setdefault("AI_CITATION_LOOKUPS", "0")  # unit tests never touch the network
 
 

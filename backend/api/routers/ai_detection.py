@@ -13,20 +13,22 @@ from backend.schemas.ai_detection import (
     AnalysisDetail,
     AnalysisPage,
     BaselineRow,
+    BatchRow,
     DetectorStatus,
     FromDownloadsRequest,
     FromDownloadsResponse,
     ModelsHealth,
     TextAnalysisRequest,
+    Verdict,
 )
 from backend.services.ai_detection import repository as repo
 from backend.services.ai_detection import storage
+from backend.services.ai_detection.detectors.ai_type import AiTypeClassifier, get_type_classifier
 from backend.services.ai_detection.detectors.registry import get_detectors
 from backend.services.ai_detection.ingest import source_type_for
 from backend.services.ai_detection.jobs import JobQueue, ThreadJobQueue, get_default_queue
-from backend.services.ai_detection.pipeline import load_baseline
+from backend.services.ai_detection.pipeline import AI_TYPE_KEY, engine_state, is_outdated
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
-from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION
 from backend.services.papers.repository import fetch_batch_rows
 
 router = APIRouter(prefix="/ai-detection", tags=["ai-detection"])
@@ -50,6 +52,7 @@ def _queue(
     doi: str | None,
     title: str | None,
     discipline: str | None,
+    batch: str | None = None,
     settings: AIDetectionSettings,
     db_path: Path,
     jobs: JobQueue,
@@ -63,6 +66,7 @@ def _queue(
         doi=(doi or "").strip().lower() or None,
         title=title,
         discipline=discipline,
+        batch=(batch or "").strip()[:120] or None,
         db_path=db_path,
     )
     jobs.submit(analysis_id, db_path)
@@ -77,6 +81,7 @@ async def create_analysis(
     doi: str | None = Form(default=None),
     title: str | None = Form(default=None),
     discipline: str | None = Form(default=None),
+    batch: str | None = Form(default=None, description="Name shared by files uploaded together"),
     settings: AIDetectionSettings = Depends(get_ai_settings),
     db_path: Path = Depends(get_db_path),
     jobs: JobQueue = Depends(get_job_queue),
@@ -96,10 +101,10 @@ async def create_analysis(
             raise HTTPException(400, "This file does not look like a PDF.")
         extension = Path(file.filename).suffix
         return _queue(data, extension, source_type, filename=file.filename, doi=doi, title=title,
-                      discipline=discipline, settings=settings, db_path=db_path, jobs=jobs)
+                      discipline=discipline, batch=batch, settings=settings, db_path=db_path, jobs=jobs)
     if text and text.strip():
         return _queue(text.encode("utf-8"), ".txt", "text", filename=None, doi=doi, title=title,
-                      discipline=discipline, settings=settings, db_path=db_path, jobs=jobs)
+                      discipline=discipline, batch=batch, settings=settings, db_path=db_path, jobs=jobs)
     raise HTTPException(400, "Provide a file or text.")
 
 
@@ -153,7 +158,7 @@ def create_from_downloads(
             continue
         queued.append(
             _queue(path.read_bytes(), ".pdf", "pdf", filename=path.name, doi=doi, title=r.get("title"),
-                   discipline=body.discipline, settings=settings, db_path=db_path, jobs=jobs)
+                   discipline=body.discipline, batch=body.batch_name, settings=settings, db_path=db_path, jobs=jobs)
         )
     return FromDownloadsResponse(queued=queued, skipped=skipped)
 
@@ -163,21 +168,57 @@ def list_analyses(
     status: str | None = Query(default=None, pattern="^(queued|running|done|failed)$"),
     band: str | None = Query(default=None, pattern="^(low|moderate|elevated)$"),
     citation_flag: bool | None = Query(default=None),
+    verdict: Verdict | None = Query(default=None),
+    batch: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    settings: AIDetectionSettings = Depends(get_ai_settings),
     db_path: Path = Depends(get_db_path),
 ) -> AnalysisPage:
     """Triage queue, highest-risk first."""
-    return AnalysisPage(**repo.list_analyses(status=status, band=band, citation_flag=citation_flag, page=page,
-                                             page_size=page_size, db_path=db_path))
+    found = repo.list_analyses(status=status, band=band, citation_flag=citation_flag, verdict=verdict, batch=batch,
+                               page=page, page_size=page_size, db_path=db_path)
+    state = engine_state(settings, db_path)
+    for item in found["items"]:
+        item["outdated"] = is_outdated(item, state)
+    return AnalysisPage(**found)
+
+
+@router.get("/batches", response_model=list[BatchRow])
+def list_batches(db_path: Path = Depends(get_db_path)) -> list[BatchRow]:
+    return [BatchRow(**b) for b in repo.list_batches(db_path)]
+
+
+@router.post("/analyses/{analysis_id}/rerun", response_model=AnalysisCreated, status_code=202)
+def rerun_analysis(
+    analysis_id: int,
+    db_path: Path = Depends(get_db_path),
+    jobs: JobQueue = Depends(get_job_queue),
+) -> AnalysisCreated:
+    """Analyse the stored file again with the current models. The new result replaces the old one."""
+    row = repo.get_analysis_row(analysis_id, db_path)
+    if row is None:
+        raise HTTPException(404, f"Analysis {analysis_id} not found")
+    if row["status"] in (repo.STATUS_QUEUED, repo.STATUS_RUNNING):
+        raise HTTPException(409, "This manuscript is already being analysed.")
+    if not row["file_path"] or not Path(row["file_path"]).is_file():
+        raise HTTPException(409, "The stored file is no longer available: upload the manuscript again.")
+    repo.set_status(analysis_id, repo.STATUS_QUEUED, db_path=db_path)
+    jobs.submit(analysis_id, db_path)
+    row = repo.get_analysis_row(analysis_id, db_path)
+    return AnalysisCreated(id=analysis_id, status=row["status"] if row else "queued")
 
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisDetail)
-def get_analysis(analysis_id: int, db_path: Path = Depends(get_db_path)) -> AnalysisDetail:
+def get_analysis(
+    analysis_id: int,
+    settings: AIDetectionSettings = Depends(get_ai_settings),
+    db_path: Path = Depends(get_db_path),
+) -> AnalysisDetail:
     detail = repo.get_analysis_detail(analysis_id, db_path)
     if detail is None:
         raise HTTPException(404, f"Analysis {analysis_id} not found")
-    return AnalysisDetail(**detail)
+    return AnalysisDetail(**detail, outdated=is_outdated(detail, engine_state(settings, db_path)))
 
 
 @router.get("/baselines", response_model=list[BaselineRow])
@@ -192,23 +233,22 @@ def models_health(
     jobs: JobQueue = Depends(get_job_queue),
 ) -> ModelsHealth:
     detectors = []
-    running: dict[str, str] = {}
     for d in get_detectors(settings):
         ok, reason = d.availability()
         detectors.append(DetectorStatus(name=d.name, version=d.version, available=ok, reason=reason))
-        if ok:
-            running[d.name] = d.version
+    type_model = get_type_classifier(settings)
+    ready = isinstance(type_model, AiTypeClassifier)
+    detectors.append(DetectorStatus(name=AI_TYPE_KEY, version=type_model.version if ready else settings.type_model,
+                                    available=ready, reason="" if ready else type_model))
     # The same baseline an analysis would use: the one installed in the database, else the packaged one; it counts as
     # calibrated only if its fusion was fitted on the detectors that are running now.
-    running["input"] = SCORING_INPUT_VERSION
-    baseline = load_baseline(db_path)
-    calibrated = bool(baseline.rows) and (baseline.fusion is None or baseline.fusion.compatible(running)[0])
+    state = engine_state(settings, db_path)
     return ModelsHealth(
         profile=settings.profile,
         device=settings.device,
         torch_threads=settings.torch_threads,
         detectors=detectors,
-        baseline_version=baseline.version if baseline.rows else None,
-        calibrated=calibrated,
+        baseline_version=state["installed_baseline"],
+        calibrated=state["calibrated"],
         queue_pending=jobs.pending() if isinstance(jobs, ThreadJobQueue) else None,
     )

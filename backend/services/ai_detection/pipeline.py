@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +17,13 @@ from backend.services.ai_detection import repository as repo
 from backend.services.ai_detection.chunker import chunk_section
 from backend.services.ai_detection.citations.checker import check_references, summarise
 from backend.services.ai_detection.citations.extract import Reference, split_references
+from backend.services.ai_detection.detectors.ai_type import AiTypeClassifier, get_type_classifier
 from backend.services.ai_detection.detectors.base import DetectorContext
 from backend.services.ai_detection.detectors.registry import get_detectors
 from backend.services.ai_detection.ingest import extract
 from backend.services.ai_detection.scoring.aggregate import (
     BAND_ELEVATED,
+    BAND_LOW,
     Thresholds,
     bootstrap_ci,
     fuse,
@@ -29,6 +31,7 @@ from backend.services.ai_detection.scoring.aggregate import (
     weighted_mean,
 )
 from backend.services.ai_detection.scoring.fusion import FusionModel
+from backend.services.ai_detection.scoring.verdict import passage_label, text_verdict
 from backend.services.ai_detection.sections import split_sections
 from backend.services.ai_detection.settings import AIDetectionSettings, get_ai_settings
 from backend.services.ai_detection.textutils import (
@@ -42,6 +45,7 @@ from backend.services.ai_detection.textutils import (
 log = logging.getLogger(__name__)
 
 SHORT_SECTION_WORDS = 150
+AI_TYPE_KEY = "ai_type"  # the second model's entry in detector_versions
 
 
 @dataclass
@@ -90,6 +94,7 @@ class AnalysisOutput:
     summary: dict[str, Any]
     sections: list[dict[str, Any]]
     citations: list[dict[str, Any]]
+    pending_references: list[Reference] = field(default_factory=list)
 
 
 def analyze_document(
@@ -101,9 +106,11 @@ def analyze_document(
     baseline: Baseline | None = None,
     db_path: Path | str | None = None,
     http_get=None,
+    defer_references: bool = False,
 ) -> AnalysisOutput:
     """Score one manuscript. ``db_path`` is used for the citation lookup cache; ``http_get`` replaces the HTTP call
-    (tests replay recorded responses)."""
+    (tests replay recorded responses). ``defer_references`` leaves the lookups, which can take minutes, to the caller:
+    the references to check come back in ``pending_references``."""
     settings = settings or get_ai_settings()
     baseline = baseline or Baseline()
     doc = extract(path, source_type)
@@ -214,6 +221,7 @@ def analyze_document(
                 fused = round(fused, 4) if fused is not None else None
                 ch_rec["fused_score"] = fused
                 ch_rec["band"] = thresholds.band(fused)
+                ch_rec["ai_score"] = thresholds.ai_score(fused)
                 if fused is not None:
                     values.append(fused)
                     weights.append(ch.word_count)
@@ -230,6 +238,7 @@ def analyze_document(
             record.update(
                 scored=True,
                 score=round(score, 4),
+                ai_score=thresholds.ai_score(score),
                 ci_low=ci_low,
                 ci_high=ci_high,
                 band=thresholds.band(score),
@@ -259,19 +268,25 @@ def analyze_document(
         except Exception as exc:
             log.warning("GROBID reference extraction failed: %s", exc)
             warnings.append(f"GROBID unavailable ({type(exc).__name__}); references parsed from text instead.")
-    citations, citation_summary = _check_citations(references, settings, db_path, http_get, warnings)
+    pending = references if defer_references and settings.citation_lookups else []
+    if pending:
+        citations, citation_summary = _unchecked(pending, None, settings)
+    else:
+        citations, citation_summary = _check_citations(references, settings, db_path, http_get, warnings)
     if non_english:
         warnings.append(f"{non_english} section(s) not scored because they do not appear to be in English; "
                         "the detectors are trained on English text only.")
+    type_version = _label_passages(out_sections, settings, warnings)
     scored_sections = [s for s in out_sections if s["scored"]]
     scored_words_total = int(sum(all_weights))
     if not scored_sections:
         warnings.append("Nothing in this document could be scored.")
+    overall_band = max_band([s["band"] for s in scored_sections])
     summary = {
         "parser": doc.parser,
         "word_count": total_words,
         "scored_word_count": scored_words_total,
-        "overall_band": max_band([s["band"] for s in scored_sections]),
+        "overall_band": overall_band,
         "overall_score": max((s["score"] for s in scored_sections), default=None),
         "mean_score": round(weighted_mean(all_scores, all_weights) or 0.0, 4) if all_scores else None,
         "high_share": round(high_words / scored_words_total, 4) if scored_words_total else None,
@@ -281,14 +296,34 @@ def analyze_document(
         "profile": settings.profile,
         "detector_versions": {
             d.name: (d.version if d.availability()[0] else f"unavailable: {d.availability()[1]}") for d in detectors
-        },
+        } | ({AI_TYPE_KEY: type_version} if type_version else {}),
         "baseline_version": baseline.version if baseline.usable else None,
         "calibrated": bool(baseline.rows) and baseline.usable,
         "fusion": model.version if model is not None else "weighted-mean (provisional)",
         "elevated_band": BAND_ELEVATED,
         "warnings": warnings,
-    }
-    return AnalysisOutput(summary=summary, sections=out_sections, citations=citations)
+    } | text_verdict(overall_band, [c for s in out_sections for c in s["chunks"]])
+    return AnalysisOutput(summary=summary, sections=out_sections, citations=citations, pending_references=pending)
+
+
+def _label_passages(sections: list[dict[str, Any]], settings: AIDetectionSettings, warnings: list[str]) -> str | None:
+    """Give every scored passage its label; flagged ones first go through the written-or-polished model. Returns that
+    model's version when it can run. It never changes a score or a band."""
+    chunks = [(c, s["text"]) for s in sections for c in s["chunks"]]
+    flagged = [(c, text) for c, text in chunks if c.get("band") not in (None, BAND_LOW)]
+    classifier = get_type_classifier(settings)
+    version = classifier.version if isinstance(classifier, AiTypeClassifier) else None
+    if version and flagged:
+        try:
+            results = classifier.classify([scoring_view(text[c["start_char"]:c["end_char"]]) for c, text in flagged])
+            for (c, _), (score, kind) in zip(flagged, results):
+                c["type_score"], c["ai_type"] = score, kind
+        except Exception as exc:  # the detection result stands without it
+            log.exception("written-or-polished model failed")
+            warnings.append(f"AI-written and AI-polished could not be told apart: {str(exc)[:120]}")
+    for c, _ in chunks:
+        c["label"] = passage_label(c.get("band"), c.get("ai_type"))
+    return version
 
 
 def _check_citations(
@@ -306,6 +341,12 @@ def _check_citations(
             reason = "Not checked: the citation check failed for this analysis (see warnings); re-run to retry"
     elif references:
         warnings.append("Citation lookups are off (AI_CITATION_LOOKUPS=0): references were extracted but not checked.")
+    return _unchecked(references, reason, settings)
+
+
+def _unchecked(
+    references: list[Reference], reason: str | None, settings: AIDetectionSettings
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     results = [{"position": r.position, "raw_text": r.raw_text, "doi": r.doi, "status": "unchecked", "reason": reason,
                 "matched": None} for r in references]
     return results, summarise(results, settings.citation_mismatch_flag) | {"citation_flag": False}
@@ -331,7 +372,33 @@ def load_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> Baseline:
     return packaged_baseline()
 
 
+def engine_state(settings: AIDetectionSettings, db_path: Path | str = DEFAULT_DB_PATH) -> dict[str, Any]:
+    """What an analysis started now would use: detector versions, and the baseline if it fits those detectors."""
+    versions = {d.name: d.version for d in get_detectors(settings) if d.availability()[0]}
+    baseline = load_baseline(db_path)
+    fits = baseline.fusion is None or baseline.fusion.compatible(versions | {"input": SCORING_INPUT_VERSION})[0]
+    classifier = get_type_classifier(settings)
+    if isinstance(classifier, AiTypeClassifier):
+        versions[AI_TYPE_KEY] = classifier.version
+    return {
+        "versions": versions,
+        "installed_baseline": baseline.version if baseline.rows else None,
+        "baseline_version": baseline.version if baseline.rows and fits else None,
+        "calibrated": bool(baseline.rows) and fits,
+    }
+
+
+def is_outdated(analysis: dict[str, Any], state: dict[str, Any]) -> bool:
+    """True when a finished analysis came from other models or cut-offs than the ones in use now."""
+    if analysis["status"] != "done":
+        return False
+    used = analysis.get("detector_versions") or {}
+    return (analysis.get("baseline_version") != state["baseline_version"]
+            or any(used.get(name) != version for name, version in state["versions"].items()))
+
+
 def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settings: AIDetectionSettings | None = None) -> None:
+    """The AI check: seconds per paper. References stay pending for ``run_reference_check``."""
     row = repo.get_analysis_row(analysis_id, db_path)
     if row is None:
         return
@@ -346,10 +413,26 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
             discipline=row.get("discipline"),
             baseline=load_baseline(db_path),
             db_path=db_path,
+            defer_references=True,
         )
         repo.save_results(
-            analysis_id, summary=output.summary, sections=output.sections, citations=output.citations, db_path=db_path
+            analysis_id, summary=output.summary, sections=output.sections, citations=output.citations,
+            pending_references=[asdict(r) for r in output.pending_references], db_path=db_path,
         )
     except Exception as exc:
         log.exception("analysis %s failed", analysis_id)
         repo.set_status(analysis_id, repo.STATUS_FAILED, error=f"{type(exc).__name__}: {exc}"[:500], db_path=db_path)
+
+
+def run_reference_check(
+    analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settings: AIDetectionSettings | None = None
+) -> None:
+    """Look up the references a finished analysis left pending. Never changes the AI result."""
+    pending = repo.get_pending_references(analysis_id, db_path)
+    if not pending:
+        return
+    warnings: list[str] = []
+    settings = settings or get_ai_settings()
+    citations, summary = _check_citations([Reference(**r) for r in pending], settings, db_path, None, warnings)
+    repo.save_reference_check(analysis_id, pending=pending, citations=citations, summary=summary, warnings=warnings,
+                              db_path=db_path)

@@ -105,12 +105,15 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--eval-every", type=int, default=500, help="Optimizer steps between validations")
     ap.add_argument("--val-limit", type=int, default=6000)
+    ap.add_argument("--labels", default="human,ai", help="Names of classes 0 and 1")
+    ap.add_argument("--select", choices=["tpr_1pct", "auroc"], default="tpr_1pct", help="Validation figure to keep the best step by")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--max-steps", type=int, default=0, help="Stop early (smoke tests)")
     args = ap.parse_args()
     dev = args.device
+    neg, pos = args.labels.split(",")
 
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
@@ -122,13 +125,13 @@ def main() -> None:
     val_text = [view(r["text"], None) for r in val]
     n_pos = sum(r["label"] for r in train)
     weight = torch.tensor([len(train) / (2 * (len(train) - n_pos)), len(train) / (2 * n_pos)], device=dev)
-    print(f"train {len(train)} ({n_pos} AI)  val {len(val)}  base {args.base}", flush=True)
+    print(f"train {len(train)} ({n_pos} {pos})  val {len(val)}  base {args.base}", flush=True)
 
     ckpt = args.out / "checkpoint"
     src = ckpt if args.resume and ckpt.exists() else args.base
     tok = AutoTokenizer.from_pretrained(src)
     model = AutoModelForSequenceClassification.from_pretrained(
-        src, num_labels=2, id2label={0: "human", 1: "ai"}, label2id={"human": 0, "ai": 1},
+        src, num_labels=2, id2label={0: neg, 1: pos}, label2id={neg: 0, pos: 1},
         dtype=torch.float32,  # DeBERTa's checkpoint is fp16; training on fp16 weights is unstable
         use_kernels=False,  # hub kernels call Hugging Face at every eval()/train(): a network drop kills the run
     ).to(dev)
@@ -206,16 +209,16 @@ def main() -> None:
             m["step"] = state["step"]
             state["history"].append(m)
             print("  val", {k: v for k, v in m.items() if not k.startswith("tpr_1pct:")}, flush=True)
-            if m["tpr_1pct"] > state["best"]:
-                state["best"] = m["tpr_1pct"]
+            if m[args.select] > state["best"]:
+                state["best"] = m[args.select]
                 save(args.out, full=False)
-                print(f"  new best (recall {m['tpr_1pct']:.3f} at 1% FPR) saved", flush=True)
+                print(f"  new best ({args.select} {m[args.select]:.3f}) saved", flush=True)
             save(ckpt, full=True)
 
-    best = max(state["history"], key=lambda m: m["tpr_1pct"])
-    card = [f"# {args.out.name}", "", f"Base: {args.base}. Fine-tuned for AI-text detection in scientific manuscripts.",
-            f"Labels: 0 = human, 1 = ai. Input: scoring_view() text (input-v2), up to {args.max_len} tokens.", "",
-            f"Training rows: {len(train)} ({n_pos} AI); validation rows: {len(val)}.",
+    best = max(state["history"], key=lambda m: m[args.select])
+    card = [f"# {args.out.name}", "", f"Base: {args.base}. Fine-tuned to tell {neg} from {pos} text in scientific manuscripts.",
+            f"Labels: 0 = {neg}, 1 = {pos}. Input: scoring_view() text (input-v2), up to {args.max_len} tokens.", "",
+            f"Training rows: {len(train)} ({n_pos} {pos}); validation rows: {len(val)}.",
             f"Settings: epochs {args.epochs}, lr {args.lr}, effective batch {args.batch * args.accum}, seed {args.seed}.",
             "", "## Best validation step", "", "```", json.dumps(best, indent=1), "```"]
     (args.out / "README.md").write_text("\n".join(card) + "\n", encoding="utf-8")
