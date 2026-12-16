@@ -305,6 +305,7 @@
 
             <!-- Sub-tabs for Trends -> Research Topics -->
             <div class="pillar-subtabs" id="subtabs-trends" role="tablist" hidden>
+              <button class="subtab-pill-btn" data-subtab="trend-preprints" data-i18n="subtabTrendPreprints">Preprints</button>
               <button class="subtab-pill-btn active" data-subtab="trend-global" data-i18n="subtabTrendGlobal">Global Science</button>
               <button class="subtab-pill-btn" data-subtab="trend-cns" data-i18n="subtabTrendCns">Cell / Nature / Science</button>
               <button class="subtab-pill-btn" data-subtab="trend-internal" data-i18n="subtabTrendInternal">The Innovation</button>
@@ -373,9 +374,44 @@
             <label class="filter-check"><input type="checkbox" class="cns-comp-check" value="SCIENCE" checked /><span>Science</span></label>
           </div>
 
+          <!-- Isolated Filter Bar (Trends -> Preprint Radar) -->
+          <div class="filter-pill-bar" id="trend-preprints-filter-bar" hidden>
+            <div class="segmented" id="preprint-window-toggle" role="group" aria-label="Preprint Window">
+              <button type="button" class="seg-btn" data-window="14d" data-i18n="segCnsWin14d">Last 14 Days</button>
+              <button type="button" class="seg-btn active" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
+            </div>
+            <span class="filter-divider"></span>
+            <div class="segmented" id="preprint-sort-toggle" role="group" aria-label="Preprint Sort">
+              <button type="button" class="seg-btn active" data-sort="momentum" data-i18n="segGlobalMomentum">Fastest Rising</button>
+              <button type="button" class="seg-btn" data-sort="volume" data-i18n="segGlobalVolume">Highest Volume</button>
+            </div>
+            <span class="filter-divider"></span>
+            <label class="filter-field">
+              <span data-i18n="cnsFilterServer">Server</span>
+              <select id="trend-preprints-server">
+                <option value="ALL" data-i18n="cnsOptAllServers">All Preprints</option>
+                <option value="ARXIV">arXiv</option>
+                <option value="BIORXIV">bioRxiv</option>
+                <option value="MEDRXIV">medRxiv</option>
+                <option value="CHEMRXIV">ChemRxiv</option>
+              </select>
+            </label>
+            <span class="filter-divider"></span>
+            <label class="filter-field">
+              <span data-i18n="cnsFilterField">Field</span>
+              <select id="trend-preprints-field"></select>
+            </label>
+            <span class="filter-divider"></span>
+            <label class="filter-check">
+              <input type="checkbox" id="trend-preprints-gaps" />
+              <span data-i18n="chkGlobalGaps">Portfolio Gaps Only</span>
+            </label>
+          </div>
+
           <!-- Isolated Filter Bar (Trends -> Global Science) -->
           <div class="filter-pill-bar" id="trend-global-filter-bar" hidden>
             <div class="segmented" id="cns-global-window-toggle" role="group" aria-label="Global Window">
+              <button type="button" class="seg-btn" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
               <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
               <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
               <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
@@ -400,6 +436,8 @@
           <!-- Isolated Filter Bar (Trends -> Cell / Nature / Science) -->
           <div class="filter-pill-bar" id="cns-frontiers-filter-bar" hidden>
             <div class="segmented" id="cns-fr-window-toggle" role="group" aria-label="Time Window">
+              <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
+              <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
               <button type="button" class="seg-btn active" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
               <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3y">3-Year (2024–26)</button>
             </div>
@@ -580,6 +618,10 @@
 
         <!-- VIEW 3B: TRENDS -> THE INNOVATION (INTERNAL TRENDING TOPICS) -->
         <section class="tab-panel" id="panel-trend-internal">
+          <div class="trend-scope-strip">
+            <span class="scope-pill scope-teal" data-i18n="scopeBadgeInternal">Our 15-Journal Portfolio</span>
+            <span data-i18n="scopeTextInternal">Topics actually published across Flagship The Innovation + 14 sister journals — reflects your published strengths and citation pull rather than external competition.</span>
+          </div>
           <div class="empty-sync-banner" id="internal-topics-sync-hint" hidden>
             <div>
               <h3 data-i18n="internalTopicsUnsyncedTitle">Refresh Live Data once to unlock OpenAlex Topic Analytics</h3>
@@ -1326,8 +1368,62 @@
           </div>
         </section>
 
+        <!-- VIEW 11Z: TRENDS -> PREPRINTS EARLY RADAR -->
+        <section class="tab-panel" id="panel-trend-preprints">
+          <div class="trend-scope-strip">
+            <span class="scope-pill scope-amber" data-i18n="scopeBadgePreprints">Early Radar · Not Peer-Reviewed</span>
+            <span data-i18n="scopeTextPreprints">Curated preprint servers (arXiv, bioRxiv, medRxiv, ChemRxiv — excludes Zenodo/datasets). Captures surges 6–12 months before journal publication (−4d ingestion buffer; skews toward AI, Physics &amp; Life Sciences).</span>
+          </div>
+
+          <div class="kpi-grid kpi-grid-4" id="trend-preprints-kpis"></div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="trend-preprints-chart-title">Top 15 Surging Preprint Topics</h2>
+                <p class="card-desc" data-i18n="cardPreprintTopicsDesc">Curated scholarly preprints in OpenAlex ranked by Share Momentum % (buffered by 4 days for ingestion lag)</p>
+              </div>
+            </div>
+            <div class="chart-box chart-tall" id="chart-trend-preprints"></div>
+          </div>
+
+          <div class="card card-elevated">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="cardPreprintTableTitle">Preprint Frontiers vs. All 15 Innovation Journals</h2>
+                <p class="card-desc" data-i18n="cardPreprintTableDesc">Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-trend-preprints">
+                <thead>
+                  <tr>
+                    <th data-i18n="thTopic">Research Topic</th>
+                    <th data-i18n="cnsFilterField">Field</th>
+                    <th class="num" id="trend-preprints-th-papers">Preprints</th>
+                    <th class="num" data-i18n="thGlobalMomentum">Share Momentum</th>
+                    <th class="num" data-i18n="thPreprintSplit">arXiv / bio / med / Chem</th>
+                    <th class="num" data-i18n="thInnPortfolio">Innovation Family</th>
+                    <th data-i18n="thSignal">Editorial Signal</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <button class="btn btn-ghost btn-sm" id="trend-preprints-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="trend-preprints-page-info">—</span>
+              <button class="btn btn-ghost btn-sm" id="trend-preprints-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW 11A: TRENDS -> GLOBAL SCIENCE HOT TOPICS -->
         <section class="tab-panel" id="panel-trend-global">
+          <div class="trend-scope-strip">
+            <span class="scope-pill scope-blue" data-i18n="scopeBadgeGlobal">Peer-Reviewed Worldwide · Excludes Preprints</span>
+            <span data-i18n="scopeTextGlobal">All peer-reviewed journals in OpenAlex (~330k papers/month across every field). 30-day view buffers by 7 days for Crossref indexing lag; reflects work submitted 6–18 months ago.</span>
+          </div>
           <div class="kpi-grid kpi-grid-4" id="trend-global-kpis"></div>
 
           <div class="card card-elevated">
@@ -1389,6 +1485,10 @@
 
         <!-- VIEW 11B: TRENDS -> CELL / NATURE / SCIENCE FRONTIERS -->
         <section class="tab-panel" id="panel-trend-cns">
+          <div class="trend-scope-strip">
+            <span class="scope-pill scope-violet" data-i18n="scopeBadgeCns">Top-Tier Benchmark · ~217 Papers/Month</span>
+            <span data-i18n="scopeTextCns">Peer-reviewed Cell, Nature &amp; Science articles/reviews (&gt;15 refs) vs. Flagship. Short windows (3m) track raw output volume and suppress % growth due to small monthly sample sizes.</span>
+          </div>
           <div class="kpi-grid kpi-grid-4" id="cns-frontiers-kpis"></div>
 
           <div class="card card-elevated">

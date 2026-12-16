@@ -59,6 +59,13 @@ BENCHMARK_SOURCES: list[dict[str, Any]] = [
 # Peer-reviewed filter applied identically across Cell, Nature, Science, and The Innovation
 # to exclude short magazine news, career columns, and book reviews (>15 references).
 PEER_REVIEWED_FILTER = "type:article|review,referenced_works_count:>15"
+# Curated scholarly preprint servers indexed natively by OpenAlex (excludes raw datasets like Zenodo/Figshare)
+PREPRINT_SOURCES: list[dict[str, str]] = [
+    {"code": "ARXIV", "name": "arXiv", "source_id": "S4306400194"},
+    {"code": "BIORXIV", "name": "bioRxiv", "source_id": "S4306402567"},
+    {"code": "MEDRXIV", "name": "medRxiv", "source_id": "S3005729997"},
+    {"code": "CHEMRXIV", "name": "ChemRxiv", "source_id": "S4393918830"},
+]
 YEARS_RANGE = list(range(2020, 2027))
 YTD_YEAR = 2026
 
@@ -198,28 +205,29 @@ def _fetch_journal_exact_census(src: dict[str, Any], *, api_key: str | None, ema
 
 def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for topic frontier windows."""
-    end_12m = today
-    start_12m = today - timedelta(days=365)
-    prior_end_12m = start_12m - timedelta(days=1)
-    prior_start_12m = prior_end_12m - timedelta(days=365)
-    return {
-        "12m": {
-            "recent_filter": f"from_publication_date:{start_12m.isoformat()},to_publication_date:{end_12m.isoformat()}",
-            "prior_filter": f"from_publication_date:{prior_start_12m.isoformat()},to_publication_date:{prior_end_12m.isoformat()}",
-            "period_start": start_12m.isoformat(),
-            "period_end": end_12m.isoformat(),
-            "prior_start": prior_start_12m.isoformat(),
-            "prior_end": prior_end_12m.isoformat(),
-        },
-        "3y": {
-            "recent_filter": f"publication_year:2024-{YTD_YEAR}",
-            "prior_filter": "publication_year:2021-2023",
-            "period_start": "2024-01-01",
-            "period_end": f"{YTD_YEAR}-12-31",
-            "prior_start": "2021-01-01",
-            "prior_end": "2023-12-31",
-        },
+    specs: dict[str, dict[str, str]] = {}
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+        end_cur = today
+        start_cur = today - timedelta(days=days)
+        prior_end = start_cur - timedelta(days=1)
+        prior_start = prior_end - timedelta(days=days)
+        specs[code] = {
+            "recent_filter": f"from_publication_date:{start_cur.isoformat()},to_publication_date:{end_cur.isoformat()}",
+            "prior_filter": f"from_publication_date:{prior_start.isoformat()},to_publication_date:{prior_end.isoformat()}",
+            "period_start": start_cur.isoformat(),
+            "period_end": end_cur.isoformat(),
+            "prior_start": prior_start.isoformat(),
+            "prior_end": prior_end.isoformat(),
+        }
+    specs["3y"] = {
+        "recent_filter": f"publication_year:2024-{YTD_YEAR}",
+        "prior_filter": "publication_year:2021-2023",
+        "period_start": "2024-01-01",
+        "period_end": f"{YTD_YEAR}-12-31",
+        "prior_start": "2021-01-01",
+        "prior_end": "2023-12-31",
     }
+    return specs
 
 
 def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
@@ -241,13 +249,45 @@ def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
 
 
 def _build_global_topic_window_specs(today: date) -> dict[str, dict[str, str]]:
-    """Build rolling equal-length window specs (7d/3m/6m/12m) for global peer-reviewed topics."""
+    """Build rolling equal-length window specs (7d/30d/3m/6m/12m) for global peer-reviewed topics."""
     specs: dict[str, dict[str, str]] = {}
+    # 30d uses a 7-day Crossref deposit lag buffer so recent publisher upload cadence doesn't skew momentum
+    end_30 = today - timedelta(days=7)
+    start_30 = end_30 - timedelta(days=29)
+    prev_end_30 = start_30 - timedelta(days=1)
+    prev_start_30 = prev_end_30 - timedelta(days=29)
+    specs["30d"] = {
+        "recent_filter": f"from_publication_date:{start_30.isoformat()},to_publication_date:{end_30.isoformat()}",
+        "prior_filter": f"from_publication_date:{prev_start_30.isoformat()},to_publication_date:{prev_end_30.isoformat()}",
+        "period_start": start_30.isoformat(),
+        "period_end": end_30.isoformat(),
+        "prior_start": prev_start_30.isoformat(),
+        "prior_end": prev_end_30.isoformat(),
+    }
     for code, days in (("7d", 6), ("3m", 90), ("6m", 180), ("12m", 365)):
         end_cur = today
         start_cur = today - timedelta(days=days)
         end_prev = start_cur - timedelta(days=1)
         start_prev = end_prev - timedelta(days=days)
+        specs[code] = {
+            "recent_filter": f"from_publication_date:{start_cur.isoformat()},to_publication_date:{end_cur.isoformat()}",
+            "prior_filter": f"from_publication_date:{start_prev.isoformat()},to_publication_date:{end_prev.isoformat()}",
+            "period_start": start_cur.isoformat(),
+            "period_end": end_cur.isoformat(),
+            "prior_start": start_prev.isoformat(),
+            "prior_end": end_prev.isoformat(),
+        }
+    return specs
+
+
+def _build_preprint_window_specs(today: date) -> dict[str, dict[str, str]]:
+    """Build 14d/30d preprint windows buffered by 4 days for arXiv/OpenAlex ingestion lag."""
+    specs: dict[str, dict[str, str]] = {}
+    for code, span_days in (("14d", 14), ("30d", 30)):
+        end_cur = today - timedelta(days=4)
+        start_cur = end_cur - timedelta(days=span_days - 1)
+        end_prev = start_cur - timedelta(days=1)
+        start_prev = end_prev - timedelta(days=span_days - 1)
         specs[code] = {
             "recent_filter": f"from_publication_date:{start_cur.isoformat()},to_publication_date:{end_cur.isoformat()}",
             "prior_filter": f"from_publication_date:{start_prev.isoformat()},to_publication_date:{end_prev.isoformat()}",
@@ -372,6 +412,136 @@ def _fetch_global_hot_topics(
     return chosen, meta_row
 
 
+def _fetch_preprint_hot_topics(
+    *,
+    window: str = "30d",
+    api_key: str | None,
+    email: str | None,
+    ref_date: date | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Fetch curated scholarly preprint topics (arXiv/bioRxiv/medRxiv/ChemRxiv) from OpenAlex."""
+    today = ref_date or datetime.now(timezone.utc).date()
+    spec = _build_preprint_window_specs(today)[window]
+    all_sids = "|".join(s["source_id"] for s in PREPRINT_SOURCES)
+
+    queries: dict[str, dict[str, Any]] = {
+        "all_recent": {
+            "filter": f"primary_location.source.id:{all_sids},{spec['recent_filter']}",
+            "group_by": "primary_topic.id",
+            "per-page": 200,
+        },
+        "all_prev": {
+            "filter": f"primary_location.source.id:{all_sids},{spec['prior_filter']}",
+            "group_by": "primary_topic.id",
+            "per-page": 200,
+        },
+    }
+    for src in PREPRINT_SOURCES:
+        queries[src["code"]] = {
+            "filter": f"primary_location.source.id:{src['source_id']},{spec['recent_filter']}",
+            "group_by": "primary_topic.id",
+            "per-page": 200,
+        }
+
+    res_map: dict[str, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = {pool.submit(_oa_get, OPENALEX_WORKS_URL, p, api_key=api_key, email=email): k for k, p in queries.items()}
+        for fut in as_completed(futs):
+            res_map[futs[fut]] = fut.result()
+
+    recent_payload = res_map["all_recent"]
+    prior_payload = res_map["all_prev"]
+    total_recent = int((recent_payload.get("meta") or {}).get("count") or 0)
+    total_prev = int((prior_payload.get("meta") or {}).get("count") or 0)
+
+    def _to_map(payload: dict[str, Any]) -> dict[str, int]:
+        return {str(g["key"]): int(g["count"]) for g in (payload.get("group_by") or []) if g.get("key")}
+
+    prev_map = _to_map(prior_payload)
+    arxiv_map = _to_map(res_map["ARXIV"])
+    bio_map = _to_map(res_map["BIORXIV"])
+    med_map = _to_map(res_map["MEDRXIV"])
+    chem_map = _to_map(res_map["CHEMRXIV"])
+
+    min_prev = 15 if window == "14d" else 30
+    candidates: list[dict[str, Any]] = []
+    for g in recent_payload.get("group_by") or []:
+        tid = str(g.get("key") or "")
+        tname = str(g.get("key_display_name") or "").strip()
+        if not tid or not tname:
+            continue
+        r_cnt = int(g["count"])
+        p_cnt = prev_map.get(tid, 0)
+        r_share = (r_cnt / total_recent) if total_recent > 0 else 0.0
+        p_share = (p_cnt / total_prev) if total_prev > 0 else 0.0
+        share_mom = (
+            round(((r_share - p_share) / p_share) * 100.0, 1)
+            if p_cnt >= min_prev and p_share > 0
+            else None
+        )
+        candidates.append(
+            {
+                "time_window": window,
+                "topic_id": tid,
+                "topic_name": tname,
+                "recent_count": r_cnt,
+                "prev_count": p_cnt,
+                "total_recent_preprints": total_recent,
+                "total_prev_preprints": total_prev,
+                "recent_share_pct": round(r_share * 100.0, 3),
+                "share_momentum_pct": share_mom,
+                "arxiv_count": arxiv_map.get(tid, 0),
+                "biorxiv_count": bio_map.get(tid, 0),
+                "medrxiv_count": med_map.get(tid, 0),
+                "chemrxiv_count": chem_map.get(tid, 0),
+            }
+        )
+
+    selected: dict[str, dict[str, Any]] = {}
+    by_mom = sorted(
+        [c for c in candidates if c["share_momentum_pct"] is not None],
+        key=lambda x: (x["share_momentum_pct"], x["recent_count"]),
+        reverse=True,
+    )[:35]
+    by_vol = sorted(candidates, key=lambda x: x["recent_count"], reverse=True)[:35]
+    for row in [*by_mom, *by_vol]:
+        selected[row["topic_id"]] = row
+
+    chosen = list(selected.values())
+    short_ids = [r["topic_id"].rsplit("/", 1)[-1] for r in chosen]
+    topic_meta: dict[str, tuple[str | None, str | None]] = {}
+    for start in range(0, len(short_ids), 50):
+        chunk = short_ids[start : start + 50]
+        if not chunk:
+            continue
+        t_data = _oa_get(
+            "https://api.openalex.org/topics",
+            {"filter": "openalex:" + "|".join(chunk), "per-page": len(chunk), "select": "id,display_name,field,domain"},
+            api_key=api_key,
+            email=email,
+        )
+        for tm in t_data.get("results") or []:
+            tid = str(tm.get("id") or "")
+            field = (tm.get("field") or {}).get("display_name")
+            domain = (tm.get("domain") or {}).get("display_name")
+            topic_meta[tid] = (field, domain)
+
+    for row in chosen:
+        f_name, d_name = topic_meta.get(row["topic_id"], (None, None))
+        row["field_name"] = f_name or "Multidisciplinary"
+        row["domain_name"] = d_name or "Science"
+
+    meta_row = {
+        "entity": "preprint_topics",
+        "time_window": window,
+        "period_start": spec["period_start"],
+        "period_end": spec["period_end"],
+        "prior_start": spec["prior_start"],
+        "prior_end": spec["prior_end"],
+    }
+    return chosen, meta_row
+
+
 def _fetch_cns_topics(
     *,
     window: str = "3y",
@@ -450,7 +620,8 @@ def _fetch_cns_topics(
         tid = str(g["key"])
         recent_cnt = int(g["count"])
         prev_cnt = prev_map.get(tid, 0)
-        growth = round(((recent_cnt - prev_cnt) / prev_cnt) * 100.0, 1) if prev_cnt >= 5 else None
+        # 3m CNS window averages too few papers per topic for stable % deltas; suppress growth on 3m
+        growth = round(((recent_cnt - prev_cnt) / prev_cnt) * 100.0, 1) if (window != "3m" and prev_cnt >= 5) else None
         x_cnt = xinn_map.get(tid, 0)
         field_name, domain_name = topic_meta.get(tid, (None, None))
         momentum_bonus = max(0.0, min(growth or 0.0, 100.0)) * 0.25
@@ -676,20 +847,27 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             for fut in as_completed(cnt_futs):
                 annual_counts[cnt_futs[fut]] = fut.result()
 
-        _update_run_progress(db_path, run_id, "Scanning Research Frontiers (Last 12m & 3-Year)...", 65)
+        _update_run_progress(db_path, run_id, "Scanning Research Frontiers (3m / 6m / 12m / 3-Year)...", 62)
         topics: list[dict[str, Any]] = []
         window_meta_rows: list[dict[str, Any]] = []
-        for win in ("12m", "3y"):
+        for win in ("3m", "6m", "12m", "3y"):
             t_rows, t_meta = _fetch_cns_topics(window=win, api_key=api_key, email=email, ref_date=today)
             topics.extend(t_rows)
             window_meta_rows.append(t_meta)
 
-        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (7d / 3m / 6m / 12m)...", 78)
+        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (7d / 30d / 3m / 6m / 12m)...", 74)
         global_topics: list[dict[str, Any]] = []
-        for g_win in ("7d", "3m", "6m", "12m"):
+        for g_win in ("7d", "30d", "3m", "6m", "12m"):
             g_rows, g_meta = _fetch_global_hot_topics(window=g_win, api_key=api_key, email=email, ref_date=today)
             global_topics.extend(g_rows)
             window_meta_rows.append(g_meta)
+
+        _update_run_progress(db_path, run_id, "Scanning Preprint Radar (arXiv / bioRxiv / medRxiv / ChemRxiv)...", 81)
+        preprint_topics: list[dict[str, Any]] = []
+        for p_win in ("14d", "30d"):
+            p_rows, p_meta = _fetch_preprint_hot_topics(window=p_win, api_key=api_key, email=email, ref_date=today)
+            preprint_topics.extend(p_rows)
+            window_meta_rows.append(p_meta)
 
         _update_run_progress(db_path, run_id, "Fetching 12-month topic trajectories...", 85)
         global_seed = sorted(
@@ -843,6 +1021,24 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                 )
                 """,
                 global_topics,
+            )
+
+            conn.execute("DELETE FROM preprint_hot_topics")
+            conn.executemany(
+                """
+                INSERT INTO preprint_hot_topics (
+                    time_window, topic_id, topic_name, field_name, domain_name,
+                    recent_count, prev_count, total_recent_preprints, total_prev_preprints,
+                    recent_share_pct, share_momentum_pct,
+                    arxiv_count, biorxiv_count, medrxiv_count, chemrxiv_count
+                ) VALUES (
+                    :time_window, :topic_id, :topic_name, :field_name, :domain_name,
+                    :recent_count, :prev_count, :total_recent_preprints, :total_prev_preprints,
+                    :recent_share_pct, :share_momentum_pct,
+                    :arxiv_count, :biorxiv_count, :medrxiv_count, :chemrxiv_count
+                )
+                """,
+                preprint_topics,
             )
 
             conn.execute("DELETE FROM cns_window_meta")

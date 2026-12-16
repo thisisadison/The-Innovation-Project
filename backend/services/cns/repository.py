@@ -219,6 +219,26 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_cns_papers_window_journal ON cns_top_papers(time_window, journal_code, publication_year);
         CREATE INDEX IF NOT EXISTS idx_global_topics_window ON global_hot_topics(time_window, share_momentum_pct DESC);
 
+        CREATE TABLE IF NOT EXISTS preprint_hot_topics (
+            time_window TEXT NOT NULL,
+            topic_id TEXT NOT NULL,
+            topic_name TEXT NOT NULL,
+            field_name TEXT,
+            domain_name TEXT,
+            recent_count INTEGER NOT NULL DEFAULT 0,
+            prev_count INTEGER NOT NULL DEFAULT 0,
+            total_recent_preprints INTEGER NOT NULL DEFAULT 0,
+            total_prev_preprints INTEGER NOT NULL DEFAULT 0,
+            recent_share_pct REAL NOT NULL DEFAULT 0.0,
+            share_momentum_pct REAL,
+            arxiv_count INTEGER NOT NULL DEFAULT 0,
+            biorxiv_count INTEGER NOT NULL DEFAULT 0,
+            medrxiv_count INTEGER NOT NULL DEFAULT 0,
+            chemrxiv_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (time_window, topic_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_preprint_topics_window ON preprint_hot_topics(time_window, share_momentum_pct DESC);
+
         CREATE TABLE IF NOT EXISTS topic_monthly_trends (
             scope TEXT NOT NULL,
             topic_id TEXT NOT NULL,

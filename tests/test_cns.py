@@ -488,3 +488,125 @@ def test_cns_7d_weekly_windows_and_ordering(tmp_path: Path) -> None:
     p7 = client.get("/api/cns/top-papers?window=7d").json()
     assert p7["window"] == "7d"
     assert [r["title"] for r in p7["items"]] == ["Dec 10 Brand New", "Dec 5 Higher Cited"]
+
+
+def test_preprint_radar_30d_global_and_cns_3m_6m_windows(tmp_path: Path) -> None:
+    """Verify buffered 30d global / 14d-30d preprint window specs, CNS 3m growth suppression, and preprint API."""
+    from datetime import date
+    from backend.services.cns.sync import (
+        _build_frontier_window_specs,
+        _build_global_topic_window_specs,
+        _build_preprint_window_specs,
+    )
+
+    ref = date(2026, 12, 16)
+    g_specs = _build_global_topic_window_specs(ref)
+    # Global 30d buffers 7 days behind today to avoid Crossref indexing lag
+    assert g_specs["30d"]["period_end"] == "2026-12-09"
+    assert g_specs["30d"]["period_start"] == "2026-11-10"
+    assert g_specs["30d"]["prior_end"] == "2026-11-09"
+
+    p_specs = _build_preprint_window_specs(ref)
+    # Preprint windows buffer 4 days behind today
+    assert p_specs["14d"]["period_end"] == "2026-12-12"
+    assert p_specs["14d"]["period_start"] == "2026-11-29"
+    assert p_specs["30d"]["period_end"] == "2026-12-12"
+    assert p_specs["30d"]["period_start"] == "2026-11-13"
+
+    f_specs = _build_frontier_window_specs(ref)
+    assert {"3m", "6m", "12m", "3y"}.issubset(set(f_specs.keys()))
+
+    db_path = tmp_path / "recency_layers.db"
+    _seed_cns_db(db_path)
+    with get_connection(db_path) as conn:
+        jid_flag = conn.execute("INSERT INTO journals (name, short_code, display_order) VALUES ('The Innovation', 'XINN', 1)").lastrowid
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_status
+            ) VALUES (?, 'The Innovation', 'XINN', 1, 7, 1, '2026-11-01', 2026, 11, 0,
+                      'Covered Preprint Topic', 'Covered Preprint Topic', 'Article', 'Original Research', '10.1016/j.xinn.2026.5', 'pending')
+            """,
+            (jid_flag,),
+        )
+        conn.execute(
+            "INSERT INTO publication_citations (doi, openalex_id, cited_by_count, topic_id, topic_name, matched) VALUES ('10.1016/j.xinn.2026.5', 'W5', 3, 'https://openalex.org/T_COV', 'Covered Bio Topic', 1)"
+        )
+        # Seed CNS 3m (should suppress growth_pct even if DB row has a value) & 6m
+        conn.executemany(
+            """
+            INSERT INTO cns_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                cns_recent_count, cns_prev_count, growth_pct,
+                cell_count, nature_count, science_count, xinn_count, opportunity_score
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("3m", "T_3M", "Small Sample Topic", "Physics", "Physical Sciences", 8, 5, 60.0, 2, 4, 2, 0, 8.0),
+                ("6m", "T_6M", "Mid Window Topic", "Physics", "Physical Sciences", 20, 12, 66.7, 5, 10, 5, 0, 36.7),
+            ],
+        )
+        # Seed Preprint hot topics (30d & 14d)
+        conn.executemany(
+            """
+            INSERT INTO preprint_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_preprints, total_prev_preprints,
+                recent_share_pct, share_momentum_pct,
+                arxiv_count, biorxiv_count, medrxiv_count, chemrxiv_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("30d", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 420, 180, 40000, 38000, 1.05, 121.6, 410, 5, 2, 3),
+                ("30d", "https://openalex.org/T_COV", "Covered Bio Topic", "Biochemistry", "Life Sciences", 300, 220, 40000, 38000, 0.75, 29.5, 10, 240, 45, 5),
+                ("14d", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 220, 100, 20000, 19000, 1.10, 109.0, 215, 2, 1, 2),
+            ],
+        )
+        conn.execute(
+            """
+            INSERT INTO global_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_global, total_prev_global,
+                recent_share_pct, share_momentum_pct
+            ) VALUES ('30d', 'T_G30', '30d Solid-State Electrolytes', 'Materials Science', 'Physical Sciences', 610, 410, 310000, 305000, 0.197, 46.4)
+            """
+        )
+
+    app = create_app()
+    app.dependency_overrides[get_db_path] = lambda: db_path
+    client = TestClient(app)
+
+    c3 = client.get("/api/cns/frontiers?window=3m").json()
+    assert c3["window"] == "3m"
+    assert c3["topics"][0]["growth_pct"] is None
+    assert c3["summary"]["fastest_growth_pct"] is None
+
+    c6 = client.get("/api/cns/frontiers?window=6m").json()
+    assert c6["window"] == "6m"
+    assert c6["topics"][0]["growth_pct"] == 66.7
+
+    g30 = client.get("/api/cns/global-topics?window=30d").json()
+    assert g30["window"] == "30d"
+    assert g30["topics"][0]["topic_name"] == "30d Solid-State Electrolytes"
+
+    pr_all = client.get("/api/cns/preprint-topics?window=30d").json()
+    assert pr_all["window"] == "30d"
+    assert pr_all["effective_sort"] == "momentum"
+    assert pr_all["summary"]["gap_count"] == 2
+    assert pr_all["topics"][0]["topic_name"] == "World Models in Robotics"
+    assert pr_all["topics"][0]["signal"] == "high_opportunity"
+    assert pr_all["topics"][1]["innovation_papers"] == 1
+
+    # Single-server filter uses server volume and preserves exact server counts
+    pr_bio = client.get("/api/cns/preprint-topics?window=30d&server=BIORXIV").json()
+    assert pr_bio["server"] == "BIORXIV"
+    assert pr_bio["effective_sort"] == "volume"
+    assert pr_bio["topics"][0]["topic_name"] == "Covered Bio Topic"
+    assert pr_bio["topics"][0]["active_preprint_count"] == 240
+
+    pr14 = client.get("/api/cns/preprint-topics?window=14d").json()
+    assert pr14["window"] == "14d"
+    assert pr14["topics"][0]["active_preprint_count"] == 220
+

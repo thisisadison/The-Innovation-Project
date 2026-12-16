@@ -15,6 +15,7 @@ from backend.services.cns.analytics import (
     get_cns_status,
     get_cns_top_papers,
     get_global_hot_topics,
+    get_preprint_hot_topics,
 )
 from backend.services.cns.sync import start_cns_sync
 
@@ -104,6 +105,26 @@ def cns_global_topics(
         return get_global_hot_topics(
             conn,
             window=window,
+            field=field or None,
+            sort_by=sort_by,
+            only_gaps=only_gaps,
+        )
+
+
+@router.get("/preprint-topics")
+def cns_preprint_topics(
+    window: str = Query(default="30d"),
+    server: str = Query(default="ALL"),
+    field: str | None = Query(default=None),
+    sort_by: str = Query(default="momentum"),
+    only_gaps: bool = Query(default=False),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        return get_preprint_hot_topics(
+            conn,
+            window=window,
+            server=server,
             field=field or None,
             sort_by=sort_by,
             only_gaps=only_gaps,

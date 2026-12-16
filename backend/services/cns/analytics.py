@@ -308,7 +308,7 @@ def get_cns_frontiers(
     field: str | None = None,
     only_whitespace: bool = False,
 ) -> dict[str, Any]:
-    win = window if window in {"12m", "3y"} else "3y"
+    win = window if window in {"3m", "6m", "12m", "3y"} else "3y"
     rows = [
         dict(r)
         for r in conn.execute(
@@ -322,9 +322,9 @@ def get_cns_frontiers(
     ]
     fields = sorted({r["field_name"] for r in rows if r["field_name"]})
 
-    # Volume thresholds scale proportionally for 12m vs 3y windows
-    high_opp_min = 20 if win == "12m" else 50
-    opp_min = 25 if win == "12m" else 60
+    # Volume thresholds scale proportionally for 3m / 6m / 12m / 3y windows
+    thresh_map = {"3m": (6, 8), "6m": (10, 14), "12m": (20, 25), "3y": (50, 60)}
+    high_opp_min, opp_min = thresh_map[win]
 
     j_key = (journal or "ALL").upper()
     filtered: list[dict[str, Any]] = []
@@ -343,8 +343,9 @@ def get_cns_frontiers(
             continue
 
         x_cnt = r["xinn_count"]
-        g_pct = r["growth_pct"] or 0.0
-        if x_cnt == 0 and (j_cnt >= high_opp_min or g_pct >= 25.0):
+        g_pct = None if win == "3m" else r["growth_pct"]
+        g_val = g_pct or 0.0
+        if x_cnt == 0 and (j_cnt >= high_opp_min or g_val >= 25.0):
             signal = "high_opportunity"
         elif x_cnt <= 1 and j_cnt >= opp_min:
             signal = "opportunity"
@@ -359,6 +360,7 @@ def get_cns_frontiers(
         filtered.append(
             {
                 **r,
+                "growth_pct": g_pct,
                 "active_cns_count": j_cnt,
                 "signal": signal,
             }
@@ -496,30 +498,8 @@ def get_cns_top_papers(
     }
 
 
-def get_global_hot_topics(
-    conn: sqlite3.Connection,
-    *,
-    window: str = "6m",
-    field: str | None = None,
-    sort_by: str = "momentum",
-    only_gaps: bool = False,
-) -> dict[str, Any]:
-    """Exact global OpenAlex peer-reviewed hot topics matched against all 15 Innovation journals."""
-    win = window if window in {"7d", "3m", "6m", "12m"} else "6m"
-    rows = [
-        dict(r)
-        for r in conn.execute(
-            "SELECT * FROM global_hot_topics WHERE time_window = ?",
-            (win,),
-        ).fetchall()
-    ]
-    available_windows = [
-        r["time_window"]
-        for r in conn.execute("SELECT DISTINCT time_window FROM global_hot_topics ORDER BY time_window ASC").fetchall()
-    ]
-    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
-
-    # Live coverage map across ALL 15 Innovation journals in SQLite
+def _load_innovation_topic_coverage(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Return live 15-journal topic coverage counts keyed by OpenAlex topic_id."""
     cut_12m = (datetime.now(timezone.utc).date() - timedelta(days=365)).isoformat()
     pub_topic_rows = conn.execute(
         """
@@ -534,7 +514,7 @@ def get_global_hot_topics(
         """,
         (cut_12m,),
     ).fetchall()
-    inn_map = {
+    return {
         r["topic_id"]: {
             "total": int(r["total_papers"] or 0),
             "recent_12m": int(r["recent_12m"] or 0),
@@ -542,6 +522,43 @@ def get_global_hot_topics(
         }
         for r in pub_topic_rows
     }
+
+
+def _classify_topic_signal(inn_total: int, mom: float | None) -> str:
+    mom_val = mom if mom is not None else 0.0
+    if inn_total == 0 and mom_val >= 10.0:
+        return "high_opportunity"
+    if inn_total <= 2 and mom_val >= 5.0:
+        return "opportunity"
+    if inn_total >= 3:
+        return "strong_presence"
+    return "active"
+
+
+def get_global_hot_topics(
+    conn: sqlite3.Connection,
+    *,
+    window: str = "6m",
+    field: str | None = None,
+    sort_by: str = "momentum",
+    only_gaps: bool = False,
+) -> dict[str, Any]:
+    """Exact global OpenAlex peer-reviewed hot topics matched against all 15 Innovation journals."""
+    win = window if window in {"7d", "30d", "3m", "6m", "12m"} else "6m"
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM global_hot_topics WHERE time_window = ?",
+            (win,),
+        ).fetchall()
+    ]
+    available_windows = [
+        r["time_window"]
+        for r in conn.execute("SELECT DISTINCT time_window FROM global_hot_topics ORDER BY time_window ASC").fetchall()
+    ]
+    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
+
+    inn_map = _load_innovation_topic_coverage(conn)
     inn_topics_synced = len(inn_map) > 0
 
     enriched: list[dict[str, Any]] = []
@@ -550,17 +567,7 @@ def get_global_hot_topics(
             continue
         cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
         inn_total = cov["total"]
-        mom = r["share_momentum_pct"]
-        mom_val = mom if mom is not None else 0.0
-
-        if inn_total == 0 and mom_val >= 10.0:
-            signal = "high_opportunity"
-        elif inn_total <= 2 and mom_val >= 5.0:
-            signal = "opportunity"
-        elif inn_total >= 3:
-            signal = "strong_presence"
-        else:
-            signal = "active"
+        signal = _classify_topic_signal(inn_total, r["share_momentum_pct"])
 
         if only_gaps and signal not in {"high_opportunity", "opportunity"}:
             continue
@@ -609,5 +616,103 @@ def get_global_hot_topics(
             "total_prev_global": rows[0]["total_prev_global"] if rows else 0,
         },
         "trend_lines": _get_topic_trend_lines(conn, "global", enriched),
+        "topics": enriched,
+    }
+
+
+def get_preprint_hot_topics(
+    conn: sqlite3.Connection,
+    *,
+    window: str = "30d",
+    server: str = "ALL",
+    field: str | None = None,
+    sort_by: str = "momentum",
+    only_gaps: bool = False,
+) -> dict[str, Any]:
+    """Curated scholarly preprint hot topics (arXiv/bioRxiv/medRxiv/ChemRxiv) matched against all 15 journals."""
+    win = window if window in {"14d", "30d"} else "30d"
+    srv = (server or "ALL").upper()
+    if srv not in {"ALL", "ARXIV", "BIORXIV", "MEDRXIV", "CHEMRXIV"}:
+        srv = "ALL"
+
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM preprint_hot_topics WHERE time_window = ?",
+            (win,),
+        ).fetchall()
+    ]
+    available_windows = [
+        r["time_window"]
+        for r in conn.execute("SELECT DISTINCT time_window FROM preprint_hot_topics ORDER BY time_window ASC").fetchall()
+    ]
+    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
+
+    inn_map = _load_innovation_topic_coverage(conn)
+    inn_topics_synced = len(inn_map) > 0
+
+    enriched: list[dict[str, Any]] = []
+    for r in rows:
+        if field and r["field_name"] != field:
+            continue
+        active_cnt = r[f"{srv.lower()}_count"] if srv != "ALL" else r["recent_count"]
+        if srv != "ALL" and active_cnt <= 0:
+            continue
+        cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
+        inn_total = cov["total"]
+        signal = _classify_topic_signal(inn_total, r["share_momentum_pct"])
+        if only_gaps and signal not in {"high_opportunity", "opportunity"}:
+            continue
+
+        enriched.append(
+            {
+                **r,
+                "active_preprint_count": int(active_cnt or 0),
+                "innovation_papers": inn_total,
+                "innovation_recent_12m": cov["recent_12m"],
+                "innovation_journals": cov["journals"],
+                "signal": signal,
+            }
+        )
+
+    effective_sort = "volume" if (sort_by == "volume" or srv != "ALL") else "momentum"
+    if effective_sort == "volume":
+        enriched.sort(
+            key=lambda x: (x["active_preprint_count"], x["share_momentum_pct"] or -9999.0),
+            reverse=True,
+        )
+    else:
+        enriched.sort(
+            key=lambda x: (
+                1 if x["share_momentum_pct"] is not None else 0,
+                x["share_momentum_pct"] if x["share_momentum_pct"] is not None else -9999.0,
+                x["active_preprint_count"],
+            ),
+            reverse=True,
+        )
+
+    fastest = max(
+        [t for t in enriched if t["share_momentum_pct"] is not None],
+        key=lambda x: (x["share_momentum_pct"], x["active_preprint_count"]),
+        default=None,
+    )
+    meta = _get_window_meta(conn, "preprint_topics", win)
+    return {
+        "window": win,
+        "server": srv,
+        "effective_sort": effective_sort,
+        "window_meta": meta,
+        "available_windows": available_windows,
+        "innovation_topics_synced": inn_topics_synced,
+        "fields": fields,
+        "summary": {
+            "total_topics": len(enriched),
+            "gap_count": sum(1 for t in enriched if t["signal"] in {"high_opportunity", "opportunity"}),
+            "covered_count": sum(1 for t in enriched if t["innovation_papers"] > 0),
+            "fastest_topic": fastest["topic_name"] if fastest else None,
+            "fastest_momentum_pct": fastest["share_momentum_pct"] if fastest else None,
+            "total_recent_preprints": rows[0]["total_recent_preprints"] if rows else 0,
+            "total_prev_preprints": rows[0]["total_prev_preprints"] if rows else 0,
+        },
         "topics": enriched,
     }

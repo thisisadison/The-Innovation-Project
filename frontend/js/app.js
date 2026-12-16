@@ -43,6 +43,7 @@
     "promo-platforms",
     "promo-x",
     "wechat",
+    "trend-preprints",
     "trend-global",
     "trend-cns",
     "trend-internal",
@@ -64,6 +65,7 @@
     "promo-platforms": "promotion",
     "promo-x": "promotion",
     wechat: "promotion",
+    "trend-preprints": "trends",
     "trend-global": "trends",
     "trend-cns": "trends",
     "trend-internal": "trends",
@@ -73,7 +75,7 @@
     "ai-detection": "ai-detection",
   };
 
-  const CNS_VIEWS = new Set(["cns-h2h", "trend-global", "trend-cns", "cns-papers"]);
+  const CNS_VIEWS = new Set(["cns-h2h", "trend-preprints", "trend-global", "trend-cns", "cns-papers"]);
 
   const CNS_COLORS = {
     XINN: "#1E4FD8",
@@ -189,6 +191,16 @@
       yearFrom: "2020",
       yearTo: "2026",
       competitors: ["CELL", "NATURE", "SCIENCE"],
+    },
+    trendPreprintsFilters: {
+      window: "30d",
+      sortBy: "momentum",
+      server: "ALL",
+      field: "",
+      onlyGaps: false,
+      page: 1,
+      pageSize: 20,
+      data: null,
     },
     trendGlobalFilters: {
       window: "6m",
@@ -387,6 +399,12 @@
       const comps = (state.cnsH2hFilters?.competitors || []).join(", ");
       if (state.activeView === "cns-h2h") {
         return `Cell · Nature · Science · ${state.cnsH2hFilters.yearFrom}–${state.cnsH2hFilters.yearTo} · The Innovation vs ${comps}`;
+      }
+      if (state.activeView === "trend-preprints") {
+        const win = state.trendPreprintsFilters?.window || "30d";
+        const srv = state.trendPreprintsFilters?.server || "ALL";
+        const fld = state.trendPreprintsFilters?.field || t("cnsOptAllFields");
+        return `Trends · Preprints (${win} · ${srv}) · ${fld}`;
       }
       if (state.activeView === "trend-global") {
         const win = state.trendGlobalFilters?.window || "6m";
@@ -684,6 +702,9 @@
     } else if (v === "wechat") {
       titleEl.textContent = `${t("pillarPromotion")} · ${t("subtabWechat")}`;
       subEl.textContent = t("promoSubtitle");
+    } else if (v === "trend-preprints") {
+      titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendPreprints")}`;
+      subEl.textContent = t("trendPreprintsSub");
     } else if (v === "trend-global") {
       titleEl.textContent = `${t("navSectionTrends")} · ${t("subtabTrendGlobal")}`;
       subEl.textContent = t("trendGlobalSub");
@@ -1358,6 +1379,7 @@
     $("#global-filter-bar").hidden = isCns || isBrief || isAid || isX;
     syncGlobalFilterBarMode();
     $("#cns-h2h-filter-bar").hidden = view !== "cns-h2h";
+    $("#trend-preprints-filter-bar").hidden = view !== "trend-preprints";
     $("#trend-global-filter-bar").hidden = view !== "trend-global";
     $("#cns-frontiers-filter-bar").hidden = view !== "trend-cns";
     $("#x-filter-bar").hidden = !isX;
@@ -1828,6 +1850,7 @@
       else if (v === "promo-platforms" && window.Promotion) await window.Promotion.load(v);
       else if (v === "promo-x" && window.XAnalytics) await window.XAnalytics.load();
       else if (v === "wechat") await loadWeChatPanel();
+      else if (v === "trend-preprints") await loadPreprintTopicsPanel();
       else if (v === "trend-global") await loadGlobalHotTopicsPanel();
       else if (v === "trend-cns") await loadCnsFrontiersPanel();
       else if (v === "trend-internal") await loadInternalTopicsPanel();
@@ -4503,6 +4526,47 @@
       });
     });
 
+    // Preprint Radar Trends filters
+    $$("#preprint-window-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#preprint-window-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.trendPreprintsFilters.window = btn.dataset.window || "30d";
+        state.trendPreprintsFilters.field = "";
+        loadPreprintTopicsPanel();
+      });
+    });
+    $$("#preprint-sort-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#preprint-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.trendPreprintsFilters.sortBy = btn.dataset.sort || "momentum";
+        loadPreprintTopicsPanel();
+      });
+    });
+    $("#trend-preprints-server").addEventListener("change", (e) => {
+      state.trendPreprintsFilters.server = e.target.value || "ALL";
+      loadPreprintTopicsPanel();
+    });
+    $("#trend-preprints-field").addEventListener("change", (e) => {
+      state.trendPreprintsFilters.field = e.target.value;
+      loadPreprintTopicsPanel();
+    });
+    $("#trend-preprints-gaps").addEventListener("change", (e) => {
+      state.trendPreprintsFilters.onlyGaps = e.target.checked;
+      loadPreprintTopicsPanel();
+    });
+    $("#trend-preprints-prev").addEventListener("click", () => {
+      if (state.trendPreprintsFilters.page > 1) {
+        state.trendPreprintsFilters.page -= 1;
+        if (state.trendPreprintsFilters.data) renderPreprintTopicsTable(state.trendPreprintsFilters.data);
+      }
+    });
+    $("#trend-preprints-next").addEventListener("click", () => {
+      state.trendPreprintsFilters.page += 1;
+      if (state.trendPreprintsFilters.data) renderPreprintTopicsTable(state.trendPreprintsFilters.data);
+    });
+
     // Global Science Trends filters
     $$("#cns-global-window-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -4934,7 +4998,7 @@
     const data = await apiGet("/api/cns/frontiers", p);
     state.cnsFrontiersFilters.data = data;
     state.cnsFrontiersFilters.page = 1;
-    const is12m = (data.window || win) === "12m";
+    const activeWin = data.window || win;
     const isZh = window.I18N.lang === "zh";
     if (isZh) {
       const toTranslate = [
@@ -4946,10 +5010,54 @@
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
 
-    $("#cns-fr-topics-title").textContent = is12m ? t("cardCnsTopicsTitle12m") : t("cardCnsTopicsTitle");
-    $("#cns-fr-table-desc").textContent = is12m ? t("cardCnsTopicsTableDesc12m") : t("cardCnsTopicsTableDesc");
-    $("#cns-fr-th-recent").textContent = is12m ? t("thCnsRecent12m") : t("thCnsRecent");
-    $("#cns-fr-th-growth").textContent = is12m ? t("thCnsGrowth12m") : t("thCnsGrowth");
+    const frCfgMap = {
+      "3m": {
+        title: "cardCnsTopicsTitle3m",
+        tableDesc: "cardCnsTopicsTableDesc3m",
+        thRecent: "thCnsRecent3m",
+        thGrowth: "thCnsGrowth3m",
+        tag: t("kpiFrTag3m"),
+        totalSub: "kpiFrTotalSub3m",
+        fastestSub: "kpiFrFastestSub3m",
+        axis: "axisCnsRecent3m",
+      },
+      "6m": {
+        title: "cardCnsTopicsTitle6m",
+        tableDesc: "cardCnsTopicsTableDesc6m",
+        thRecent: "thCnsRecent6m",
+        thGrowth: "thCnsGrowth6m",
+        tag: t("kpiFrTag6m"),
+        totalSub: "kpiFrTotalSub6m",
+        fastestSub: "kpiFrFastestSub6m",
+        axis: "axisCnsRecent6m",
+      },
+      "12m": {
+        title: "cardCnsTopicsTitle12m",
+        tableDesc: "cardCnsTopicsTableDesc12m",
+        thRecent: "thCnsRecent12m",
+        thGrowth: "thCnsGrowth12m",
+        tag: t("kpiFrTag12m"),
+        totalSub: "kpiFrTotalSub12m",
+        fastestSub: "kpiFrFastestSub12m",
+        axis: "axisCnsRecent12m",
+      },
+      "3y": {
+        title: "cardCnsTopicsTitle",
+        tableDesc: "cardCnsTopicsTableDesc",
+        thRecent: "thCnsRecent",
+        thGrowth: "thCnsGrowth",
+        tag: "2024–2026",
+        totalSub: "kpiFrTotalSub",
+        fastestSub: "kpiFrFastestSub",
+        axis: "axisCnsRecent",
+      },
+    };
+    const frCfg = frCfgMap[activeWin] || frCfgMap["3y"];
+
+    $("#cns-fr-topics-title").textContent = t(frCfg.title);
+    $("#cns-fr-table-desc").textContent = t(frCfg.tableDesc);
+    $("#cns-fr-th-recent").textContent = t(frCfg.thRecent);
+    $("#cns-fr-th-growth").textContent = t(frCfg.thGrowth);
 
     // Populate Field filter dropdown preserving selection
     const fSel = $("#cns-fr-field");
@@ -4961,9 +5069,9 @@
 
     const s = data.summary;
     const fastestDisplay = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
-    const frTag = is12m ? t("kpiFrTag12m") : "2024–2026";
-    const frTotalSub = is12m ? t("kpiFrTotalSub12m") : t("kpiFrTotalSub");
-    const frFastestSub = is12m ? t("kpiFrFastestSub12m") : t("kpiFrFastestSub");
+    const frTag = frCfg.tag;
+    const frTotalSub = t(frCfg.totalSub);
+    const frFastestSub = t(frCfg.fastestSub);
     const kpiBox = $("#cns-frontiers-kpis");
     kpiBox.innerHTML = `
       <div class="kpi-card kpi-card-featured">
@@ -5007,7 +5115,7 @@
       legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave(`cns_top_research_frontiers_${win}`),
       grid: { top: 18, left: 300, right: 32, bottom: 78 },
-      xAxis: { type: "value", ...xAxisTitle(is12m ? t("axisCnsRecent12m") : t("axisCnsRecent"), 26), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
+      xAxis: { type: "value", ...xAxisTitle(t(frCfg.axis), 26), splitLine: { lineStyle: { color: "#EEF3FA" } }, axisLabel: { color: "#6C7D99" } },
       yAxis: {
         type: "category",
         data: top15.map((r) => window.I18N.dyn(r.topic_name)),
@@ -5073,6 +5181,186 @@
             <td class="num">${gHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
             <td class="num"><strong>${r.xinn_count}</strong></td>
+            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadPreprintTopicsPanel() {
+    const win = state.trendPreprintsFilters.window || "30d";
+    const sortBy = state.trendPreprintsFilters.sortBy || "momentum";
+    const srv = state.trendPreprintsFilters.server || "ALL";
+    const p = new URLSearchParams({
+      window: win,
+      server: srv,
+      sort_by: sortBy,
+      only_gaps: String(state.trendPreprintsFilters.onlyGaps),
+    });
+    if (state.trendPreprintsFilters.field) p.set("field", state.trendPreprintsFilters.field);
+
+    const data = await apiGet("/api/cns/preprint-topics", p);
+    state.trendPreprintsFilters.data = data;
+    state.trendPreprintsFilters.page = 1;
+    const isZh = window.I18N.lang === "zh";
+    if (isZh) {
+      const toTranslate = [
+        ...(data.fields || []),
+        ...(data.topics || []).map((r) => r.topic_name),
+        data.summary?.fastest_topic,
+      ].filter(Boolean);
+      if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
+    }
+
+    const winLblKey = `segCnsWin${win}`;
+    const winLbl = t(winLblKey);
+    const srvLabelMap = { ALL: "ALL", ARXIV: "arXiv", BIORXIV: "bioRxiv", MEDRXIV: "medRxiv", CHEMRXIV: "ChemRxiv" };
+    const srvLbl = srvLabelMap[srv] || srv;
+    $("#trend-preprints-chart-title").textContent = t("cardPreprintTopicsTitle", winLbl, srvLbl);
+    $("#trend-preprints-th-papers").textContent = t("thPreprintCount", winLbl);
+
+    const fSel = $("#trend-preprints-field");
+    const curF = state.trendPreprintsFilters.field;
+    fSel.innerHTML =
+      `<option value="">${esc(t("cnsOptAllFields"))}</option>` +
+      (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
+    fSel.value = curF;
+
+    const s = data.summary || {};
+    const fastLbl = s.fastest_topic ? window.I18N.dyn(s.fastest_topic) : "—";
+    const meta = data.window_meta;
+    const spanSub = meta?.prior_start && meta?.period_end
+      ? t("kpiGlFastestSub", meta.prior_start, meta.period_end)
+      : t("kpiGlFastestSub", winLbl, "Now");
+
+    const kpiBox = $("#trend-preprints-kpis");
+    kpiBox.innerHTML = `
+      <div class="kpi-card kpi-card-featured">
+        <div class="kpi-label"><span>${esc(t("kpiPreGaps"))}</span><span class="kpi-chip">${esc(t("kpiPreGapsTag"))}</span></div>
+        <div class="kpi-value" data-count-to="${s.gap_count || 0}" data-count-decimals="0">${fmtNum(s.gap_count || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiPreGapsSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiPreSurging"))}</span><span class="kpi-chip chip-blue">${esc(winLbl)}</span></div>
+        <div class="kpi-value" data-count-to="${s.total_topics || 0}" data-count-decimals="0">${fmtNum(s.total_topics || 0)}</div>
+        <div class="kpi-sub">${esc(t("kpiPreSurgingSub", fmtNum(s.total_recent_preprints || 0)))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiPreFastest"))}</span><span class="kpi-chip chip-amber">${s.fastest_momentum_pct !== null && s.fastest_momentum_pct !== undefined ? `${s.fastest_momentum_pct >= 0 ? "+" : ""}${s.fastest_momentum_pct}%` : "—"}</span></div>
+        <div class="kpi-value" style="font-size:18px;line-height:1.25;" title="${esc(s.fastest_topic || "")}">${esc(fastLbl)}</div>
+        <div class="kpi-sub">${esc(spanSub)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${esc(t("kpiPreCovered"))}</span><span class="kpi-chip chip-sky">${esc(t("kpiGlCoveredTag"))}</span></div>
+        <div class="kpi-value">${s.covered_count || 0} / ${s.total_topics || 0}</div>
+        <div class="kpi-sub">${esc(t("kpiPreCoveredSub"))}</div>
+      </div>
+    `;
+    animateCounters(kpiBox);
+
+    const useVol = (data.effective_sort || sortBy) === "volume";
+    const chartRows = (data.topics || []).filter((r) => useVol || r.share_momentum_pct !== null);
+    const top15 = chartRows.slice(0, 15).reverse();
+    getChart("chart-trend-preprints").setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const r = top15[items[0].dataIndex];
+          if (!r) return "";
+          const lbl = window.I18N.dyn(r.topic_name);
+          const sub = isZh && lbl !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
+          const momTxt = r.share_momentum_pct !== null ? `${r.share_momentum_pct >= 0 ? "+" : ""}${r.share_momentum_pct}%` : "—";
+          return `<strong>${esc(lbl)}</strong>${sub}<br/>
+            ${esc(t("thPreprintCount", winLbl))}: <b>${fmtNum(r.active_preprint_count)}</b> (all prev: ${fmtNum(r.prev_count)})<br/>
+            arXiv: <b>${r.arxiv_count}</b> · bioRxiv: <b>${r.biorxiv_count}</b> · medRxiv: <b>${r.medrxiv_count}</b> · ChemRxiv: <b>${r.chemrxiv_count}</b><br/>
+            ${esc(t("thGlobalMomentum"))}: <b>${momTxt}</b> · ${esc(t("thInnPortfolio"))}: <b>${r.innovation_papers}</b> ${esc(t("papersUnit"))}`;
+        },
+      },
+      toolbox: toolboxSave(`preprint_hot_topics_${win}_${srv}_${sortBy}`),
+      grid: { top: 18, left: 300, right: 68, bottom: 54 },
+      xAxis: {
+        type: "value",
+        ...xAxisTitle(useVol ? t("axisPreprintPapers") : t("axisPreprintMomentumPct"), 28),
+        splitLine: { lineStyle: { color: "#EEF3FA" } },
+        axisLabel: { formatter: useVol ? "{value}" : "{value}%", color: "#6C7D99" },
+      },
+      yAxis: {
+        type: "category",
+        data: top15.map((r) => window.I18N.dyn(r.topic_name)),
+        axisLabel: { fontSize: 11, color: "#1A2332", width: 280, overflow: "truncate" },
+        axisLine: { lineStyle: { color: "#D6E2F5" } },
+      },
+      series: [
+        {
+          type: "bar",
+          barMaxWidth: 20,
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 11,
+            fontWeight: 700,
+            color: PALETTE.navy,
+            formatter: (p) => (useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+          },
+          data: top15.map((r) => ({
+            value: useVol ? r.active_preprint_count : r.share_momentum_pct,
+            itemStyle: {
+              color: r.innovation_papers <= 2 ? "#D97706" : PALETTE.primary,
+              borderRadius: [0, 6, 6, 0],
+            },
+          })),
+        },
+      ],
+    }, true);
+
+    renderPreprintTopicsTable(data);
+  }
+
+  function renderPreprintTopicsTable(data) {
+    const win = state.trendPreprintsFilters.window || "30d";
+    const isZh = window.I18N.lang === "zh";
+    const tbody = $("#table-trend-preprints tbody");
+    const pRows = data?.topics || [];
+    const { page, slice } = paginateSlice(
+      pRows,
+      state.trendPreprintsFilters.page,
+      state.trendPreprintsFilters.pageSize,
+      "#trend-preprints-prev",
+      "#trend-preprints-page-info",
+      "#trend-preprints-next"
+    );
+    state.trendPreprintsFilters.page = page;
+    if (!slice.length) {
+      const msg = !(data?.available_windows || []).includes(win) ? t("emptyCnsWindowResync") : t("promoNoData");
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6c7d99;padding:28px;">${esc(msg)}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = slice
+      .map((r) => {
+        const momHtml =
+          r.share_momentum_pct === null
+            ? `<span style="color:#94a3b8">—</span>`
+            : `<span class="kpi-chip ${r.share_momentum_pct >= 0 ? "chip-blue" : "chip-rose"}">${r.share_momentum_pct >= 0 ? "+" : ""}${r.share_momentum_pct}%</span>`;
+        const tLabel = window.I18N.dyn(r.topic_name);
+        const showEnSub = isZh && tLabel !== r.topic_name;
+        const jTags = (r.innovation_journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ${jc === "XINN" ? "flagship" : ""}" style="font-size:10px;padding:1px 5px;margin-right:3px;">${esc(jc)}</span>`)
+          .join("");
+        const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
+        return `
+          <tr>
+            <td>
+              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
+            </td>
+            <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
+            <td class="num"><strong>${fmtNum(r.active_preprint_count)}</strong></td>
+            <td class="num">${momHtml}</td>
+            <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.arxiv_count} / ${r.biorxiv_count} / ${r.medrxiv_count} / ${r.chemrxiv_count}</td>
+            <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
             <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
           </tr>
         `;
