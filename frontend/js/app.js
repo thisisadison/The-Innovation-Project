@@ -5651,7 +5651,7 @@
         ? t("wbStatusWeeklyLive", rMeta.period_start, rMeta.period_end, fmtNum(s.new_citations_total || 0), fmtNum(s.spiking_papers || 0))
         : t("wbStatusWeeklyPending");
 
-    // 1. Most Cited Innovation Papers (Last 7 Days)
+    // 1. Most Cited Innovation Papers (Last 14 Days)
     $("#wb-sec-spikes-desc").textContent =
       isWeeklyReady && rMeta.period_start && rMeta.period_end
         ? t("wbSecSpikesDescSpan", rMeta.period_start, rMeta.period_end)
@@ -5661,7 +5661,7 @@
     spBody.innerHTML = spikes.length
       ? spikes
           .map((r) => {
-            const deltaTxt = `+${fmtNum(r.cites_7d || 0)}`;
+            const deltaTxt = `+${fmtNum(r.cites_window ?? r.cites_14d ?? r.cites_7d ?? 0)}`;
             const zhTitle = r.chinese_title || (isZh && window.I18N.dyn(r.title) !== r.title ? window.I18N.dyn(r.title) : "");
             return `
               <tr>
@@ -5713,7 +5713,7 @@
           .join("")
       : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyGaps"))}</td></tr>`;
 
-    // 3. New in Cell / Nature / Science (7d)
+    // 3. New in Cell / Nature / Science (Last 30 Days)
     const cMeta = data.cns_window_meta;
     $("#wb-sec-cns-desc").textContent =
       cMeta?.period_start && cMeta?.period_end
@@ -5735,7 +5735,7 @@
                   <div class="pub-title">${c.doi_url ? `<a href="${esc(c.doi_url)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title)}</div>
                   <div class="pub-zh">${topicLbl ? `<span class="tag tag-info">${esc(topicLbl)}</span>` : ""} ${esc(insts)}</div>
                 </td>
-                <td class="num"><strong>${fmtNum(c.cited_by_count)}</strong></td>
+                <td><span class="tag">${esc(window.I18N.dyn(c.field_name || "Multidisciplinary"))}</span></td>
               </tr>
             `;
           })

@@ -636,15 +636,25 @@ def test_weekly_citing_works_strict_and_14d_sync(tmp_path: Path) -> None:
     assert sync_res["cited_papers_14d_count"] == 1
     assert sync_res["total_cites_14d"] == 19
 
+    with get_connection(db_path) as conn:
+        rising_7d = get_weekly_rising_papers(conn, limit=8, window="7d")
+        assert rising_7d["window"] == "7d"
+        assert rising_7d["items"][0]["cites_7d"] == 8
+        assert rising_7d["items"][0]["cites_window"] == 8
+
     app = create_app()
     app.dependency_overrides[get_db_path] = lambda: db_path
     client = TestClient(app)
     brief = client.get("/api/dashboard/weekly-brief?window=7d").json()
+    assert brief["rising_window_meta"]["window"] == "14d"
     assert brief["rising_window_meta"]["mode"] == "weekly_citing_works"
-    assert brief["rising_window_meta"]["period_start"] == "2026-12-08"
+    assert brief["rising_window_meta"]["period_start"] == "2026-12-01"
     assert brief["rising_window_meta"]["period_end"] == "2026-12-14"
+    assert brief["summary"]["new_citations_total"] == 19
     assert len(brief["rising_papers"]) == 1
     assert brief["rising_papers"][0]["cites_7d"] == 8
+    assert brief["rising_papers"][0]["cites_14d"] == 19
+    assert brief["rising_papers"][0]["cites_window"] == 19
     assert brief["rising_papers"][0]["cited_by_count"] == 2418
 
 

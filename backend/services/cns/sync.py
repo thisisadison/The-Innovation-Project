@@ -233,7 +233,7 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
 def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("7d", 6), ("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("7d", 6), ("30d", 29), ("3m", 90), ("6m", 180), ("12m", 365)):
         start_dt = today - timedelta(days=days)
         specs[code] = {
             "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",
@@ -821,7 +821,7 @@ def _fetch_cns_top_papers_for_source(
     email: str | None,
 ) -> list[dict[str, Any]]:
     span_filter = date_filter or f"publication_year:2024-{YTD_YEAR}"
-    sort_order = "publication_date:desc" if window == "7d" else "cited_by_count:desc"
+    sort_order = "publication_date:desc" if window in {"7d", "30d"} else "cited_by_count:desc"
     data = _oa_get(
         OPENALEX_WORKS_URL,
         {
@@ -943,7 +943,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "cns", cns_seed, api_key=api_key, email=email, ref_date=today
         )
 
-        _update_run_progress(db_path, run_id, "Pulling CNS papers (7d / 3m / 6m / 12m / 2024–2026)...", 92)
+        _update_run_progress(db_path, run_id, "Pulling CNS papers (7d / 30d / 3m / 6m / 12m / 2024–2026)...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []

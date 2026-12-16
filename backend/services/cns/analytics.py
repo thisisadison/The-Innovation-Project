@@ -395,7 +395,7 @@ def get_cns_top_papers(
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
-    win = window if window in {"7d", "3m", "6m", "12m", "3y"} else "3y"
+    win = window if window in {"7d", "30d", "3m", "6m", "12m", "3y"} else "3y"
     clauses: list[str] = ["time_window = ?"]
     params: list[Any] = [win]
 
@@ -437,7 +437,7 @@ def get_cns_top_papers(
 
     total = conn.execute(f"SELECT COUNT(*) AS cnt FROM cns_top_papers {where_sql}", params).fetchone()["cnt"]
     offset = (max(page, 1) - 1) * page_size
-    order_clause = "ORDER BY publication_date DESC, cited_by_count DESC" if win == "7d" else "ORDER BY cited_by_count DESC, publication_date DESC"
+    order_clause = "ORDER BY publication_date DESC, cited_by_count DESC" if win in {"7d", "30d"} else "ORDER BY cited_by_count DESC, publication_date DESC"
     rows = conn.execute(
         f"""
         SELECT * FROM cns_top_papers
@@ -482,6 +482,82 @@ def get_cns_top_papers(
         "pages": pages,
         "fields": fields,
         "years": years,
+        "items": items,
+    }
+
+
+def get_balanced_recent_cns_papers(
+    conn: sqlite3.Connection,
+    *,
+    window: str = "30d",
+    per_journal: int = 4,
+    limit: int = 12,
+) -> dict[str, Any]:
+    """Return newest peer-reviewed CNS papers balanced across Cell, Nature, and Science."""
+    preferred = window if window in {"7d", "30d"} else "30d"
+    rows_30 = conn.execute(
+        "SELECT * FROM cns_top_papers WHERE time_window = ? ORDER BY publication_date DESC, openalex_id ASC",
+        (preferred,),
+    ).fetchall()
+    effective_win = preferred
+    all_rows = rows_30
+    if not all_rows and preferred == "30d":
+        effective_win = "7d"
+        all_rows = conn.execute(
+            "SELECT * FROM cns_top_papers WHERE time_window = '7d' ORDER BY publication_date DESC, openalex_id ASC"
+        ).fetchall()
+
+    selected: list[sqlite3.Row] = []
+    selected_ids: set[str] = set()
+    for j_code in ("CELL", "NATURE", "SCIENCE"):
+        taken = 0
+        for r in all_rows:
+            if r["journal_code"] == j_code and r["openalex_id"] not in selected_ids:
+                selected.append(r)
+                selected_ids.add(r["openalex_id"])
+                taken += 1
+                if taken >= per_journal:
+                    break
+
+    if len(selected) < limit:
+        for r in all_rows:
+            if r["openalex_id"] not in selected_ids:
+                selected.append(r)
+                selected_ids.add(r["openalex_id"])
+                if len(selected) >= limit:
+                    break
+
+    selected.sort(key=lambda r: r["journal_code"] or "")
+    selected.sort(key=lambda r: r["publication_date"] or "", reverse=True)
+    selected = selected[:limit]
+
+    items = []
+    for idx, r in enumerate(selected, start=1):
+        items.append(
+            {
+                "rank": idx,
+                "openalex_id": r["openalex_id"],
+                "journal_code": r["journal_code"],
+                "journal_name": r["journal_name"],
+                "doi": r["doi"],
+                "doi_url": r["doi_url"],
+                "title": r["title"],
+                "publication_date": r["publication_date"],
+                "publication_year": r["publication_year"],
+                "cited_by_count": r["cited_by_count"],
+                "cites_ytd": r["cites_ytd"],
+                "topic_name": r["topic_name"],
+                "field_name": r["field_name"],
+                "countries": [_country_label(c) for c in _safe_list(r["countries_json"])],
+                "institutions": _safe_list(r["institutions_json"])[:3],
+                "is_multi_country": bool(r["is_multi_country"]),
+            }
+        )
+
+    return {
+        "window": effective_win,
+        "window_meta": _get_window_meta(conn, "papers", effective_win),
+        "total": len(all_rows),
         "items": items,
     }
 

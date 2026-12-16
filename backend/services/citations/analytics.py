@@ -1241,12 +1241,19 @@ def get_internal_hot_topics(
     }
 
 
-def get_weekly_rising_papers(conn: sqlite3.Connection, *, limit: int = 8) -> dict[str, Any]:
-    """Return strict 7-day citing-work counts for Innovation catalog papers (no /mo fallback)."""
+def get_weekly_rising_papers(
+    conn: sqlite3.Connection,
+    *,
+    limit: int = 8,
+    window: str = "14d",
+) -> dict[str, Any]:
+    """Return exact citing-work counts (7d or 14d) for Innovation catalog papers."""
+    win = "7d" if window == "7d" else "14d"
     meta = conn.execute(
         """
-        SELECT period_start, period_end, citing_works_scanned,
-               cited_papers_count, total_cites_7d, synced_at
+        SELECT period_start, period_14d_start, period_end, citing_works_scanned,
+               cited_papers_count, total_cites_7d,
+               cited_papers_14d_count, total_cites_14d, synced_at
         FROM weekly_citation_meta
         WHERE id = 1
         """
@@ -1254,6 +1261,7 @@ def get_weekly_rising_papers(conn: sqlite3.Connection, *, limit: int = 8) -> dic
 
     if meta is None:
         return {
+            "window": win,
             "mode": "uninitialized",
             "period_start": None,
             "period_end": None,
@@ -1261,20 +1269,23 @@ def get_weekly_rising_papers(conn: sqlite3.Connection, *, limit: int = 8) -> dic
             "summary": {
                 "cited_papers_count": 0,
                 "total_cites_7d": 0,
+                "total_cites_14d": 0,
+                "total_cites_window": 0,
             },
             "items": [],
         }
 
+    cites_col = "cites_7d" if win == "7d" else "cites_14d"
     rows = conn.execute(
-        """
+        f"""
         SELECT p.id, p.journal_code, p.journal_name,
                p.title, p.chinese_title, p.category, p.doi, p.doi_url,
-               w.cites_7d, pc.cited_by_count
+               w.cites_7d, w.cites_14d, pc.cited_by_count
         FROM weekly_paper_citations w
         JOIN publications p ON p.doi = w.doi
         JOIN publication_citations pc ON pc.doi = w.doi
-        WHERE w.cites_7d > 0
-        ORDER BY w.cites_7d DESC, pc.cited_by_count DESC, p.issue_date DESC, p.id ASC
+        WHERE w.{cites_col} > 0
+        ORDER BY w.{cites_col} DESC, pc.cited_by_count DESC, p.issue_date DESC, p.id ASC
         LIMIT ?
         """,
         (max(1, int(limit)),),
@@ -1292,19 +1303,30 @@ def get_weekly_rising_papers(conn: sqlite3.Connection, *, limit: int = 8) -> dic
             "doi": r["doi"],
             "doi_url": r["doi_url"],
             "cites_7d": int(r["cites_7d"] or 0),
+            "cites_14d": int(r["cites_14d"] or 0),
+            "cites_window": int(r[cites_col] or 0),
             "cited_by_count": int(r["cited_by_count"] or 0),
         }
         for idx, r in enumerate(rows, start=1)
     ]
 
+    period_start = meta["period_start"] if win == "7d" else (meta["period_14d_start"] or meta["period_start"])
+    cited_papers = int((meta["cited_papers_count"] if win == "7d" else meta["cited_papers_14d_count"]) or 0)
+    total_7d = int(meta["total_cites_7d"] or 0)
+    total_14d = int(meta["total_cites_14d"] or 0)
+    total_window = total_7d if win == "7d" else total_14d
+
     return {
+        "window": win,
         "mode": "weekly_citing_works",
-        "period_start": meta["period_start"],
+        "period_start": period_start,
         "period_end": meta["period_end"],
         "synced_at": meta["synced_at"],
         "summary": {
-            "cited_papers_count": int(meta["cited_papers_count"] or 0),
-            "total_cites_7d": int(meta["total_cites_7d"] or 0),
+            "cited_papers_count": cited_papers,
+            "total_cites_7d": total_7d,
+            "total_cites_14d": total_14d,
+            "total_cites_window": total_window,
         },
         "items": items,
     }

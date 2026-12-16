@@ -637,3 +637,71 @@ def test_preprint_radar_30d_global_and_cns_3m_6m_windows(tmp_path: Path) -> None
         assert "server_scope" in cols
 
 
+def test_balanced_recent_cns_papers_and_30d_spec(tmp_path: Path) -> None:
+    """_build_paper_window_specs includes 30d and get_balanced_recent_cns_papers balances Cell/Nature/Science."""
+    from datetime import date
+
+    from backend.services.cns.analytics import get_balanced_recent_cns_papers
+    from backend.services.cns.sync import _build_paper_window_specs
+
+    specs = _build_paper_window_specs(date(2026, 12, 16))
+    assert "30d" in specs
+    assert specs["30d"]["period_start"] == "2026-11-17"
+    assert specs["30d"]["period_end"] == "2026-12-16"
+
+    db_path = tmp_path / "balanced_cns.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        # 7d fallback when 30d is empty
+        conn.execute(
+            """
+            INSERT INTO cns_top_papers (
+                time_window, openalex_id, journal_code, journal_name, title,
+                publication_date, publication_year, cited_by_count, field_name
+            ) VALUES ('7d', 'W_7D_SCI', 'SCIENCE', 'Science', 'Fallback Science Paper',
+                      '2026-12-10', 2026, 1, 'Materials Science')
+            """
+        )
+        fb = get_balanced_recent_cns_papers(conn, window="30d", per_journal=4, limit=12)
+        assert fb["window"] == "7d"
+        assert len(fb["items"]) == 1
+        assert fb["items"][0]["title"] == "Fallback Science Paper"
+
+        # Populate 6 papers per journal in 30d
+        rows = []
+        for idx in range(6):
+            rows.append((
+                "30d", f"W_CELL_{idx}", "CELL", "Cell", f"Cell Paper {idx}",
+                f"2026-12-{10 - idx:02d}", 2026, idx, "Biochemistry, Genetics and Molecular Biology"
+            ))
+            rows.append((
+                "30d", f"W_NAT_{idx}", "NATURE", "Nature", f"Nature Paper {idx}",
+                f"2026-12-{12 - idx:02d}", 2026, idx + 1, "Neuroscience"
+            ))
+            rows.append((
+                "30d", f"W_SCI_{idx}", "SCIENCE", "Science", f"Science Paper {idx}",
+                f"2026-12-{15 - idx:02d}", 2026, idx + 2, "Physics and Astronomy"
+            ))
+        conn.executemany(
+            """
+            INSERT INTO cns_top_papers (
+                time_window, openalex_id, journal_code, journal_name, title,
+                publication_date, publication_year, cited_by_count, field_name
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        bal = get_balanced_recent_cns_papers(conn, window="30d", per_journal=4, limit=12)
+        assert bal["window"] == "30d"
+        assert bal["total"] == 18
+        assert len(bal["items"]) == 12
+        counts_by_j = {}
+        for item in bal["items"]:
+            counts_by_j[item["journal_code"]] = counts_by_j.get(item["journal_code"], 0) + 1
+        assert counts_by_j == {"CELL": 4, "NATURE": 4, "SCIENCE": 4}
+        dates = [it["publication_date"] for it in bal["items"]]
+        assert dates == sorted(dates, reverse=True)
+
+
+

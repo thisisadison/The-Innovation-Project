@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.services.citations.analytics import get_citation_status, get_weekly_rising_papers
-from backend.services.cns.analytics import get_cns_status, get_cns_top_papers, get_global_hot_topics
+from backend.services.cns.analytics import get_balanced_recent_cns_papers, get_cns_status, get_global_hot_topics
 from backend.services.publications.analytics import DashboardFilter, get_wechat_analytics
 
 
@@ -16,9 +16,9 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
     win = window if window in {"7d", "30d", "prev"} else "7d"
     now_utc = datetime.now(timezone.utc)
 
-    weekly_cites = get_weekly_rising_papers(conn, limit=8)
+    weekly_cites = get_weekly_rising_papers(conn, limit=8, window="14d")
     global_gaps = get_global_hot_topics(conn, window="30d", sort_by="momentum", only_gaps=True)
-    cns_recent = get_cns_top_papers(conn, window="7d", page=1, page_size=12)
+    cns_recent = get_balanced_recent_cns_papers(conn, window="30d", per_journal=4, limit=12)
     wechat = get_wechat_analytics(conn, DashboardFilter())
     cit_status = get_citation_status(conn)
     cns_status = get_cns_status(conn)
@@ -98,7 +98,12 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             "total_journals": int(cat_counts["journals_cnt"] or 0),
             "spike_mode": weekly_cites.get("mode", "uninitialized"),
             "spiking_papers": int(weekly_summary.get("cited_papers_count") or 0),
-            "new_citations_total": int(weekly_summary.get("total_cites_7d") or 0),
+            "new_citations_total": int(
+                weekly_summary.get("total_cites_window")
+                or weekly_summary.get("total_cites_14d")
+                or weekly_summary.get("total_cites_7d")
+                or 0
+            ),
             "milestone_count": 0,
             "global_gap_count": int(gap_summary.get("gap_count") or 0),
             "cns_recent_count": int(cns_recent.get("total") or 0),
@@ -110,6 +115,7 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
             "recent_papers_30d_count": int(recent_30d_total or 0),
         },
         "rising_window_meta": {
+            "window": weekly_cites.get("window", "14d"),
             "mode": weekly_cites.get("mode", "uninitialized"),
             "period_start": weekly_cites.get("period_start"),
             "period_end": weekly_cites.get("period_end"),
