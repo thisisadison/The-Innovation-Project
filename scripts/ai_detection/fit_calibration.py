@@ -25,8 +25,10 @@ Steps
   6. Baseline JSON in backend/services/ai_detection/baselines/<version>.json (numbers only, no text) and, with
      --install, rows in aid_baselines.
 
-For our own encoder (trained on the fit papers) run it as build_calib_set.py says: --encoder sci-v1 --cal-splits calib,
-so that the fusion and the thresholds only use papers the encoder has never seen.
+For our own encoder (trained on the fit papers) run it as build_calib_set.py says: --encoder sci-v2 --cal-splits calib,
+so that the fusion and the thresholds only use papers the encoder has never seen. Add --body-humans
+data/ai_detection/devsets/arxiv_calib_v1.jsonl (eval_arxiv.py build) so that sections without a standard heading are not
+judged by a cut-off set on PMC papers alone: maths-heavy paragraphs were flagged too often by that.
 """
 
 from __future__ import annotations
@@ -208,6 +210,9 @@ def main() -> None:
     ap.add_argument("--encoder", default="fakespot", help="run_eval.py system name of the encoder (e.g. sci-v1)")
     ap.add_argument("--cal-splits", default="fit,calib",
                     help="Papers that set the thresholds. Use 'calib' for an encoder trained on the fit papers")
+    ap.add_argument("--body-humans", type=Path, default=None,
+                    help="Human passages from other fields (arXiv): the 'all' cut-off, used for sections without a "
+                         "standard heading, is raised until it flags no more of these than the section quantile allows")
     ap.add_argument("--l2", type=float, default=1.0)
     ap.add_argument("--version", default=f"pmc-{date.today():%Y%m%d}")
     ap.add_argument("--no-write", action="store_true", help="Only report; do not save a baseline")
@@ -266,6 +271,15 @@ def main() -> None:
 
     # 3. Paper-level calibration
     th, qs = calibrate(cal)
+    if args.body_humans:
+        other = load(args.body_humans, EVAL_DIR / args.body_humans.stem, args.encoder)
+        vals = sorted(round(model.predict(r["raw"]), 4) for r in other if has(r, feats))
+        for level in TARGETS:
+            t = cut(vals, qs[level])
+            print(f"   'all' cut-off, {level}: PMC sections {th['all'][level]:.4f}, "
+                  f"{args.body_humans.stem} ({len(vals)} passages) {t:.4f} -> the higher one")
+            th["all"][level] = max(th["all"][level], t)
+        report["body_humans"] = {"set": args.body_humans.stem, "n": len(vals)}
     report["thresholds"] = th
     report["section_quantile"] = qs
     k_m, n_cal, _ = papers_flagged(cal, level_th(th, "moderate"))

@@ -10,10 +10,10 @@ No test paper, and no ChatGPT / Claude passage, is used to fit anything.
 
     .venv/Scripts/python scripts/ai_detection/build_calib_set.py
     .venv-train/Scripts/python scripts/ai_detection/run_eval.py --dev data/ai_detection/devsets/eval_v3.jsonl \\
-        --systems stylometry,sci-v1 --no-report                                       (AI_DEVICE=cuda)
+        --systems stylometry,sci-v2 --no-report                                       (AI_DEVICE=cuda)
     .venv-train/Scripts/python scripts/ai_detection/run_eval.py --dev data/ai_detection/devsets/pmc_sections_v2.jsonl \\
-        --systems sci-v1 --splits calib,test --no-report
-    .venv/Scripts/python scripts/ai_detection/fit_calibration.py --encoder sci-v1 --dev .../eval_v3.jsonl \\
+        --systems sci-v2 --splits calib,test --no-report
+    .venv/Scripts/python scripts/ai_detection/fit_calibration.py --encoder sci-v2 --dev .../eval_v3.jsonl \\
         --sections .../pmc_sections_v2.jsonl --cal-splits calib
 """
 

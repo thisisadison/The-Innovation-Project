@@ -6,7 +6,7 @@
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 #
 # Model weights:
-#   encoder: our own model, models/ai-detector-sci-v1-modernbert/ (~0.6 GB). Not in git and not downloadable: copy the
+#   encoder: our own model, models/ai-detector-sci-v2-modernbert/ (~0.6 GB). Not in git and not downloadable: copy the
 #            folder from the machine it was trained on. Without it the encoder is reported as unavailable.
 #   Binoculars (off by default): Qwen/Qwen2.5-0.5B + Qwen/Qwen2.5-0.5B-Instruct (~1 GB each), downloaded from
 #            Hugging Face on first use.

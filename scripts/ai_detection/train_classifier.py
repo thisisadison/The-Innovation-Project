@@ -75,8 +75,8 @@ def view(text: str, rng: random.Random | None) -> str:
     return scoring_view(normalize_whitespace(text))
 
 
-def load(name: str) -> list[dict]:
-    return [json.loads(x) for x in (DATA / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()]
+def load(name: str, data: Path = DATA) -> list[dict]:
+    return [json.loads(x) for x in (data / f"{name}.jsonl").read_text(encoding="utf-8").split("\n") if x]
 
 
 def metrics(labels: list[int], scores: list[float], gens: list[str]) -> dict:
@@ -97,6 +97,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="microsoft/deberta-v3-base")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--data", type=Path, default=DATA, help="Folder with train.jsonl and val.jsonl")
     ap.add_argument("--epochs", type=float, default=2.0)
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--batch", type=int, default=8)
@@ -116,7 +117,7 @@ def main() -> None:
 
     torch.manual_seed(args.seed)
     rng = random.Random(args.seed)
-    train, val = load("train"), load("val")
+    train, val = load("train", args.data), load("val", args.data)
     val = random.Random(0).sample(val, min(args.val_limit, len(val)))
     val_text = [view(r["text"], None) for r in val]
     n_pos = sum(r["label"] for r in train)

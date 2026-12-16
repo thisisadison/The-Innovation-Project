@@ -365,10 +365,64 @@ Scoring takes 5-12 s per paper on the development laptop's CPU, with no network 
 - The 39 ChatGPT/Claude passages are a small sample, and GPTZero was only run on AI text, so its false-positive rate on
   our papers is not known. They must stay out of training and threshold setting.
 
-**Deploying.** The model is not in git or on a hub: copy `models/ai-detector-sci-v1-modernbert/` (~0.6 GB, without its
+**Deploying.** The model is not in git or on a hub: copy `models/ai-detector-sci-v2-modernbert/` (~0.6 GB, without its
 `checkpoint/` folder) to each machine. Without it the encoder is reported as unavailable and bands are provisional. A
 database that already holds an older baseline needs the new one activated (`fit_calibration.py ... --install`).
 - [ ] Measure speed on the V14
+
+### Encoder v2: general research papers and current commercial models ✅ (model `ai-detector-sci-v2-modernbert`, baseline `pmc-20261216`)
+**Why.** v1 was trained on PMC papers (two thirds life sciences) and open models only. It missed most Claude and GPT-5
+text, and the journal covers all fields.
+
+**Licence: non-commercial use only.** SnapJudge is CC BY-NC-SA 4.0: the model must stay non-commercial and, if shared, be
+shared alike with attribution. For commercial use go back to v1.
+
+**Training data** (`build_train_set_v2.py`): 87,998 passages. v1's 39,643 plus arXiv text from 2019-21 papers:
+
+| Added source | Human / AI | What it is |
+|---|---|---|
+| [SnapJudge](https://huggingface.co/datasets/Benson555/SnapJudge), CC BY-NC-SA 4.0 | 13,077 / 8,714 | Paragraphs, mostly maths, written or polished by 20 models. Proofs left out |
+| [slop-detect v6](https://huggingface.co/datasets/VoightKampffLabs/slop-detect-dataset-v6), arXiv part, CC BY 4.0 | 10,265 / 13,894 | Abstracts (physics, CS, maths, ...), written or reworded by 17 models |
+| [LLMTrace](https://huggingface.co/datasets/iitolstykh/LLMTrace_classification), Apache 2.0 | 1,432 / 973 | Abstracts by o3, GPT-4.1, Gemini 2.5 |
+
+Edited text counts as AI only if about 30% or more of its words changed. Claude Sonnet was left out entirely. Surface cues
+alone reach AUROC 0.589. The 39 ChatGPT/Claude passages share no 60-character run with the training text.
+
+**Calibration.** As for v1, plus one change. Sections without a standard heading use the general ("all") cut-off; set on PMC
+papers alone it flagged 2.6% of human maths-heavy paragraphs (v1: 1.8%). It is now raised to fit 6,237 human arXiv
+paragraphs as well (`fit_calibration.py --body-humans`), which brought that back to 1.8% on 3,200 other paragraphs. That
+test set was looked at before the fix, so treat the 1.8% as slightly optimistic.
+
+| Held-out results (Moderate or higher) | v1 (`pmc-20261215`) | v2 (`pmc-20261216`) |
+|---|---|---|
+| Human PMC test papers (n=696): Moderate+ / Elevated | 4.5% / 1.1% | 3.7% / 1.6% (neither change significant) |
+| Human passages: maths-heavy arXiv paragraphs (n=3,200) | 1.8% | 1.8% |
+| Human passages: all other research text (n=5,250) | 0.5% | 0.5% |
+| AI-written abstracts: CS / physics / maths | 64% / 65% / 49% | **99.5% / 99.4% / 99.2%** |
+| AI-written, maths-heavy arXiv paragraphs | 60% | **87%** |
+| HAP-E-2 academic text (dataset never trained on): GPT-5 mini | 40% | **89%** |
+| Claude Sonnet 5 paragraphs (model never trained on, n=329) | 22% | **72%** |
+| ChatGPT passages (n=19) | 14 | **16** (GPTZero 15) |
+| Claude passages (n=20) | 5 | **13** (GPTZero 12) |
+| Both together (n=39) / agreement with GPTZero | 19 / 74% | **29 / 79%** (GPTZero 27) |
+| AI_Polish (n=638) | **89.8%** | 83.4% |
+| APT-Eval, all degrees / major polish | 21.0% / 67.8% | **31.3% / 75.5%** |
+| Mistral / Yi passages, models never trained on | 92.4% / 94.4% | 94.8% / 95.6% |
+
+`eval_arxiv.py report` prints the full comparison by field and by model.
+
+**How far to trust these**
+- The abstract results (99%) come from the same dataset and prompts as part of the training data. HAP-E-2, the 39 passages and
+  Claude Sonnet are the fairer guide to text from elsewhere.
+- **Claude Opus** is still the hardest: 55% of 78 paragraphs. Lightly polished text is often missed, by design.
+- **Translation:** human abstracts translated to another language and back by AI are flagged 29% of the time (v1: 13%).
+  Authors who use AI to translate their own paper can be flagged.
+- No whole papers from CS, maths or economics have been tested, only abstracts and paragraphs.
+- AI_Polish fell because its passages have no section heading, so the higher general cut-off applies.
+
+**Stage 6 re-run:** 48 files done, 2 rejected as expected. Human articles flagged: 2 of 37 (v1: 1), each because of a
+single short section: PMC8842433 again, and PMC8635943 (one 348-word Results section, Moderate). PDF and XML versions get
+the same band on 28/28. Speed and memory are as for v1 (1-15 s per paper, 1.2 GB peak).
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor

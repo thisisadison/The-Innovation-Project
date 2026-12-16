@@ -15,9 +15,11 @@ from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 
 # Our own classifier: ModernBERT-base fine-tuned on scientific manuscripts (scripts/ai_detection/train_classifier.py).
 # Its ~0.6 GB folder, models/<this name>/, is not in git and not on the Hugging Face hub: copy it to each machine.
+# NON-COMMERCIAL USE ONLY: part of its training data (SnapJudge) is CC BY-NC-SA 4.0. v1 (ai-detector-sci-v1-modernbert with
+# baseline pmc-20261215) does not use that data.
 # To go back to the previous public encoder, set AI_ENCODER_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1 and
 # activate the baseline fitted for it (pmc-20261211).
-OWN_ENCODER = "ai-detector-sci-v1-modernbert"
+OWN_ENCODER = "ai-detector-sci-v2-modernbert"
 
 # Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA, 32 GB) with a ~6 GB model footprint;
 # "laptop-large" uses the bigger Binoculars pair on the same machine when it has 32 GB RAM.

@@ -11,12 +11,12 @@
   "md5": "dab5fb20b996d250d3d8be71dc0f1c45",
   "licence": "PMC Open Access subset; PDF not stored in the repo"
  },
- "overall_band": "low",
+ "overall_band": "moderate",
  "reference_count": 22,
- "baseline_version": "pmc-20261215",
+ "baseline_version": "pmc-20261216",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "ai-detector-sci-v1-modernbert"
+  "encoder": "ai-detector-sci-v2-modernbert"
  },
  "sections": [
   {
@@ -32,7 +32,7 @@
    "words": 182,
    "scored": true,
    "chunks": 1,
-   "score": 0.1723,
+   "score": 0.3864,
    "band": "low"
   },
   {
@@ -40,7 +40,7 @@
    "words": 289,
    "scored": true,
    "chunks": 1,
-   "score": 0.258,
+   "score": 0.5232,
    "band": "low"
   },
   {
@@ -48,7 +48,7 @@
    "words": 452,
    "scored": true,
    "chunks": 2,
-   "score": 0.0904,
+   "score": 0.0443,
    "band": "low"
   },
   {
@@ -56,15 +56,15 @@
    "words": 348,
    "scored": true,
    "chunks": 1,
-   "score": 0.5115,
-   "band": "low"
+   "score": 0.833,
+   "band": "moderate"
   },
   {
    "type": "discussion",
    "words": 824,
    "scored": true,
    "chunks": 3,
-   "score": 0.0877,
+   "score": 0.1158,
    "band": "low"
   },
   {
