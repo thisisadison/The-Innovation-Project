@@ -31,6 +31,18 @@ class Thresholds:
             return BAND_MODERATE
         return BAND_LOW
 
+    def ai_score(self, score: float | None) -> int | None:
+        """The score editors see, 0-100, on the same scale in every section: 50 is this section's Moderate cut-off and
+        80 its Elevated one. Raw cut-offs run from 0.36 to 0.89 (Moderate) by section, so raw scores cannot be
+        compared across sections. It is not a probability."""
+        if score is None:
+            return None
+        if score >= self.elevated:
+            return min(100, int(80 + 20 * (score - self.elevated) / max(1 - self.elevated, 1e-9) + 1e-9))
+        if score >= self.moderate:
+            return min(79, int(50 + 30 * (score - self.moderate) / max(self.elevated - self.moderate, 1e-9) + 1e-9))
+        return max(0, min(49, int(50 * score / max(self.moderate, 1e-9))))
+
 
 def fuse(detector_scores: dict[str, float | None], weights: dict[str, float]) -> float | None:
     """Weighted mean of the detectors that produced a score for this chunk."""

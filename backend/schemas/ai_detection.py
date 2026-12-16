@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 Band = Literal["low", "moderate", "elevated"]
 Status = Literal["queued", "running", "done", "failed"]
+PassageLabel = Literal["human", "possible", "ai_written", "ai_polished", "ai_unclear"]
+Verdict = Literal["human", "human_check", "parts_possible", "parts_likely", "possible", "likely"]
 
 
 class AnalysisCreated(BaseModel):
@@ -43,7 +45,14 @@ class ChunkResult(BaseModel):
     word_count: int
     scored: bool
     fused_score: float | None = None
+    ai_score: int | None = Field(
+        default=None, description="Score to show, 0-100 on one scale for all sections: 50 = Moderate cut-off, 80 = Elevated. "
+                                  "Not a probability")
     band: Band | None = None
+    label: PassageLabel | None = Field(default=None, description="Plain-language result for this passage")
+    ai_type: Literal["written", "polished"] | None = Field(
+        default=None, description="Flagged passages only: AI-written or human text polished by AI (null = unsure)")
+    type_score: float | None = Field(default=None, description="0 = polished, 1 = written")
     detector_scores: dict[str, float | None] = {}
     features: dict[str, Any] = {}
 
@@ -57,6 +66,9 @@ class SectionResult(BaseModel):
     word_count: int
     scored: bool
     band: Band | None = None
+    ai_score: int | None = Field(
+        default=None, description="Score to show, 0-100 on one scale for all sections: 50 = Moderate cut-off, 80 = Elevated. "
+                                  "Not a probability")
     score: float | None = None
     ci_low: float | None = Field(default=None, description="90% bootstrap interval over chunks")
     ci_high: float | None = None
@@ -104,6 +116,15 @@ class AnalysisSummary(BaseModel):
     baseline_version: str | None = None
     warnings: list[str] | None = None
     text_purged: bool = False
+    batch: str | None = None
+    verdict: Verdict | None = Field(default=None, description="Headline (null on analyses made before it existed)")
+    verdict_type: Literal["written", "polished"] | None = None
+    flagged_chunks: int | None = Field(default=None, description="Passages above Low")
+    scored_chunks: int | None = None
+    flagged_share: float | None = Field(default=None, description="Share of scored words in passages above Low")
+    label_shares: dict[PassageLabel, float] | None = Field(default=None, description="Share of scored words per label")
+    refs_pending: bool = Field(default=False, description="Result is ready; references are still being looked up")
+    outdated: bool = Field(default=False, description="Made with other models or cut-offs than the current ones")
 
 
 class AnalysisDetail(AnalysisSummary):
@@ -116,6 +137,13 @@ class AnalysisPage(BaseModel):
     page: int
     page_size: int
     items: list[AnalysisSummary]
+
+
+class BatchRow(BaseModel):
+    name: str
+    total: int
+    finished: int
+    likely_ai: int = Field(description="Finished manuscripts whose band is Moderate or Elevated")
 
 
 class DetectorStatus(BaseModel):

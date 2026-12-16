@@ -11,92 +11,51 @@
       navSectionIntegrity: "EDITORIAL INTEGRITY",
       pillarAiDetection: "AI Detection",
       aidTitle: "AI Detection",
-      aidSubtitle: "Screens manuscripts for AI-generated text and citation problems. A triage signal for editors, never a verdict.",
-      aidKpiAnalysed: "Manuscripts Analysed",
-      aidKpiAnalysedSub: (n) => (n ? `${n} in progress` : "All analyses complete"),
-      aidKpiElevated: "Elevated",
-      aidKpiModerate: "Moderate",
-      aidKpiShareSub: (pct) => `${pct} of analysed manuscripts`,
-      aidKpiCitations: "Citation Flags",
-      aidKpiCitationsSub: "2 or more references point to a different or non-existent work",
-      aidTipAnalysed: "Manuscripts that finished analysis. Each is scored section by section against human papers from the same section type.",
-      aidTipElevated: "At least one section scored above the Elevated threshold, set so that about 1% of human-written papers reach it. Review recommended.",
-      aidTipModerate: "Highest section between the Moderate and Elevated thresholds (about 5% of human-written papers reach Moderate or higher).",
-      aidTipCitations: "Raised separately from the writing-style score when 2 or more references fail verification against CrossRef, OpenAlex and Semantic Scholar.",
-      aidNewTitle: "New Analysis",
-      aidNewDesc: "Upload a manuscript (PDF, LaTeX or plain text) or paste its text",
-      aidModeFile: "Upload File",
-      aidModeText: "Paste Text",
-      aidDropTitle: "Drop a manuscript here or click to browse",
+      aidSubtitle: "Checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and checks its references.",
+      aidDropTitle: "Drop one or more files, or click to browse",
       aidDropHint: ".pdf · .tex · .txt — scanned PDFs need OCR first",
-      aidPastePlaceholder: "Paste the manuscript text here...",
-      aidDiscipline: "Discipline (optional)",
-      aidDisciplinePh: "e.g. ecology",
-      aidDoi: "DOI (optional)",
-      aidAnalyse: "Analyse Manuscript",
-      aidUploading: "Uploading...",
-      aidNeedInput: "Choose a file or paste some text first.",
-      aidHealthTitle: "Detection Engine",
-      aidHealthDesc: "Detectors loaded on this server and the calibration in use",
-      aidHealthProfile: (p, d, n) => `Profile ${p} · ${d} · ${n} threads`,
-      aidHealthBaseline: (v) => `Calibrated baseline ${v}`,
-      aidHealthProvisional: "No calibrated baseline: provisional thresholds in use",
+      aidPastePlaceholder: "Paste the text to check here, or add files...",
+      aidAnalyse: "Check for AI",
+      aidUploading: (i, n) => (n > 1 ? `Uploading ${i} of ${n}...` : "Uploading..."),
+      aidNeedInput: "Paste some text or add a file first.",
+      aidHealthBaseline: (v) => `Detector ready · calibrated ${v}`,
+      aidHealthProvisional: "Not calibrated: results are provisional",
       aidHealthError: "Detection engine unavailable",
       aidDetectorOff: "unavailable",
-      aidQueueTitle: "Triage Queue",
-      aidQueueDesc: "Highest-risk manuscripts first. Click a row to open its report.",
+      aidQueueTitle: "Checked Manuscripts",
+      aidQueueDesc: "Most likely AI first. Click a row to open its report.",
       aidFilterAll: "All",
-      aidFilterElevated: "Elevated",
-      aidFilterModerate: "Moderate",
-      aidFilterLow: "Low",
-      aidFilterCitation: "Citation Flag",
+      aidFilterElevated: "Likely AI",
+      aidFilterModerate: "Possibly AI",
+      aidFilterLow: "Likely human",
+      aidFilterCitation: "Reference problems",
       thAidManuscript: "Manuscript",
-      thAidSubmitted: "Submitted",
-      thAidBand: "Band",
-      thAidScore: "Highest Score",
-      thAidHighShare: "Elevated Text",
+      thAidSubmitted: "Checked",
       thAidRefs: "References",
-      aidQueueEmpty: "No analyses yet. Upload a manuscript to start.",
-      aidQueueEmptyFilter: "No analyses match this filter.",
-      aidPageInfo: (p, n, total) => `Page ${p} of ${n} · ${total} analyses`,
+      aidQueueEmpty: "Nothing checked yet. Paste text or add files above to start.",
+      aidQueueEmptyFilter: "No manuscripts match this filter.",
+      aidPageInfo: (p, n, total) => `Page ${p} of ${n} · ${total} ${total === 1 ? "manuscript" : "manuscripts"}`,
       aidPastedText: "Pasted text",
-      aidBandLow: "Low",
-      aidBandModerate: "Moderate",
-      aidBandElevated: "Elevated",
       aidNotScored: "Not scored",
       aidTooShort: "Too short",
       aidStatusQueued: "Queued",
       aidStatusRunning: "Analysing",
       aidStatusFailed: "Failed",
       aidStatusDone: "Done",
-      aidBack: "← Back to queue",
-      aidCaveat: "Indicator only: statistical signals that warrant a human read. Not proof of AI authorship, and never a reason to reject on its own.",
-      aidDetailBand: "Highest Section Band",
-      aidDetailScore: "Highest Section Score",
-      aidDetailHighShare: "Text in Elevated Passages",
-      aidDetailWords: "Scored / Total Words",
-      aidDetailRefs: "References",
-      aidDetailRefsSub: (v, u, m, c) => `${v} verified · ${u} unverified · ${m} mismatch${c ? ` · ${c} unchecked` : ""}`,
-      aidCitationFlag: "Citation flag",
-      aidMeta: (parser, profile, baseline) => `Parser ${parser} · profile ${profile} · ${baseline}`,
-      aidMetaProvisional: "provisional thresholds",
-      aidMetaBaseline: (v) => `baseline ${v}`,
-      aidHeatmapTitle: "Section Scores",
-      aidHeatmapDesc: "Each section is compared with human papers of the same section type. Click a section to jump to it.",
-      aidCi: (lo, hi) => `90% range ${lo}–${hi}`,
-      aidSingleChunk: "single passage",
+      aidBack: "← Back to all manuscripts",
+      aidCaveat: "\"Likely\" is not proof. Read the flagged passages before acting, and never reject on this result alone.",
+      aidHeatmapTitle: "Scores by section",
+      aidHeatmapDesc: "Average AI score of each section. Click a section to jump to it.",
       aidWords: (n) => `${n} words`,
       aidDocTitle: "Manuscript Text",
-      aidDocDesc: "Shaded passages scored Moderate (amber) or Elevated (rose). Hover a score badge for its detector breakdown.",
-      aidLegendModerate: "Moderate passage",
-      aidLegendElevated: "Elevated passage",
+      aidDocDesc: "Each passage starts with its AI score. Shaded passages are flagged.",
       aidLegendUnscored: "Not scored (too short)",
-      aidChunkTip: (score, band, words) => `Fused score ${score} · ${band} · ${words} words`,
+      aidChunkTip: (score, label, words) => `AI score ${score} · ${label} · ${words} words`,
       aidChunkTipUnscored: (words) => `Not scored: ${words} words is too short to judge`,
       aidTextPurged: "Manuscript text was deleted under the retention policy; scores are kept.",
       aidRefsTitle: "Reference Check",
       aidRefsDesc: "Each reference is looked up in CrossRef, OpenAlex and Semantic Scholar",
-      aidRefsNote: "Unverified means not found or only partly matching: books, proceedings, websites and non-English sources are often not indexed. Mismatch means the DOI points to a different work, is not registered, or the title exists with different authors and year. The citation flag is separate from the writing-style score.",
+      aidRefsNote: "Unverified means not found or only partly matching: books, proceedings, websites and non-English sources are often not indexed. Mismatch means the DOI points to a different work, is not registered, or the title exists with different authors and year. Reference problems never change the AI result.",
       aidRefsNone: "No reference list found.",
       thAidRefStatus: "Status",
       thAidRefText: "Reference",
@@ -105,12 +64,58 @@
       aidRefMismatch: "Mismatch",
       aidRefUnchecked: "Unchecked",
       aidRefRecord: "Found instead:",
-      aidRefUncheckedOld: "Not checked: this analysis was made before reference checking was added, or with lookups switched off. Upload the manuscript again to check its references.",
+      aidRefUncheckedOld: "Not checked: reference lookups were off, or this result is from before they were added. Re-run to check its references.",
       aidProgressTitle: (id) => `Analysis #${id}`,
       aidProgressQueued: "Waiting for the worker...",
-      aidProgressRunning: "Reading sections, scoring passages and checking references. Long papers with many references take a few minutes.",
+      aidProgressRunning: "Reading sections and scoring passages. This usually takes a few seconds.",
       aidFailedTitle: "The analysis could not be completed",
       aidLoadError: "Could not load this analysis.",
+      aidTextUnused: "Files are selected, so pasted text is not used. Remove them to check text instead.",
+      aidFileRemove: "Remove",
+      aidFileRejected: "Not checked",
+      aidBatchName: "Batch name",
+      aidBatchDefault: (d) => `Batch ${d}`,
+      aidBatchAll: "All batches",
+      aidBatchOption: (name, done, total) => `${name} (${done < total ? `${done} of ${total} done` : total})`,
+      aidBatchQueued: (n, bad) => `${n} ${n === 1 ? "file" : "files"} queued${bad ? `, ${bad} could not be checked (see above)` : ""}.`,
+      aidHealthNoType: "cannot tell AI-written from AI-polished on this server",
+      aidFilterCheck: "Passages to check",
+      thAidResult: "Result",
+      thAidFlagged: "Flagged passages",
+      aidVHuman: "Likely human",
+      aidVHumanCheck: (n) => `Mostly human, ${n} ${n === 1 ? "passage" : "passages"} to check`,
+      aidVPartsPossible: { written: "Parts possibly AI-written", polished: "Parts possibly AI-polished", any: "Parts possibly AI" },
+      aidVPartsLikely: { written: "Parts likely AI-written", polished: "Parts likely AI-polished", any: "Parts likely AI" },
+      aidVPossible: { written: "Possibly AI-written", polished: "Possibly AI-polished", any: "Possibly AI" },
+      aidVLikely: { written: "Likely AI-written", polished: "Likely AI-polished", any: "Likely AI" },
+      aidVNone: "Not enough text to judge",
+      aidLabelHuman: "Likely human",
+      aidLabelPossible: "Possibly AI",
+      aidLabelAiWritten: "Likely AI-written",
+      aidLabelAiPolished: "Likely AI-polished",
+      aidLabelAiUnclear: "Likely AI",
+      aidLabelAiUnclearLong: "Likely AI, written or polished unclear",
+      aidFlaggedOf: (n, total) => `${n} of ${total}`,
+      aidFlaggedLine: (n, total) => (n ? `${n} of ${total} ${total === 1 ? "passage" : "passages"} flagged` : `No passage flagged out of ${total}`),
+      aidRefsProblems: (n) => `${n} ${n === 1 ? "problem" : "problems"}`,
+      aidRefsFine: (v, total) => `${v} of ${total} verified`,
+      aidRefsNoneShort: "None found",
+      aidRefsChecking: "Checking...",
+      aidRefsCheckingLong: (n) => `Looking up ${n} ${n === 1 ? "reference" : "references"}. The AI result above is complete; long lists can take a few minutes.`,
+      aidRefsLink: "Check references:",
+      aidOutdated: "Outdated",
+      aidOutdatedTip: "This result came from an older version of the detector and may differ from what it would say now.",
+      aidOutdatedBanner: "This result came from an older version of the detector and may differ from what it would say now. Re-run it before relying on it.",
+      aidRerun: "Re-run",
+      aidLimits: "The AI score runs from 0 to 100: under 50 is likely human, 50 to 79 possibly AI, 80 or more likely AI. It is not a percentage or a probability. Light AI editing is often missed, human text translated by AI is sometimes flagged, some AI-written text is labelled AI-polished, and text under 150 words is less reliable.",
+      aidMetaLine: (words, scored) => `${words} words, ${scored} of them scored`,
+      aidFlagsTitle: "Passages to check",
+      aidFlagsDesc: "Highest AI score first. Click one to jump to it.",
+      aidFlagsNone: "No passage was flagged.",
+      aidLegendPossible: "Possibly AI",
+      aidLegendLikely: "Likely AI",
+      aidChunkTipRaw: (raw) => `Raw detector score ${raw}`,
+      aidShareBar: "Share of the scored text",
       secAbstract: "Abstract",
       secIntroduction: "Introduction",
       secLiteratureReview: "Literature Review",
@@ -127,92 +132,51 @@
       navSectionIntegrity: "学术诚信",
       pillarAiDetection: "AI 文本检测",
       aidTitle: "AI 文本检测",
-      aidSubtitle: "筛查稿件中的 AI 生成文本与引用问题。仅供编辑分诊参考，绝非定论。",
-      aidKpiAnalysed: "已分析稿件",
-      aidKpiAnalysedSub: (n) => (n ? `${n} 篇分析中` : "全部分析已完成"),
-      aidKpiElevated: "高",
-      aidKpiModerate: "中",
-      aidKpiShareSub: (pct) => `占已分析稿件的 ${pct}`,
-      aidKpiCitations: "引用警示",
-      aidKpiCitationsSub: "2 条及以上参考文献指向其他或不存在的文献",
-      aidTipAnalysed: "已完成分析的稿件。每个章节都与同类型章节的人工撰写论文进行比较评分。",
-      aidTipElevated: "至少一个章节超过“高”阈值（约 1% 的人工撰写论文会达到）。建议人工复核。",
-      aidTipModerate: "最高章节得分介于“中”与“高”阈值之间（约 5% 的人工撰写论文达到“中”或以上）。",
-      aidTipCitations: "与写作风格评分相互独立：当 2 条及以上参考文献无法在 CrossRef、OpenAlex 和 Semantic Scholar 中核实时触发。",
-      aidNewTitle: "新建分析",
-      aidNewDesc: "上传稿件（PDF、LaTeX 或纯文本）或粘贴全文",
-      aidModeFile: "上传文件",
-      aidModeText: "粘贴文本",
-      aidDropTitle: "将稿件拖到此处，或点击选择文件",
+      aidSubtitle: "逐段判断稿件更可能是人工撰写、AI 润色还是 AI 撰写，并核查参考文献。",
+      aidDropTitle: "拖入一个或多个文件，或点击选择",
       aidDropHint: ".pdf · .tex · .txt — 扫描版 PDF 需先进行 OCR",
-      aidPastePlaceholder: "在此粘贴稿件全文...",
-      aidDiscipline: "学科（可选）",
-      aidDisciplinePh: "例如：生态学",
-      aidDoi: "DOI（可选）",
-      aidAnalyse: "开始分析",
-      aidUploading: "上传中...",
-      aidNeedInput: "请先选择文件或粘贴文本。",
-      aidHealthTitle: "检测引擎",
-      aidHealthDesc: "本服务器已加载的检测器及当前使用的校准基线",
-      aidHealthProfile: (p, d, n) => `配置 ${p} · ${d} · ${n} 线程`,
-      aidHealthBaseline: (v) => `已校准基线 ${v}`,
-      aidHealthProvisional: "暂无校准基线：使用临时阈值",
+      aidPastePlaceholder: "在此粘贴要检测的文本，或添加文件...",
+      aidAnalyse: "检测 AI 文本",
+      aidUploading: (i, n) => (n > 1 ? `正在上传第 ${i} / ${n} 个...` : "上传中..."),
+      aidNeedInput: "请先粘贴文本或添加文件。",
+      aidHealthBaseline: (v) => `检测器就绪 · 校准基线 ${v}`,
+      aidHealthProvisional: "尚未校准：结果仅供参考",
       aidHealthError: "检测引擎不可用",
       aidDetectorOff: "不可用",
-      aidQueueTitle: "分诊队列",
-      aidQueueDesc: "风险最高的稿件排在最前。点击任一行查看报告。",
+      aidQueueTitle: "已检测稿件",
+      aidQueueDesc: "最可能为 AI 的稿件排在最前。点击任一行查看报告。",
       aidFilterAll: "全部",
-      aidFilterElevated: "高",
-      aidFilterModerate: "中",
-      aidFilterLow: "低",
-      aidFilterCitation: "引用警示",
+      aidFilterElevated: "很可能为 AI",
+      aidFilterModerate: "可能为 AI",
+      aidFilterLow: "很可能为人工",
+      aidFilterCitation: "参考文献问题",
       thAidManuscript: "稿件",
-      thAidSubmitted: "提交时间",
-      thAidBand: "等级",
-      thAidScore: "最高得分",
-      thAidHighShare: "高风险文本占比",
+      thAidSubmitted: "检测时间",
       thAidRefs: "参考文献",
-      aidQueueEmpty: "暂无分析记录。上传一篇稿件即可开始。",
-      aidQueueEmptyFilter: "没有符合该筛选条件的分析。",
-      aidPageInfo: (p, n, total) => `第 ${p} / ${n} 页 · 共 ${total} 条`,
+      aidQueueEmpty: "暂无检测记录。在上方粘贴文本或添加文件即可开始。",
+      aidQueueEmptyFilter: "没有符合该筛选条件的稿件。",
+      aidPageInfo: (p, n, total) => `第 ${p} / ${n} 页 · 共 ${total} 篇稿件`,
       aidPastedText: "粘贴的文本",
-      aidBandLow: "低",
-      aidBandModerate: "中",
-      aidBandElevated: "高",
       aidNotScored: "未评分",
       aidTooShort: "文本过短",
       aidStatusQueued: "排队中",
       aidStatusRunning: "分析中",
       aidStatusFailed: "失败",
       aidStatusDone: "完成",
-      aidBack: "← 返回队列",
-      aidCaveat: "仅为参考指标：提示需要人工阅读的统计信号。不能证明由 AI 撰写，也不应单独作为拒稿理由。",
-      aidDetailBand: "最高章节等级",
-      aidDetailScore: "最高章节得分",
-      aidDetailHighShare: "高风险段落占比",
-      aidDetailWords: "已评分 / 总词数",
-      aidDetailRefs: "参考文献",
-      aidDetailRefsSub: (v, u, m, c) => `${v} 已核实 · ${u} 未核实 · ${m} 不匹配${c ? ` · ${c} 未检查` : ""}`,
-      aidCitationFlag: "引用警示",
-      aidMeta: (parser, profile, baseline) => `解析器 ${parser} · 配置 ${profile} · ${baseline}`,
-      aidMetaProvisional: "临时阈值",
-      aidMetaBaseline: (v) => `基线 ${v}`,
-      aidHeatmapTitle: "章节得分",
-      aidHeatmapDesc: "每个章节都与同类型章节的人工撰写论文比较。点击章节可跳转至正文。",
-      aidCi: (lo, hi) => `90% 区间 ${lo}–${hi}`,
-      aidSingleChunk: "单个段落",
+      aidBack: "← 返回全部稿件",
+      aidCaveat: "“很可能”并非证据。请先阅读被标记的段落，切勿仅凭此结果拒稿。",
+      aidHeatmapTitle: "各章节得分",
+      aidHeatmapDesc: "各章节的平均 AI 得分。点击章节可跳转至正文。",
       aidWords: (n) => `${n} 词`,
       aidDocTitle: "稿件正文",
-      aidDocDesc: "着色段落的评分为“中”（琥珀色）或“高”（玫红色）。将鼠标悬停在得分标签上可查看各检测器得分。",
-      aidLegendModerate: "中风险段落",
-      aidLegendElevated: "高风险段落",
+      aidDocDesc: "每个段落开头为其 AI 得分，着色段落为被标记的段落。",
       aidLegendUnscored: "未评分（过短）",
-      aidChunkTip: (score, band, words) => `综合得分 ${score} · ${band} · ${words} 词`,
+      aidChunkTip: (score, label, words) => `AI 得分 ${score} · ${label} · ${words} 词`,
       aidChunkTipUnscored: (words) => `未评分：${words} 词过短，无法判断`,
       aidTextPurged: "根据数据保留政策，稿件正文已删除，仅保留评分。",
       aidRefsTitle: "参考文献核查",
       aidRefsDesc: "每条参考文献均在 CrossRef、OpenAlex 和 Semantic Scholar 中检索",
-      aidRefsNote: "“未核实”表示未找到或仅部分匹配：图书、会议论文、网站和非英文文献常未被收录。“不匹配”表示 DOI 指向其他文献、DOI 未注册，或题名存在但作者与年份不同。引用警示与写作风格评分相互独立。",
+      aidRefsNote: "“未核实”表示未找到或仅部分匹配：图书、会议论文、网站和非英文文献常未被收录。“不匹配”表示 DOI 指向其他文献、DOI 未注册，或题名存在但作者与年份不同。参考文献问题不会影响 AI 检测结果。",
       aidRefsNone: "未找到参考文献列表。",
       thAidRefStatus: "状态",
       thAidRefText: "参考文献",
@@ -221,12 +185,58 @@
       aidRefMismatch: "不匹配",
       aidRefUnchecked: "未检查",
       aidRefRecord: "实际检索到：",
-      aidRefUncheckedOld: "未检查：该分析早于参考文献核查功能上线，或当时已关闭检索。请重新上传稿件以核查参考文献。",
+      aidRefUncheckedOld: "未检查：当时参考文献检索已关闭，或该结果早于此功能上线。重新检测即可核查。",
       aidProgressTitle: (id) => `分析 #${id}`,
       aidProgressQueued: "等待处理...",
-      aidProgressRunning: "正在识别章节、为段落评分并核查参考文献。篇幅较长、参考文献较多的论文需要几分钟。",
+      aidProgressRunning: "正在识别章节并为段落评分，通常只需数秒。",
       aidFailedTitle: "分析未能完成",
       aidLoadError: "无法加载该分析。",
+      aidTextUnused: "已选择文件，粘贴的文本不会被检测。如需检测文本，请先移除文件。",
+      aidFileRemove: "移除",
+      aidFileRejected: "未检测",
+      aidBatchName: "批次名称",
+      aidBatchDefault: (d) => `批次 ${d}`,
+      aidBatchAll: "全部批次",
+      aidBatchOption: (name, done, total) => `${name}（${done < total ? `已完成 ${done} / ${total}` : total}）`,
+      aidBatchQueued: (n, bad) => `${n} 个文件已加入队列${bad ? `，${bad} 个无法检测（见上方）` : ""}。`,
+      aidHealthNoType: "本服务器无法区分 AI 撰写与 AI 润色",
+      aidFilterCheck: "有段落需核查",
+      thAidResult: "结果",
+      thAidFlagged: "标记段落",
+      aidVHuman: "很可能为人工撰写",
+      aidVHumanCheck: (n) => `大部分为人工撰写，${n} 个段落需核查`,
+      aidVPartsPossible: { written: "部分内容可能由 AI 撰写", polished: "部分内容可能经 AI 润色", any: "部分内容可能为 AI 文本" },
+      aidVPartsLikely: { written: "部分内容很可能由 AI 撰写", polished: "部分内容很可能经 AI 润色", any: "部分内容很可能为 AI 文本" },
+      aidVPossible: { written: "可能由 AI 撰写", polished: "可能经 AI 润色", any: "可能为 AI 文本" },
+      aidVLikely: { written: "很可能由 AI 撰写", polished: "很可能经 AI 润色", any: "很可能为 AI 文本" },
+      aidVNone: "文本不足，无法判断",
+      aidLabelHuman: "很可能为人工",
+      aidLabelPossible: "可能为 AI",
+      aidLabelAiWritten: "很可能由 AI 撰写",
+      aidLabelAiPolished: "很可能经 AI 润色",
+      aidLabelAiUnclear: "很可能为 AI",
+      aidLabelAiUnclearLong: "很可能为 AI，撰写或润色不明",
+      aidFlaggedOf: (n, total) => `${n} / ${total}`,
+      aidFlaggedLine: (n, total) => (n ? `${total} 个段落中有 ${n} 个被标记` : `${total} 个段落均未被标记`),
+      aidRefsProblems: (n) => `${n} 个问题`,
+      aidRefsFine: (v, total) => `已核实 ${v} / ${total}`,
+      aidRefsNoneShort: "未找到",
+      aidRefsChecking: "核查中...",
+      aidRefsCheckingLong: (n) => `正在检索 ${n} 条参考文献。上方的 AI 检测结果已完成；参考文献较多时可能需要几分钟。`,
+      aidRefsLink: "核查参考文献：",
+      aidOutdated: "已过期",
+      aidOutdatedTip: "该结果来自旧版检测器，可能与当前版本的判断不同。",
+      aidOutdatedBanner: "该结果来自旧版检测器，可能与当前版本的判断不同。使用前请重新检测。",
+      aidRerun: "重新检测",
+      aidLimits: "AI 得分范围为 0 至 100：低于 50 很可能为人工，50 至 79 可能为 AI，80 及以上很可能为 AI。它不是百分比，也不是概率。轻度 AI 润色常被漏检，经 AI 翻译的人工文本有时会被标记，部分 AI 撰写的文本会被标为 AI 润色，少于 150 词的文本可靠性较低。",
+      aidMetaLine: (words, scored) => `共 ${words} 词，其中 ${scored} 词已评分`,
+      aidFlagsTitle: "需核查的段落",
+      aidFlagsDesc: "按 AI 得分从高到低排列。点击可跳转至该段落。",
+      aidFlagsNone: "没有段落被标记。",
+      aidLegendPossible: "可能为 AI",
+      aidLegendLikely: "很可能为 AI",
+      aidChunkTipRaw: (raw) => `检测器原始得分 ${raw}`,
+      aidShareBar: "占已评分文本的比例",
       secAbstract: "摘要",
       secIntroduction: "引言",
       secLiteratureReview: "文献综述",
@@ -249,17 +259,32 @@
       ? ""
       : String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const fmtScore = (v) => (v === null || v === undefined ? "—" : Number(v).toFixed(2));
-  const fmtPct = (v) => (v === null || v === undefined ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
   const fmtNum = (n) => (n === null || n === undefined ? "—" : Number(n).toLocaleString("en-US"));
-  const fmtDate = (s) => (s ? String(s).slice(0, 16).replace("T", " ") : "—");
+  const localTime = (d) => {
+    const two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  };
+  const fmtDate = (s) => (s ? localTime(new Date(`${String(s).slice(0, 19).replace(" ", "T")}Z`)) : "—"); // stored in UTC
 
   const SECTION_KEYS = {
     abstract: "secAbstract", introduction: "secIntroduction", literature_review: "secLiteratureReview",
     methods: "secMethods", results: "secResults", discussion: "secDiscussion", conclusion: "secConclusion",
     body: "secBody", front_matter: "secFrontMatter", back_matter: "secBackMatter", references: "secReferences",
   };
-  const BAND_KEYS = { low: "aidBandLow", moderate: "aidBandModerate", elevated: "aidBandElevated" };
+  // Colour follows the band: human = blue, possibly AI = amber, likely AI = rose.
   const BAND_CHIP = { low: "chip-blue", moderate: "chip-amber", elevated: "chip-rose" };
+  const LABEL_KEYS = {
+    human: "aidLabelHuman", possible: "aidLabelPossible", ai_polished: "aidLabelAiPolished",
+    ai_unclear: "aidLabelAiUnclear", ai_written: "aidLabelAiWritten",
+  };
+  const BAND_LABEL = { low: "human", moderate: "possible", elevated: "ai_unclear" };
+  const VERDICT_KEYS = {
+    parts_possible: "aidVPartsPossible", parts_likely: "aidVPartsLikely", possible: "aidVPossible", likely: "aidVLikely",
+  };
+  const FILTERS = {
+    elevated: { band: "elevated" }, moderate: { band: "moderate" }, check: { verdict: "human_check" },
+    human: { verdict: "human" }, citation: { citation_flag: "true" },
+  };
   const STATUS_KEYS = { queued: "aidStatusQueued", running: "aidStatusRunning", failed: "aidStatusFailed", done: "aidStatusDone" };
   const REF_KEYS = { verified: "aidRefVerified", unverified: "aidRefUnverified", mismatch: "aidRefMismatch", unchecked: "aidRefUnchecked" };
   const REF_ORDER = { mismatch: 0, unverified: 1, unchecked: 2, verified: 3 };
@@ -267,8 +292,9 @@
 
   const st = {
     bound: false,
-    mode: "file",
-    file: null,
+    files: [], // {file, error}: waiting to be sent, or refused by the server
+    busy: false,
+    batch: "",
     filter: "",
     page: 1,
     pageSize: 12,
@@ -279,9 +305,17 @@
   };
 
   const sectionName = (s) => t(SECTION_KEYS[s.section_type] || "secBody");
-  const bandLabel = (b) => (b ? t(BAND_KEYS[b]) : t("aidNotScored"));
-  const bandChip = (b, extra = "") =>
-    b ? `<span class="aid-chip ${BAND_CHIP[b]} ${extra}">${esc(bandLabel(b))}</span>` : `<span class="aid-chip aid-chip-muted ${extra}">${esc(t("aidNotScored"))}</span>`;
+  const labelOf = (c) => c.label || BAND_LABEL[c.band]; // results from before labels existed have only a band
+  const labelText = (c) => (labelOf(c) ? t(LABEL_KEYS[labelOf(c)]) : t("aidNotScored"));
+  const bandChip = (s, extra = "") =>
+    `<span class="aid-chip ${BAND_CHIP[s.band] || "aid-chip-muted"} ${extra}">${esc(s.band ? t(LABEL_KEYS[BAND_LABEL[s.band]]) : t("aidNotScored"))}</span>`;
+  function verdictText(a) {
+    if (!a.overall_band) return t("aidVNone");
+    if (!a.verdict) return t(LABEL_KEYS[BAND_LABEL[a.overall_band]]);
+    if (a.verdict === "human") return t("aidVHuman");
+    if (a.verdict === "human_check") return t("aidVHumanCheck", a.flagged_chunks);
+    return t(VERDICT_KEYS[a.verdict])[a.verdict_type || "any"];
+  }
   const statusChip = (s) =>
     `<span class="aid-chip ${s === "failed" ? "chip-rose" : "aid-chip-muted"}">${s === "running" || s === "queued" ? '<span class="aid-spin"></span>' : ""}${esc(t(STATUS_KEYS[s] || "aidStatusQueued"))}</span>`;
   const isActive = () => Boolean($("#panel-ai-detection")?.classList.contains("active"));
@@ -320,77 +354,65 @@
     }
   }
 
-  // ==================== HOME: KPIs, upload, engine, queue ====================
+  // ==================== HOME: input, batches, list ====================
   async function showHome() {
     st.openId = null;
     st.detail = null;
     $("#aid-home").hidden = false;
     $("#aid-detail").hidden = true;
-    await Promise.all([loadKpis(), loadHealth(), loadQueue()]);
-  }
-
-  async function count(params) {
-    const q = new URLSearchParams({ page_size: "1", ...params });
-    try {
-      return (await api(`/analyses?${q}`)).total;
-    } catch (_err) {
-      return null;
-    }
-  }
-
-  async function loadKpis() {
-    const [done, elevated, moderate, flags, queued, running] = await Promise.all([
-      count({ status: "done" }), count({ status: "done", band: "elevated" }), count({ status: "done", band: "moderate" }),
-      count({ status: "done", citation_flag: "true" }), count({ status: "queued" }), count({ status: "running" }),
-    ]);
-    const share = (n) => (done ? `${((100 * (n || 0)) / done).toFixed(1)}%` : "—");
-    $("#aid-kpis").innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("aidTipAnalysed"))}">
-        <div class="kpi-label"><span>${esc(t("aidKpiAnalysed"))}<i class="info-dot">i</i></span></div>
-        <div class="kpi-value">${fmtNum(done)}</div>
-        <div class="kpi-sub">${esc(t("aidKpiAnalysedSub", (queued || 0) + (running || 0)))}</div>
-      </div>
-      <div class="kpi-card" data-tip="${esc(t("aidTipElevated"))}">
-        <div class="kpi-label"><span>${esc(t("aidKpiElevated"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-rose">${esc(share(elevated))}</span></div>
-        <div class="kpi-value">${fmtNum(elevated)}</div>
-        <div class="kpi-sub">${esc(t("aidKpiShareSub", share(elevated)))}</div>
-      </div>
-      <div class="kpi-card" data-tip="${esc(t("aidTipModerate"))}">
-        <div class="kpi-label"><span>${esc(t("aidKpiModerate"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-amber">${esc(share(moderate))}</span></div>
-        <div class="kpi-value">${fmtNum(moderate)}</div>
-        <div class="kpi-sub">${esc(t("aidKpiShareSub", share(moderate)))}</div>
-      </div>
-      <div class="kpi-card" data-tip="${esc(t("aidTipCitations"))}">
-        <div class="kpi-label"><span>${esc(t("aidKpiCitations"))}<i class="info-dot">i</i></span><span class="kpi-chip chip-rose">${esc(share(flags))}</span></div>
-        <div class="kpi-value">${fmtNum(flags)}</div>
-        <div class="kpi-sub">${esc(t("aidKpiCitationsSub"))}</div>
-      </div>`;
+    renderFiles();
+    await Promise.all([loadHealth(), loadBatches(), loadQueue()]);
   }
 
   async function loadHealth() {
     const el = $("#aid-health");
     try {
       const h = await api("/health/models");
-      el.innerHTML = `
-        <div class="aid-health-line">${esc(t("aidHealthProfile", h.profile, h.device, h.torch_threads))}</div>
-        <ul class="aid-detector-list">
-          ${h.detectors
-            .map(
-              (d) => `<li><span class="aid-dot ${d.available ? "on" : ""}"></span><strong>${esc(d.name)}</strong>
-                <span class="aid-muted" title="${esc(d.available ? d.version : d.reason)}">${esc(d.available ? d.version : `${t("aidDetectorOff")}: ${d.reason}`)}</span></li>`,
-            )
-            .join("")}
-        </ul>
-        <div class="aid-baseline ${h.calibrated ? "" : "warn"}">${esc(h.calibrated ? t("aidHealthBaseline", h.baseline_version) : t("aidHealthProvisional"))}</div>`;
+      const typed = h.detectors.find((d) => d.name === "ai_type")?.available;
+      const line = h.calibrated ? t("aidHealthBaseline", h.baseline_version) : t("aidHealthProvisional");
+      el.textContent = typed ? line : `${line} · ${t("aidHealthNoType")}`;
+      el.classList.toggle("warn", !h.calibrated);
+      el.dataset.tip = h.detectors
+        .map((d) => `${d.name}: ${d.available ? d.version : `${t("aidDetectorOff")} (${d.reason})`}`)
+        .concat(`${h.profile} · ${h.device}`)
+        .join("\n");
     } catch (err) {
-      el.innerHTML = `<div class="aid-baseline warn">${esc(t("aidHealthError"))}: ${esc(err.message)}</div>`;
+      el.textContent = `${t("aidHealthError")}: ${err.message}`;
+      el.classList.add("warn");
     }
+  }
+
+  async function loadBatches() {
+    const sel = $("#aid-batch-filter");
+    let batches = [];
+    try {
+      batches = await api("/batches");
+    } catch (_err) {
+      /* the list still works without the batch filter */
+    }
+    if (st.batch && !batches.some((b) => b.name === st.batch)) st.batch = "";
+    sel.hidden = !batches.length;
+    sel.setAttribute("aria-label", t("aidBatchName"));
+    sel.innerHTML = [`<option value="">${esc(t("aidBatchAll"))}</option>`]
+      .concat(batches.map((b) => `<option value="${esc(b.name)}">${esc(t("aidBatchOption", b.name, b.finished, b.total))}</option>`))
+      .join("");
+    sel.value = st.batch;
+  }
+
+  const rerunButton = (id) => `<button type="button" class="btn btn-secondary btn-sm" data-rerun="${id}">${esc(t("aidRerun"))}</button>`;
+
+  function refsText(a) {
+    const cc = a.citation_counts || {};
+    if (!a.reference_count) return t("aidRefsNoneShort");
+    if (a.refs_pending) return t("aidRefsChecking");
+    if (cc.mismatch) return t("aidRefsProblems", cc.mismatch);
+    return cc.unchecked === a.reference_count ? t("aidRefUnchecked") : t("aidRefsFine", cc.verified ?? 0, a.reference_count);
   }
 
   async function loadQueue() {
     const params = new URLSearchParams({ page: String(st.page), page_size: String(st.pageSize) });
-    if (st.filter === "citation") params.set("citation_flag", "true");
-    else if (st.filter) params.set("band", st.filter);
+    Object.entries(FILTERS[st.filter] || {}).forEach(([k, v]) => params.set(k, v));
+    if (st.batch) params.set("batch", st.batch);
     const tbody = $("#aid-queue-table tbody");
     let data;
     try {
@@ -408,79 +430,130 @@
       ? data.items
           .map((a) => {
             const done = a.status === "done";
-            const cc = a.citation_counts || {};
-            const refs = done
-              ? `${fmtNum(a.reference_count ?? 0)}${a.citation_flag ? ` <span class="aid-chip chip-rose aid-chip-xs">${esc(t("aidCitationFlag"))}</span>` : cc.mismatch ? ` <span class="aid-muted">· ${cc.mismatch} ${esc(t("aidRefMismatch").toLowerCase())}</span>` : ""}`
-              : "—";
+            const result = done
+              ? `<span class="aid-chip ${a.outdated ? "aid-chip-muted" : BAND_CHIP[a.overall_band] || "aid-chip-muted"}">${esc(verdictText(a))}</span>`
+              : statusChip(a.status);
+            const old = done && a.outdated ? `<span class="aid-outdated" data-tip="${esc(t("aidOutdatedTip"))}">${esc(t("aidOutdated"))}</span>` : "";
+            const problems = done && (a.citation_counts || {}).mismatch;
             return `<tr class="clickable" data-id="${a.id}">
-              <td class="num aid-muted">${a.id}</td>
-              <td><div class="aid-file">${esc(a.title || a.filename || t("aidPastedText"))}</div>
-                ${a.discipline ? `<div class="aid-muted aid-small">${esc(a.discipline)}</div>` : ""}</td>
-              <td class="aid-muted">${esc(fmtDate(a.created_at))}</td>
-              <td>${done ? bandChip(a.overall_band) : statusChip(a.status)}</td>
-              <td class="num">${done ? fmtScore(a.overall_score) : "—"}</td>
-              <td class="num">${done ? fmtPct(a.high_share) : "—"}</td>
-              <td class="num">${refs}</td>
+              <td><button type="button" class="aid-file">${esc(a.title || a.filename || t("aidPastedText"))}</button>
+                ${a.batch && !st.batch ? `<div class="aid-muted aid-small">${esc(a.batch)}</div>` : ""}</td>
+              <td><div class="aid-result">${result}${old}${old || a.status === "failed" ? rerunButton(a.id) : ""}</div></td>
+              <td class="num">${done && a.scored_chunks ? esc(t("aidFlaggedOf", a.flagged_chunks, a.scored_chunks)) : "—"}</td>
+              <td>${done ? `<span class="${problems ? `aid-chip ${a.citation_flag ? "chip-rose" : "chip-amber"}` : "aid-muted"}">${esc(refsText(a))}</span>` : "—"}</td>
+              <td class="aid-muted">${esc(fmtDate(a.updated_at || a.created_at))}</td>
             </tr>`;
           })
           .join("")
-      : `<tr><td colspan="7" class="aid-empty">${esc(t(st.filter ? "aidQueueEmptyFilter" : "aidQueueEmpty"))}</td></tr>`;
+      : `<tr><td colspan="5" class="aid-empty">${esc(t(st.filter || st.batch ? "aidQueueEmptyFilter" : "aidQueueEmpty"))}</td></tr>`;
     $("#aid-page-info").textContent = t("aidPageInfo", st.page, pages, fmtNum(data.total));
     $("#aid-prev").disabled = st.page <= 1;
     $("#aid-next").disabled = st.page >= pages;
     // Keep the queue live while anything is still being analysed.
-    if (data.items.some((a) => a.status === "queued" || a.status === "running")) {
-      schedule(() => Promise.all([loadQueue(), loadKpis()]), 4000);
+    if (data.items.some((a) => a.status === "queued" || a.status === "running" || a.refs_pending)) {
+      schedule(() => Promise.all([loadQueue(), loadBatches()]), 3000);
     }
   }
 
-  function setMode(mode) {
-    st.mode = mode;
-    $$("#aid-mode-toggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
-    $("#aid-drop").hidden = mode !== "file";
-    $("#aid-text").hidden = mode !== "text";
+  const rerun = (id) => api(`/analyses/${id}/rerun`, { method: "POST" });
+
+  function setMessage(text, isError = false) {
+    const msg = $("#aid-form-msg");
+    msg.textContent = text;
+    msg.classList.toggle("error", isError);
   }
 
-  function setFile(file) {
-    st.file = file || null;
-    const name = $("#aid-drop-file");
-    name.textContent = file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : "";
-    name.hidden = !file;
-    $("#aid-drop").classList.toggle("has-file", Boolean(file));
+  function addFiles(list) {
+    st.files = st.files.filter((f) => !f.error).concat(Array.from(list, (file) => ({ file, error: "" })));
+    setMessage("");
+    renderFiles();
+  }
+
+  function renderFiles() {
+    const waiting = st.files.filter((f) => !f.error);
+    const list = $("#aid-files");
+    list.hidden = !st.files.length;
+    list.innerHTML = st.files
+      .map(
+        (f, i) => `<li class="${f.error ? "error" : ""}"><span class="aid-files-name">${esc(f.file.name)}</span>
+          <span class="aid-muted">${f.error ? `${esc(t("aidFileRejected"))}: ${esc(dyn(f.error))}` : `${fmtNum(Math.ceil(f.file.size / 1024))} KB`}</span>
+          <button type="button" data-remove="${i}" aria-label="${esc(`${t("aidFileRemove")}: ${f.file.name}`)}">×</button></li>`,
+      )
+      .join("");
+    const text = $("#aid-text");
+    text.disabled = waiting.length > 0;
+    text.title = waiting.length ? t("aidTextUnused") : "";
+    const batch = $("#aid-batch");
+    $("#aid-batch-field").hidden = waiting.length < 2;
+    if (waiting.length < 2) batch.value = "";
+    else if (!batch.value) batch.value = t("aidBatchDefault", localTime(new Date()));
+  }
+
+  // Files go up one by one, so a file the server refuses does not stop the rest of the batch.
+  async function sendFiles(files, batch) {
+    const ids = [];
+    for (const [i, f] of files.entries()) {
+      setMessage(t("aidUploading", i + 1, files.length));
+      const fd = new FormData();
+      fd.append("file", f.file);
+      if (batch) fd.append("batch", batch);
+      try {
+        ids.push((await api("/analyses", { method: "POST", body: fd })).id);
+      } catch (err) {
+        f.error = err.message;
+      }
+    }
+    st.files = files.filter((f) => f.error);
+    await translateDynamic(st.files.map((f) => f.error));
+    renderFiles();
+    return ids;
   }
 
   async function submit(ev) {
     ev.preventDefault();
-    const msg = $("#aid-form-msg");
-    const fd = new FormData();
-    if (st.mode === "file" && st.file) fd.append("file", st.file);
-    else if (st.mode === "text" && $("#aid-text").value.trim()) fd.append("text", $("#aid-text").value);
-    else {
-      msg.textContent = t("aidNeedInput");
-      msg.classList.add("error");
+    if (st.busy) return;
+    const files = st.files.filter((f) => !f.error);
+    const text = $("#aid-text").value;
+    if (!files.length && !text.trim()) {
+      setMessage(t("aidNeedInput"), true);
       return;
     }
-    for (const key of ["discipline", "doi"]) {
-      const v = $(`#aid-${key}`).value.trim();
-      if (v) fd.append(key, v);
-    }
     const btn = $("#aid-submit");
-    btn.disabled = true;
-    msg.classList.remove("error");
-    msg.textContent = t("aidUploading");
+    st.busy = btn.disabled = true;
     try {
-      const created = await api("/analyses", { method: "POST", body: fd });
-      msg.textContent = "";
-      setFile(null);
-      $("#aid-file").value = "";
-      $("#aid-text").value = "";
-      await openAnalysis(created.id);
+      if (files.length > 1) {
+        const batch = $("#aid-batch").value.trim() || t("aidBatchDefault", localTime(new Date()));
+        const ids = await sendFiles(files, batch);
+        setMessage(t("aidBatchQueued", ids.length, st.files.length), !ids.length);
+        if (ids.length) {
+          st.batch = batch;
+          setFilter("");
+          await Promise.all([loadBatches(), loadQueue()]);
+        }
+      } else if (files.length) {
+        const ids = await sendFiles(files, "");
+        setMessage("");
+        if (ids.length) await openAnalysis(ids[0]);
+      } else {
+        setMessage(t("aidUploading", 1, 1));
+        const fd = new FormData();
+        fd.append("text", text);
+        const created = await api("/analyses", { method: "POST", body: fd });
+        $("#aid-text").value = "";
+        setMessage("");
+        await openAnalysis(created.id);
+      }
     } catch (err) {
-      msg.textContent = err.message;
-      msg.classList.add("error");
+      setMessage(err.message, true);
     } finally {
-      btn.disabled = false;
+      st.busy = btn.disabled = false;
     }
+  }
+
+  function setFilter(filter) {
+    st.filter = filter;
+    st.page = 1;
+    $$("#aid-queue-filter .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === filter));
   }
 
   // ==================== DETAIL: one analysis ====================
@@ -513,7 +586,7 @@
           </div>
           <div class="aid-progress-track"><div class="aid-progress-bar"></div></div>
         </div>`;
-      schedule(() => showDetail(id), 2000);
+      schedule(() => showDetail(id), 1000);
       return;
     }
     if (a.status === "failed") {
@@ -522,6 +595,7 @@
         <div class="card card-elevated">
           <div class="card-header"><div><h2 class="card-title">${esc(a.filename || t("aidPastedText"))}</h2></div>${statusChip("failed")}</div>
           <div class="aid-banner rose"><strong>${esc(t("aidFailedTitle"))}</strong><br />${esc(dyn(a.error_message || ""))}</div>
+          <div class="aid-actions">${rerunButton(a.id)}</div>
         </div>`;
       return;
     }
@@ -530,99 +604,152 @@
     await translateDynamic(warnings);
     if (st.openId !== id) return;
     renderDetail(a);
+    if (a.refs_pending) schedule(() => refreshReferences(id), 3000);
+  }
+
+  // The AI result is shown at once; the reference lookups finish later and only their parts of the page change.
+  async function refreshReferences(id) {
+    const a = await api(`/analyses/${id}`).catch(() => null);
+    if (st.openId !== id || !st.detail) return;
+    if (!a || a.refs_pending) return schedule(() => refreshReferences(id), 3000);
+    st.detail = a;
+    $("#aid-refs-link").outerHTML = refsLink(a);
+    $("#aid-refs-card").innerHTML = renderReferences(a);
+    bindRefFilter();
+  }
+
+  function refsLink(a) {
+    if (!a.reference_count) return "";
+    const bad = (a.citation_counts || {}).mismatch ? "bad" : "";
+    return `<button type="button" class="aid-refs-link" id="aid-refs-link" data-target="aid-refs-card">${a.refs_pending ? '<span class="aid-spin"></span> ' : ""}${esc(t("aidRefsLink"))} <strong class="${bad}">${esc(refsText(a))}</strong></button>`;
+  }
+
+  // Share of the scored words per label, always in the same order from human to AI-written.
+  function shareBar(a) {
+    const shares = Object.keys(LABEL_KEYS)
+      .map((k) => [k, (a.label_shares || {})[k] || 0])
+      .filter(([, v]) => v > 0);
+    if (!shares.length) return "";
+    const pct = (v) => (v < 0.01 ? "<1%" : `${Math.round(v * 100)}%`);
+    const name = (k) => t(k === "ai_unclear" ? "aidLabelAiUnclearLong" : LABEL_KEYS[k]);
+    const spoken = shares.map(([k, v]) => `${name(k)} ${pct(v)}`).join(", ");
+    return `<div class="aid-share">
+      <div class="aid-share-bar" role="img" aria-label="${esc(`${t("aidShareBar")}: ${spoken}`)}">
+        ${shares.map(([k, v]) => `<i class="lab-${k}" style="flex-grow:${v}" data-tip="${esc(`${name(k)} · ${pct(v)}`)}"></i>`).join("")}</div>
+      <div class="aid-share-key"><span class="aid-muted">${esc(t("aidShareBar"))}</span>
+        ${shares.map(([k, v]) => `<span><i class="lab-${k}"></i>${esc(name(k))} <strong>${esc(pct(v))}</strong></span>`).join("")}</div>
+    </div>`;
+  }
+
+  function renderFlags(a) {
+    const flags = a.sections
+      .flatMap((s) => (s.chunks || []).filter((c) => c.band && c.band !== "low").map((c) => ({ c, s })))
+      .sort((x, y) => (y.c.ai_score ?? y.c.fused_score) - (x.c.ai_score ?? x.c.fused_score));
+    if (!flags.length) return `<div class="aid-empty">${esc(t("aidFlagsNone"))}</div>`;
+    return `<ol class="aid-flags">${flags
+      .map(
+        ({ c, s }) => `<li><button type="button" data-target="aid-chunk-${c.id}">
+          <span class="aid-flag-score ${c.band}">${c.ai_score ?? "—"}</span>
+          <span><strong>${esc(labelText(c))}</strong><span class="aid-muted aid-small">${esc(s.heading || sectionName(s))} · ${esc(t("aidWords", fmtNum(c.word_count)))}</span></span>
+        </button></li>`,
+      )
+      .join("")}</ol>`;
   }
 
   function renderDetail(a) {
-    const cc = a.citation_counts || {};
     const scoredSections = a.sections.filter((s) => !UNSCORED_TYPES.has(s.section_type));
-    const baseline = a.baseline_version ? t("aidMetaBaseline", a.baseline_version) : t("aidMetaProvisional");
     $("#aid-detail-body").innerHTML = `
-      <div class="card card-elevated">
-        <div class="card-header">
+      <div class="card card-elevated aid-summary band-${a.overall_band || "none"}">
+        <div class="aid-summary-top">
           <div>
-            <h2 class="card-title aid-detail-title">${esc(a.title || a.filename || t("aidPastedText"))} ${bandChip(a.overall_band, "aid-chip-lg")}</h2>
-            <p class="card-desc">#${a.id} · ${esc(fmtDate(a.created_at))} · ${esc(t("aidMeta", a.parser || "—", a.profile || "—", baseline))}</p>
+            <p class="aid-summary-file">${esc(a.title || a.filename || t("aidPastedText"))}</p>
+            <h2 class="aid-verdict">${esc(verdictText(a))}</h2>
+            <p class="card-desc">${a.scored_chunks ? `${esc(t("aidFlaggedLine", a.flagged_chunks, a.scored_chunks))} · ` : ""}${esc(t("aidMetaLine", fmtNum(a.word_count), fmtNum(a.scored_word_count)))}</p>
           </div>
+          ${refsLink(a)}
         </div>
+        ${a.outdated ? `<div class="aid-banner amber aid-banner-row"><span>${esc(t("aidOutdatedBanner"))}</span>${rerunButton(a.id)}</div>` : ""}
+        ${shareBar(a)}
         <div class="aid-banner info">${esc(t("aidCaveat"))}</div>
-        <div class="kpi-grid aid-kpi-5">
-          <div class="kpi-card"><div class="kpi-label"><span>${esc(t("aidDetailBand"))}</span></div>
-            <div class="kpi-value aid-kpi-band">${bandChip(a.overall_band, "aid-chip-lg")}</div></div>
-          <div class="kpi-card"><div class="kpi-label"><span>${esc(t("aidDetailScore"))}</span></div>
-            <div class="kpi-value">${fmtScore(a.overall_score)}</div></div>
-          <div class="kpi-card"><div class="kpi-label"><span>${esc(t("aidDetailHighShare"))}</span></div>
-            <div class="kpi-value">${fmtPct(a.high_share)}</div></div>
-          <div class="kpi-card"><div class="kpi-label"><span>${esc(t("aidDetailWords"))}</span></div>
-            <div class="kpi-value aid-kpi-sm">${fmtNum(a.scored_word_count)} <span class="aid-muted">/ ${fmtNum(a.word_count)}</span></div></div>
-          <div class="kpi-card"><div class="kpi-label"><span>${esc(t("aidDetailRefs"))}</span>
-            ${a.citation_flag ? `<span class="kpi-chip chip-rose">${esc(t("aidCitationFlag"))}</span>` : ""}</div>
-            <div class="kpi-value">${fmtNum(a.reference_count ?? 0)}</div>
-            <div class="kpi-sub">${esc(t("aidDetailRefsSub", cc.verified ?? 0, cc.unverified ?? 0, cc.mismatch ?? 0, cc.unchecked ?? 0))}</div></div>
-        </div>
         ${(a.warnings || []).map((w) => `<div class="aid-banner amber">${esc(dyn(w))}</div>`).join("")}
+        <p class="aid-note">${esc(t("aidLimits"))}</p>
+      </div>
+
+      <div class="aid-report">
+        <div class="card card-elevated aid-side">
+          <h2 class="card-title">${esc(t("aidFlagsTitle"))}</h2>
+          <p class="card-desc">${esc(t("aidFlagsDesc"))}</p>
+          ${renderFlags(a)}
+        </div>
+        <div class="card card-elevated aid-main">
+          <div class="card-header"><div><h2 class="card-title">${esc(t("aidDocTitle"))}</h2>
+            <p class="card-desc">${esc(t("aidDocDesc"))}</p></div>
+            <div class="aid-legend"><span><i class="sw moderate"></i>${esc(t("aidLegendPossible"))}</span>
+              <span><i class="sw elevated"></i>${esc(t("aidLegendLikely"))}</span>
+              <span><i class="sw unscored"></i>${esc(t("aidLegendUnscored"))}</span></div>
+          </div>
+          ${a.text_purged ? `<div class="aid-banner amber">${esc(t("aidTextPurged"))}</div>` : ""}
+          <div class="aid-doc">${a.sections
+            .filter((s) => s.section_type !== "references")
+            .map((s) => {
+              const unscored = UNSCORED_TYPES.has(s.section_type);
+              const title = `${esc(s.heading || sectionName(s))}
+                ${s.scored ? "" : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(unscored ? t("aidNotScored") : t("aidTooShort"))}</span>`}`;
+              const warns = (s.warnings || []).map((w) => `<div class="aid-sec-warn">${esc(dyn(w))}</div>`).join("");
+              // Front and back matter are never scored: folded away so the scored text comes first.
+              if (unscored) {
+                return `<details class="aid-sec aid-sec-fold" id="aid-sec-${s.id}">
+                  <summary class="aid-sec-title">${title} <span class="aid-muted aid-small">${esc(t("aidWords", fmtNum(s.word_count)))}</span></summary>
+                  ${warns}<div class="aid-sec-text dim">${renderSectionText(s)}</div></details>`;
+              }
+              return `<section class="aid-sec" id="aid-sec-${s.id}"><h3 class="aid-sec-title">${title}</h3>${warns}
+                <div class="aid-sec-text">${renderSectionText(s)}</div></section>`;
+            })
+            .join("")}</div>
+        </div>
       </div>
 
       ${
         scoredSections.length
-          ? `<div class="card card-elevated">
-        <div class="card-header"><div><h2 class="card-title">${esc(t("aidHeatmapTitle"))}</h2>
-          <p class="card-desc">${esc(t("aidHeatmapDesc"))}</p></div></div>
+          ? `<details class="card card-elevated aid-sections">
+        <summary><span class="card-title">${esc(t("aidHeatmapTitle"))}</span></summary>
+        <p class="card-desc">${esc(t("aidHeatmapDesc"))}</p>
         <div class="aid-heatmap">${scoredSections
           .map(
             (s) => `<button type="button" class="aid-cell band-${s.band || "none"}" data-target="aid-sec-${s.id}">
-              <span class="aid-cell-name">${esc(s.heading && s.section_type === "body" ? s.heading : sectionName(s))}</span>
-              <span class="aid-cell-score">${s.scored ? fmtScore(s.score) : "—"} ${s.scored ? bandChip(s.band, "aid-chip-xs") : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(t("aidTooShort"))}</span>`}</span>
-              <span class="aid-cell-sub">${esc(s.ci_low != null ? t("aidCi", fmtScore(s.ci_low), fmtScore(s.ci_high)) : t("aidSingleChunk"))} · ${esc(t("aidWords", fmtNum(s.word_count)))}</span>
+              <span class="aid-cell-name">${esc(s.heading || sectionName(s))}</span>
+              <span class="aid-cell-score">${s.ai_score ?? "—"} ${s.scored ? bandChip(s, "aid-chip-xs") : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(t("aidTooShort"))}</span>`}</span>
+              <span class="aid-cell-sub">${esc(t("aidWords", fmtNum(s.word_count)))}</span>
             </button>`,
           )
           .join("")}</div>
-      </div>`
+      </details>`
           : ""
       }
 
-      <div class="card card-elevated">
-        <div class="card-header"><div><h2 class="card-title">${esc(t("aidDocTitle"))}</h2>
-          <p class="card-desc">${esc(t("aidDocDesc"))}</p></div>
-          <div class="aid-legend"><span><i class="sw moderate"></i>${esc(t("aidLegendModerate"))}</span>
-            <span><i class="sw elevated"></i>${esc(t("aidLegendElevated"))}</span>
-            <span><i class="sw unscored"></i>${esc(t("aidLegendUnscored"))}</span></div>
-        </div>
-        ${a.text_purged ? `<div class="aid-banner amber">${esc(t("aidTextPurged"))}</div>` : ""}
-        <div class="aid-doc">${a.sections
-          .filter((s) => s.section_type !== "references")
-          .map((s) => {
-            const title = `${esc(s.heading || sectionName(s))}
-                ${s.heading ? `<span class="aid-muted aid-small">${esc(sectionName(s))}</span>` : ""}
-                ${s.scored ? `${bandChip(s.band, "aid-chip-xs")} <span class="aid-muted aid-small">${fmtScore(s.score)}</span>` : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(UNSCORED_TYPES.has(s.section_type) ? t("aidNotScored") : t("aidTooShort"))}</span>`}`;
-            const warns = (s.warnings || []).map((w) => `<div class="aid-sec-warn">${esc(dyn(w))}</div>`).join("");
-            // Front and back matter are never scored: folded away so the scored text comes first.
-            if (UNSCORED_TYPES.has(s.section_type)) {
-              return `<details class="aid-sec aid-sec-fold" id="aid-sec-${s.id}">
-                <summary class="aid-sec-title">${title} <span class="aid-muted aid-small">${esc(t("aidWords", fmtNum(s.word_count)))}</span></summary>
-                ${warns}<div class="aid-sec-text dim">${renderSectionText(s)}</div></details>`;
-            }
-            return `<section class="aid-sec" id="aid-sec-${s.id}"><h3 class="aid-sec-title">${title}</h3>${warns}
-              <div class="aid-sec-text">${renderSectionText(s)}</div></section>`;
-          })
-          .join("")}</div>
-      </div>
-
       <div class="card card-elevated" id="aid-refs-card">${renderReferences(a)}</div>`;
-
-    $$("#aid-detail-body .aid-cell").forEach((el) =>
-      el.addEventListener("click", () => document.getElementById(el.dataset.target)?.scrollIntoView({ behavior: "smooth", block: "start" })),
-    );
     bindRefFilter();
   }
 
+  function jumpTo(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    $$(".aid-chunk.target").forEach((x) => x.classList.remove("target"));
+    if (el.classList.contains("aid-chunk")) el.classList.add("target");
+  }
+
   function chunkTip(c) {
-    if (!c.scored) return t("aidChunkTipUnscored", c.word_count);
-    const lines = [t("aidChunkTip", fmtScore(c.fused_score), bandLabel(c.band), c.word_count)];
-    for (const [k, v] of Object.entries(c.detector_scores || {})) if (v !== null && v !== undefined) lines.push(`${k}: ${fmtScore(v)}`);
-    const f = c.features || {};
-    const pick = [["stylometry.sent_len_cv", "sentence-length CV"], ["stylometry.marker_rate", "LLM markers /1k words"], ["stylometry.mtld", "MTLD"]];
-    for (const [k, label] of pick) if (k in f) lines.push(`${label}: ${fmtScore(f[k])}`);
-    return lines.join("\n");
+    if (!c.scored || !c.band) return t("aidChunkTipUnscored", c.word_count);
+    const label = labelOf(c) === "ai_unclear" ? t("aidLabelAiUnclearLong") : labelText(c);
+    return `${t("aidChunkTip", c.ai_score ?? "—", label, c.word_count)}\n${t("aidChunkTipRaw", fmtScore(c.fused_score))}`;
+  }
+
+  // Every passage shows its score; flagged ones also say what they are likely to be.
+  function badgeText(c) {
+    if (!c.scored || !c.band) return "—";
+    if (c.ai_score == null) return labelText(c); // older result: no comparable score
+    return c.band === "low" ? String(c.ai_score) : `${c.ai_score} · ${labelText(c)}`;
   }
 
   function renderSectionText(s) {
@@ -632,11 +759,8 @@
     let pos = 0;
     for (const c of s.chunks) {
       if (c.start_char > pos) out += esc(text.slice(pos, c.start_char));
-      const cls = !c.scored ? "unscored" : c.band === "elevated" ? "elevated" : c.band === "moderate" ? "moderate" : "low";
-      const badge = c.scored
-        ? `<span class="aid-badge ${cls}" data-tip="${esc(chunkTip(c))}">${fmtScore(c.fused_score)}</span>`
-        : `<span class="aid-badge unscored" data-tip="${esc(chunkTip(c))}">—</span>`;
-      out += `<span class="aid-chunk ${cls}">${badge}${esc(text.slice(c.start_char, c.end_char))}</span>`;
+      const cls = c.scored && c.band ? c.band : "unscored";
+      out += `<span class="aid-chunk ${cls}" id="aid-chunk-${c.id}"><span class="aid-badge ${cls}" data-tip="${esc(chunkTip(c))}">${esc(badgeText(c))}</span>${esc(text.slice(c.start_char, c.end_char))}</span>`;
       pos = Math.max(pos, c.end_char);
     }
     return out + esc(text.slice(pos));
@@ -658,6 +782,7 @@
           : ""
       }</div>`;
     if (!cites.length) return `${header}<div class="aid-empty">${esc(t("aidRefsNone"))}</div>`;
+    if (a.refs_pending) return `${header}<div class="aid-empty"><span class="aid-spin"></span> ${esc(t("aidRefsCheckingLong", cites.length))}</div>`;
     const shown = st.refFilter ? cites.filter((c) => c.status === st.refFilter) : cites;
     const record = (m) =>
       m && m.title
@@ -695,8 +820,16 @@
     if (st.bound) return;
     st.bound = true;
 
-    $$("#aid-mode-toggle .seg-btn").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-    $("#aid-file").addEventListener("change", (e) => setFile(e.target.files[0]));
+    $("#aid-file").addEventListener("change", (e) => {
+      addFiles(e.target.files);
+      e.target.value = ""; // choosing the same file again must fire "change"
+    });
+    $("#aid-files").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove]");
+      if (!btn || st.busy) return;
+      st.files.splice(Number(btn.dataset.remove), 1);
+      renderFiles();
+    });
     const drop = $("#aid-drop");
     ["dragenter", "dragover"].forEach((ev) =>
       drop.addEventListener(ev, (e) => {
@@ -704,21 +837,27 @@
         drop.classList.add("dragging");
       }),
     );
-    ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("dragging")));
+    drop.addEventListener("dragleave", (e) => {
+      if (!drop.contains(e.relatedTarget)) drop.classList.remove("dragging");
+    });
     drop.addEventListener("drop", (e) => {
       e.preventDefault();
-      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+      drop.classList.remove("dragging");
+      if (e.dataTransfer.files.length && !st.busy) addFiles(e.dataTransfer.files);
     });
     $("#aid-form").addEventListener("submit", submit);
 
     $$("#aid-queue-filter .seg-btn").forEach((b) =>
       b.addEventListener("click", () => {
-        st.filter = b.dataset.filter;
-        st.page = 1;
-        $$("#aid-queue-filter .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        setFilter(b.dataset.filter);
         loadQueue();
       }),
     );
+    $("#aid-batch-filter").addEventListener("change", (e) => {
+      st.batch = e.target.value;
+      st.page = 1;
+      loadQueue();
+    });
     $("#aid-prev").addEventListener("click", () => {
       if (st.page > 1) {
         st.page -= 1;
@@ -730,8 +869,32 @@
       loadQueue();
     });
     $("#aid-queue-table tbody").addEventListener("click", (e) => {
+      const again = e.target.closest("[data-rerun]");
+      if (again) {
+        again.disabled = true;
+        rerun(again.dataset.rerun)
+          .catch((err) => setMessage(err.message, true))
+          .finally(loadQueue);
+        return;
+      }
       const row = e.target.closest("tr[data-id]");
       if (row) openAnalysis(Number(row.dataset.id));
+    });
+    $("#aid-detail-body").addEventListener("click", async (e) => {
+      const again = e.target.closest("[data-rerun]");
+      if (again) {
+        again.disabled = true;
+        try {
+          await rerun(again.dataset.rerun);
+          st.detail = null;
+          await showDetail(Number(again.dataset.rerun));
+        } catch (err) {
+          again.insertAdjacentHTML("afterend", `<span class="aid-form-msg error">${esc(err.message)}</span>`);
+        }
+        return;
+      }
+      const jump = e.target.closest("[data-target]");
+      if (jump) jumpTo(jump.dataset.target);
     });
     $("#aid-back").addEventListener("click", () => {
       stopTimer();
@@ -744,9 +907,12 @@
     bindOnce();
     stopTimer();
     if (st.openId) {
-      if (st.detail && st.detail.id === st.openId) {
-        await translateDynamic([...(st.detail.warnings || []), ...st.detail.sections.flatMap((s) => s.warnings || [])]);
-        renderDetail(st.detail);
+      const a = st.detail;
+      if (a && a.id === st.openId) {
+        await translateDynamic([...(a.warnings || []), ...a.sections.flatMap((s) => s.warnings || [])]);
+        if (st.detail !== a) return; // the user went back meanwhile
+        renderDetail(a);
+        if (a.refs_pending) schedule(() => refreshReferences(a.id), 3000);
       } else await showDetail(st.openId);
     } else await showHome();
   }

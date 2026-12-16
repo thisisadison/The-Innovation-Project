@@ -2,12 +2,16 @@
 # The dashboard runs without these; missing pieces show up in GET /api/ai-detection/health/models.
 #
 #   pip install -r requirements.txt -r requirements-ai.txt
-#   # CPU-only laptop: install the CPU build of PyTorch first (much smaller than the CUDA build):
+#   # Linux without a GPU: install the CPU build of PyTorch first (much smaller than the CUDA build; Windows gets it anyway):
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 #
-# Model weights (downloaded from Hugging Face on first use, cached in ~/.cache/huggingface):
-#   laptop profile: fakespot-ai/roberta-base-ai-text-detection-v1 (~0.5 GB),
-#                   Qwen/Qwen2.5-0.5B + Qwen/Qwen2.5-0.5B-Instruct (~1 GB each)
+# Model weights:
+#   Our own two models (~0.6 GB each). Not in git and not downloadable: copy the folders from the machine they were
+#   trained on. Setup steps: docs/ai-detection/RUN_ON_COMPANY_PC.md
+#   encoder: models/ai-detector-sci-v2-modernbert/. Without it the encoder is unavailable and results are provisional.
+#   type:    models/ai-type-sci-v1-modernbert/. Without it flagged passages are not labelled AI-written or AI-polished.
+#   Binoculars (off by default): Qwen/Qwen2.5-0.5B + Qwen/Qwen2.5-0.5B-Instruct (~1 GB each), downloaded from
+#            Hugging Face on first use.
 
 # Parsing
 pymupdf>=1.24        # better PDF layout handling (falls back to pypdf without it)

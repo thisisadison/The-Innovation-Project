@@ -13,10 +13,10 @@
  },
  "overall_band": "low",
  "reference_count": 50,
- "baseline_version": "pmc-20261210",
+ "baseline_version": "pmc-20261216",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1"
+  "encoder": "ai-detector-sci-v2-modernbert"
  },
  "sections": [
   {
@@ -29,10 +29,10 @@
   },
   {
    "type": "abstract",
-   "words": 153,
+   "words": 152,
    "scored": true,
    "chunks": 1,
-   "score": 0.0014,
+   "score": 0.0362,
    "band": "low"
   },
   {
@@ -45,42 +45,42 @@
   },
   {
    "type": "introduction",
-   "words": 412,
+   "words": 404,
    "scored": true,
-   "chunks": 2,
-   "score": 0.0017,
+   "chunks": 1,
+   "score": 0.0432,
    "band": "low"
   },
   {
    "type": "methods",
-   "words": 943,
+   "words": 925,
    "scored": true,
    "chunks": 3,
-   "score": 0.001,
+   "score": 0.0199,
    "band": "low"
   },
   {
    "type": "results",
-   "words": 311,
+   "words": 308,
    "scored": true,
    "chunks": 1,
-   "score": 0.0008,
+   "score": 0.0328,
    "band": "low"
   },
   {
    "type": "discussion",
-   "words": 1156,
+   "words": 1133,
    "scored": true,
    "chunks": 4,
-   "score": 0.0049,
+   "score": 0.0392,
    "band": "low"
   },
   {
    "type": "conclusion",
-   "words": 94,
+   "words": 91,
    "scored": true,
    "chunks": 1,
-   "score": 0.0032,
+   "score": 0.0906,
    "band": "low"
   },
   {

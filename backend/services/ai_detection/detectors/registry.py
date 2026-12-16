@@ -34,11 +34,15 @@ def build_runner(kind: str, settings: AIDetectionSettings) -> ModelRunner | str:
     missing = _missing("torch", "transformers")
     if missing:
         return f"missing packages: {', '.join(missing)} (pip install -r requirements-ai.txt)"
-    from backend.services.ai_detection.runners.local import LocalBinocularsRunner, LocalEncoderRunner
+    from backend.services.ai_detection.runners.local import (
+        LocalBinocularsRunner, LocalEncoderRunner, missing_local_model,
+    )
 
     if kind == "encoder":
         if not settings.encoder_model:
             return "no model configured (AI_ENCODER_MODEL)"
+        if reason := missing_local_model(settings.encoder_model):
+            return reason
         return LocalEncoderRunner(
             settings.encoder_model, device=settings.device, threads=settings.torch_threads,
             batch_size=settings.batch_size, max_tokens=settings.max_tokens, int8=settings.encoder_int8,

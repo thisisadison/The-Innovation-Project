@@ -160,5 +160,7 @@ def test_models_health_reports_packaged_baseline(env: tuple[TestClient, Path, Pa
     # was fitted on stylometry + encoder, so with stylometry alone it is not usable (calibrated False).
     client, _, _ = env
     health = client.get("/api/ai-detection/health/models").json()
-    assert health["baseline_version"] == "pmc-20261210"
+    from backend.services.ai_detection.pipeline import packaged_baseline
+
+    assert health["baseline_version"] == packaged_baseline().version
     assert health["calibrated"] is False
