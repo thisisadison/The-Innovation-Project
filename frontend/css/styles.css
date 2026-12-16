@@ -2764,6 +2764,10 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.wb-print-only {
+  display: none;
+}
+
 [data-theme="dark"] .print-masthead {
   background: linear-gradient(135deg, #0b162c 0%, #1d4ed8 100%);
   border: 1px solid #263450;
@@ -2788,6 +2792,7 @@ html, body {
   .hero-banner,
   .weekly-brief-controls,
   .wb-open-queue,
+  .wb-screen-only,
   .drawer-backdrop,
   .modal-backdrop,
   .ui-tooltip {
@@ -2857,6 +2862,23 @@ html, body {
   .wb-section .card-header {
     break-after: avoid;
     page-break-after: avoid;
+  }
+
+  .wb-print-only {
+    display: block !important;
+  }
+
+  .wb-subhead {
+    margin: 14px 0 6px;
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0b2253 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .wb-queue-line {
+    margin-bottom: 10px !important;
   }
 
   .table-wrap {

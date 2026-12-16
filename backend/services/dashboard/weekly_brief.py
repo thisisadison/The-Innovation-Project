@@ -121,4 +121,6 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
         "cns_breakthroughs": cns_recent.get("items") or [],
         "cns_window_meta": cns_recent.get("window_meta"),
         "recent_publications": recent_pubs,
+        "wechat_pending_queue": wechat.get("pending_queue") or [],
+        "wechat_recent_unpromoted": wechat.get("recent_unpromoted") or [],
     }

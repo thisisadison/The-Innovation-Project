@@ -5490,14 +5490,41 @@
           .join("")
       : `<tr><td colspan="5" style="text-align:center;color:#6c7d99;padding:18px;">${esc(t("wbEmptyCns"))}</td></tr>`;
 
-    // 4. Editorial & WeChat Queue: counts only; the list itself is on the WeChat tab
-    const pendN = s.wechat_pending_count || 0;
+    // 4. Editorial & WeChat Queue: summary line on screen + full lists rendered for PDF print
+    const pendList = data.wechat_pending_queue || [];
+    const recentUnpromList = data.wechat_recent_unpromoted || [];
+    const pendN = s.wechat_pending_count ?? pendList.length;
     $("#wb-wechat-line").innerHTML = t(
       "wbWechatLine",
       `<strong>${fmtNum(pendN)}</strong>`,
-      `<strong>${fmtNum(s.wechat_recent_unpromoted_count || 0)}</strong>`,
+      `<strong>${fmtNum(s.wechat_recent_unpromoted_count ?? recentUnpromList.length)}</strong>`,
       pendN
     );
+
+    const renderWbWechatRows = (items, emptyKey) =>
+      items.length
+        ? items
+            .map(
+              (r) => `
+              <tr>
+                <td><span class="journal-badge ${r.journal_code === "XINN" ? "flagship" : ""}">${esc(r.journal_code)}</span></td>
+                <td style="white-space:nowrap">Vol ${r.volume} Iss ${r.issue}</td>
+                <td style="white-space:nowrap">${esc(r.issue_date || "—")}</td>
+                <td><span class="tag">${esc(r.category)}</span></td>
+                <td>
+                  <div class="pub-title">${r.doi_url ? `<a href="${esc(r.doi_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}</div>
+                  ${r.chinese_title ? `<div class="pub-zh">${esc(r.chinese_title)}</div>` : ""}
+                </td>
+                <td><span class="tag tag-${esc(r.wechat_status)}">${esc(r.wechat_raw || r.wechat_status)}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="6" style="text-align:center;color:#6c7d99;padding:14px;">${esc(t(emptyKey))}</td></tr>`;
+
+    $("#wb-print-pending-title").textContent = t("wbSubPending", pendList.length);
+    $("#table-wb-wechat-pending tbody").innerHTML = renderWbWechatRows(pendList, "wbEmptyPending");
+    $("#wb-print-unpromoted-title").textContent = t("wbSubUnpromoted", recentUnpromList.length);
+    $("#table-wb-wechat-unpromoted tbody").innerHTML = renderWbWechatRows(recentUnpromList, "wbEmptyUnpromoted");
   }
 
   // Shared helpers for feature modules that render inside a dashboard view (e.g. js/promotion.js)
