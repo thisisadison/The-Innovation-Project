@@ -5266,19 +5266,21 @@
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (items) => {
-          const r = top15[items[0].dataIndex];
+          const hit = (Array.isArray(items) ? items : [items]).find((x) => x.value !== null && x.value !== undefined) || items[0];
+          const r = hit ? top15[hit.dataIndex] : null;
           if (!r) return "";
           const lbl = window.I18N.dyn(r.topic_name);
           const sub = isZh && lbl !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
           const momTxt = r.share_momentum_pct !== null ? `${r.share_momentum_pct >= 0 ? "+" : ""}${r.share_momentum_pct}%` : "—";
           return `<strong>${esc(lbl)}</strong>${sub}<br/>
-            ${esc(t("thPreprintCount", winLbl))}: <b>${fmtNum(r.active_preprint_count)}</b> (all prev: ${fmtNum(r.prev_count)})<br/>
+            ${esc(t("thPreprintCount", winLbl))}: <b>${fmtNum(r.active_preprint_count)}</b> (prev: ${fmtNum(r.prev_count)})<br/>
             arXiv: <b>${r.arxiv_count}</b> · bioRxiv: <b>${r.biorxiv_count}</b> · medRxiv: <b>${r.medrxiv_count}</b> · ChemRxiv: <b>${r.chemrxiv_count}</b><br/>
             ${esc(t("thGlobalMomentum"))}: <b>${momTxt}</b> · ${esc(t("thInnPortfolio"))}: <b>${r.innovation_papers}</b> ${esc(t("papersUnit"))}`;
         },
       },
+      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 18, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave(`preprint_hot_topics_${win}_${srv}_${sortBy}`),
-      grid: { top: 18, left: 300, right: 68, bottom: 54 },
+      grid: { top: 18, left: 300, right: 68, bottom: 78 },
       xAxis: {
         type: "value",
         ...xAxisTitle(useVol ? t("axisPreprintPapers") : t("axisPreprintMomentumPct"), 28),
@@ -5293,23 +5295,36 @@
       },
       series: [
         {
+          name: t("legendGap0"),
           type: "bar",
+          stack: "cov",
           barMaxWidth: 20,
+          itemStyle: { color: "#D97706", borderRadius: [0, 6, 6, 0] },
           label: {
             show: true,
             position: "right",
             fontSize: 11,
             fontWeight: 700,
             color: PALETTE.navy,
-            formatter: (p) => (useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+            formatter: (p) => (p.value === null || p.value === undefined ? "" : useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
           },
-          data: top15.map((r) => ({
-            value: useVol ? r.active_preprint_count : r.share_momentum_pct,
-            itemStyle: {
-              color: r.innovation_papers === 0 ? "#D97706" : PALETTE.primary,
-              borderRadius: [0, 6, 6, 0],
-            },
-          })),
+          data: top15.map((r) => (r.innovation_papers === 0 ? (useVol ? r.active_preprint_count : r.share_momentum_pct) : null)),
+        },
+        {
+          name: t("legendCovered1p"),
+          type: "bar",
+          stack: "cov",
+          barMaxWidth: 20,
+          itemStyle: { color: PALETTE.primary, borderRadius: [0, 6, 6, 0] },
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 11,
+            fontWeight: 700,
+            color: PALETTE.navy,
+            formatter: (p) => (p.value === null || p.value === undefined ? "" : useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+          },
+          data: top15.map((r) => (r.innovation_papers > 0 ? (useVol ? r.active_preprint_count : r.share_momentum_pct) : null)),
         },
       ],
     }, true);
@@ -5455,7 +5470,8 @@
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (items) => {
-          const r = top15[items[0].dataIndex];
+          const hit = (Array.isArray(items) ? items : [items]).find((x) => x.value !== null && x.value !== undefined) || items[0];
+          const r = hit ? top15[hit.dataIndex] : null;
           if (!r) return "";
           const lbl = window.I18N.dyn(r.topic_name);
           const sub = isZh && lbl !== r.topic_name ? `<br/><span style="color:#6c7d99;font-size:11px;">${esc(r.topic_name)}</span>` : "";
@@ -5466,8 +5482,9 @@
             ${esc(t("thInnPortfolio"))}: <b>${r.innovation_papers}</b> ${esc(t("papersUnit"))}`;
         },
       },
+      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 18, textStyle: { fontSize: 11.5, color: "#475874" } },
       toolbox: toolboxSave(`global_science_hot_topics_${win}_${sortBy}`),
-      grid: { top: 18, left: 300, right: 68, bottom: 54 },
+      grid: { top: 18, left: 300, right: 68, bottom: 78 },
       xAxis: {
         type: "value",
         ...xAxisTitle(useVol ? t("axisGlobalPapers") : t("axisGlobalMomentumPct"), 28),
@@ -5482,23 +5499,36 @@
       },
       series: [
         {
+          name: t("legendGap0"),
           type: "bar",
+          stack: "cov",
           barMaxWidth: 20,
+          itemStyle: { color: "#D97706", borderRadius: [0, 6, 6, 0] },
           label: {
             show: true,
             position: "right",
             fontSize: 11,
             fontWeight: 700,
             color: PALETTE.navy,
-            formatter: (p) => (useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+            formatter: (p) => (p.value === null || p.value === undefined ? "" : useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
           },
-          data: top15.map((r) => ({
-            value: useVol ? r.recent_count : r.share_momentum_pct,
-            itemStyle: {
-              color: r.innovation_papers === 0 ? "#D97706" : PALETTE.primary,
-              borderRadius: [0, 6, 6, 0],
-            },
-          })),
+          data: top15.map((r) => (r.innovation_papers === 0 ? (useVol ? r.recent_count : r.share_momentum_pct) : null)),
+        },
+        {
+          name: t("legendCovered1p"),
+          type: "bar",
+          stack: "cov",
+          barMaxWidth: 20,
+          itemStyle: { color: PALETTE.primary, borderRadius: [0, 6, 6, 0] },
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 11,
+            fontWeight: 700,
+            color: PALETTE.navy,
+            formatter: (p) => (p.value === null || p.value === undefined ? "" : useVol ? fmtNum(p.value) : `${p.value >= 0 ? "+" : ""}${p.value}%`),
+          },
+          data: top15.map((r) => (r.innovation_papers > 0 ? (useVol ? r.recent_count : r.share_momentum_pct) : null)),
         },
       ],
     }, true);

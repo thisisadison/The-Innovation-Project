@@ -551,20 +551,21 @@ def test_preprint_radar_30d_global_and_cns_3m_6m_windows(tmp_path: Path) -> None
                 ("6m", "T_6M", "Mid Window Topic", "Physics", "Physical Sciences", 20, 12, 66.7, 5, 10, 5, 0, 36.7),
             ],
         )
-        # Seed Preprint hot topics (30d & 14d)
+        # Seed Preprint hot topics (ALL + BIORXIV server_scope)
         conn.executemany(
             """
             INSERT INTO preprint_hot_topics (
-                time_window, topic_id, topic_name, field_name, domain_name,
+                time_window, server_scope, topic_id, topic_name, field_name, domain_name,
                 recent_count, prev_count, total_recent_preprints, total_prev_preprints,
                 recent_share_pct, share_momentum_pct,
                 arxiv_count, biorxiv_count, medrxiv_count, chemrxiv_count
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                ("30d", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 420, 180, 40000, 38000, 1.05, 121.6, 410, 5, 2, 3),
-                ("30d", "https://openalex.org/T_COV", "Covered Bio Topic", "Biochemistry", "Life Sciences", 300, 220, 40000, 38000, 0.75, 29.5, 10, 240, 45, 5),
-                ("14d", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 220, 100, 20000, 19000, 1.10, 109.0, 215, 2, 1, 2),
+                ("30d", "ALL", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 420, 180, 40000, 38000, 1.05, 121.6, 410, 5, 2, 3),
+                ("30d", "ALL", "https://openalex.org/T_COV", "Covered Bio Topic", "Biochemistry", "Life Sciences", 300, 220, 40000, 38000, 0.75, 29.5, 10, 240, 45, 5),
+                ("30d", "BIORXIV", "https://openalex.org/T_COV", "Covered Bio Topic", "Biochemistry", "Life Sciences", 240, 140, 5200, 5100, 4.615, 68.1, 10, 240, 45, 5),
+                ("14d", "ALL", "https://openalex.org/T_AI", "World Models in Robotics", "Computer Science", "Physical Sciences", 220, 100, 20000, 19000, 1.10, 109.0, 215, 2, 1, 2),
             ],
         )
         conn.execute(
@@ -605,14 +606,34 @@ def test_preprint_radar_30d_global_and_cns_3m_6m_windows(tmp_path: Path) -> None
     assert pr_all["topics"][1]["innovation_papers"] == 1
     assert pr_all["topics"][1]["signal"] == "early_coverage"
 
-    # Single-server filter uses server volume and preserves exact server counts
+    # Single-server filter uses its own per-server scope & exact per-server momentum
     pr_bio = client.get("/api/cns/preprint-topics?window=30d&server=BIORXIV").json()
     assert pr_bio["server"] == "BIORXIV"
-    assert pr_bio["effective_sort"] == "volume"
+    assert pr_bio["effective_sort"] == "momentum"
     assert pr_bio["topics"][0]["topic_name"] == "Covered Bio Topic"
     assert pr_bio["topics"][0]["active_preprint_count"] == 240
+    assert pr_bio["topics"][0]["share_momentum_pct"] == 68.1
 
     pr14 = client.get("/api/cns/preprint-topics?window=14d").json()
     assert pr14["window"] == "14d"
     assert pr14["topics"][0]["active_preprint_count"] == 220
+
+    # Verify legacy preprint_hot_topics without server_scope migrates cleanly on init_db
+    leg_db = tmp_path / "legacy_preprint.db"
+    with get_connection(leg_db) as conn:
+        conn.execute(
+            """
+            CREATE TABLE preprint_hot_topics (
+                time_window TEXT NOT NULL,
+                topic_id TEXT NOT NULL,
+                topic_name TEXT NOT NULL,
+                PRIMARY KEY (time_window, topic_id)
+            )
+            """
+        )
+    init_db(leg_db)
+    with get_connection(leg_db) as conn:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(preprint_hot_topics)").fetchall()}
+        assert "server_scope" in cols
+
 

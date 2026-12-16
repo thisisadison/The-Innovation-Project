@@ -17,7 +17,7 @@ def get_weekly_brief(conn: sqlite3.Connection, *, window: str = "7d") -> dict[st
     now_utc = datetime.now(timezone.utc)
 
     weekly_cites = get_weekly_rising_papers(conn, limit=8)
-    global_gaps = get_global_hot_topics(conn, window="7d", sort_by="momentum", only_gaps=True)
+    global_gaps = get_global_hot_topics(conn, window="30d", sort_by="momentum", only_gaps=True)
     cns_recent = get_cns_top_papers(conn, window="7d", page=1, page_size=12)
     wechat = get_wechat_analytics(conn, DashboardFilter())
     cit_status = get_citation_status(conn)

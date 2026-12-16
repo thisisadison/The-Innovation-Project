@@ -419,26 +419,22 @@ def _fetch_preprint_hot_topics(
     email: str | None,
     ref_date: date | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Fetch curated scholarly preprint topics (arXiv/bioRxiv/medRxiv/ChemRxiv) from OpenAlex."""
+    """Fetch curated scholarly preprint topics per server (arXiv/bioRxiv/medRxiv/ChemRxiv) + combined ALL."""
     today = ref_date or datetime.now(timezone.utc).date()
     spec = _build_preprint_window_specs(today)[window]
-    all_sids = "|".join(s["source_id"] for s in PREPRINT_SOURCES)
 
-    queries: dict[str, dict[str, Any]] = {
-        "all_recent": {
-            "filter": f"primary_location.source.id:{all_sids},{spec['recent_filter']}",
-            "group_by": "primary_topic.id",
-            "per-page": 200,
-        },
-        "all_prev": {
-            "filter": f"primary_location.source.id:{all_sids},{spec['prior_filter']}",
-            "group_by": "primary_topic.id",
-            "per-page": 200,
-        },
-    }
+    # Query recent & prior per server so high-volume arXiv never crowds out bioRxiv/medRxiv/ChemRxiv topics
+    queries: dict[str, dict[str, Any]] = {}
     for src in PREPRINT_SOURCES:
-        queries[src["code"]] = {
-            "filter": f"primary_location.source.id:{src['source_id']},{spec['recent_filter']}",
+        code = src["code"]
+        sid = src["source_id"]
+        queries[f"{code}_recent"] = {
+            "filter": f"primary_location.source.id:{sid},{spec['recent_filter']}",
+            "group_by": "primary_topic.id",
+            "per-page": 200,
+        }
+        queries[f"{code}_prev"] = {
+            "filter": f"primary_location.source.id:{sid},{spec['prior_filter']}",
             "group_by": "primary_topic.id",
             "per-page": 200,
         }
@@ -449,66 +445,127 @@ def _fetch_preprint_hot_topics(
         for fut in as_completed(futs):
             res_map[futs[fut]] = fut.result()
 
-    recent_payload = res_map["all_recent"]
-    prior_payload = res_map["all_prev"]
-    total_recent = int((recent_payload.get("meta") or {}).get("count") or 0)
-    total_prev = int((prior_payload.get("meta") or {}).get("count") or 0)
+    def _to_map_and_names(payload: dict[str, Any]) -> tuple[dict[str, int], dict[str, str], int]:
+        counts: dict[str, int] = {}
+        names: dict[str, str] = {}
+        for g in payload.get("group_by") or []:
+            tid = str(g.get("key") or "")
+            tname = str(g.get("key_display_name") or "").strip()
+            if tid and tname:
+                counts[tid] = int(g["count"])
+                names[tid] = tname
+        tot = int((payload.get("meta") or {}).get("count") or 0)
+        return counts, names, tot
 
-    def _to_map(payload: dict[str, Any]) -> dict[str, int]:
-        return {str(g["key"]): int(g["count"]) for g in (payload.get("group_by") or []) if g.get("key")}
+    rec_maps: dict[str, dict[str, int]] = {}
+    prev_maps: dict[str, dict[str, int]] = {}
+    srv_tot_rec: dict[str, int] = {}
+    srv_tot_prev: dict[str, int] = {}
+    topic_names: dict[str, str] = {}
+    for src in PREPRINT_SOURCES:
+        c = src["code"]
+        rm, rn, rt = _to_map_and_names(res_map[f"{c}_recent"])
+        pm, _, pt = _to_map_and_names(res_map[f"{c}_prev"])
+        rec_maps[c] = rm
+        prev_maps[c] = pm
+        srv_tot_rec[c] = rt
+        srv_tot_prev[c] = pt
+        topic_names.update(rn)
 
-    prev_map = _to_map(prior_payload)
-    arxiv_map = _to_map(res_map["ARXIV"])
-    bio_map = _to_map(res_map["BIORXIV"])
-    med_map = _to_map(res_map["MEDRXIV"])
-    chem_map = _to_map(res_map["CHEMRXIV"])
+    def _select_scope(
+        scope: str,
+        tids: list[str],
+        r_getter,
+        p_getter,
+        tot_r: int,
+        tot_p: int,
+        min_prev: int,
+        top_n: int,
+    ) -> list[dict[str, Any]]:
+        cands: list[dict[str, Any]] = []
+        for tid in tids:
+            tname = topic_names.get(tid, "")
+            if not tname:
+                continue
+            r_cnt = int(r_getter(tid))
+            p_cnt = int(p_getter(tid))
+            if r_cnt <= 0:
+                continue
+            r_share = (r_cnt / tot_r) if tot_r > 0 else 0.0
+            p_share = (p_cnt / tot_p) if tot_p > 0 else 0.0
+            share_mom = (
+                round(((r_share - p_share) / p_share) * 100.0, 1)
+                if p_cnt >= min_prev and p_share > 0
+                else None
+            )
+            cands.append(
+                {
+                    "time_window": window,
+                    "server_scope": scope,
+                    "topic_id": tid,
+                    "topic_name": tname,
+                    "recent_count": r_cnt,
+                    "prev_count": p_cnt,
+                    "total_recent_preprints": tot_r,
+                    "total_prev_preprints": tot_p,
+                    "recent_share_pct": round(r_share * 100.0, 3),
+                    "share_momentum_pct": share_mom,
+                    "arxiv_count": rec_maps["ARXIV"].get(tid, 0),
+                    "biorxiv_count": rec_maps["BIORXIV"].get(tid, 0),
+                    "medrxiv_count": rec_maps["MEDRXIV"].get(tid, 0),
+                    "chemrxiv_count": rec_maps["CHEMRXIV"].get(tid, 0),
+                }
+            )
+        selected: dict[str, dict[str, Any]] = {}
+        by_mom = sorted(
+            [c for c in cands if c["share_momentum_pct"] is not None],
+            key=lambda x: (x["share_momentum_pct"], x["recent_count"]),
+            reverse=True,
+        )[:top_n]
+        by_vol = sorted(cands, key=lambda x: x["recent_count"], reverse=True)[:top_n]
+        for row in [*by_mom, *by_vol]:
+            selected[row["topic_id"]] = row
+        return list(selected.values())
 
-    min_prev = 15 if window == "14d" else 30
-    candidates: list[dict[str, Any]] = []
-    for g in recent_payload.get("group_by") or []:
-        tid = str(g.get("key") or "")
-        tname = str(g.get("key_display_name") or "").strip()
-        if not tid or not tname:
-            continue
-        r_cnt = int(g["count"])
-        p_cnt = prev_map.get(tid, 0)
-        r_share = (r_cnt / total_recent) if total_recent > 0 else 0.0
-        p_share = (p_cnt / total_prev) if total_prev > 0 else 0.0
-        share_mom = (
-            round(((r_share - p_share) / p_share) * 100.0, 1)
-            if p_cnt >= min_prev and p_share > 0
-            else None
+    chosen: list[dict[str, Any]] = []
+    # Combined ALL scope from union of per-server topics
+    all_tids = list(topic_names.keys())
+    all_tot_r = sum(srv_tot_rec.values())
+    all_tot_p = sum(srv_tot_prev.values())
+    chosen.extend(
+        _select_scope(
+            "ALL",
+            all_tids,
+            lambda tid: sum(rec_maps[s["code"]].get(tid, 0) for s in PREPRINT_SOURCES),
+            lambda tid: sum(prev_maps[s["code"]].get(tid, 0) for s in PREPRINT_SOURCES),
+            all_tot_r,
+            all_tot_p,
+            15 if window == "14d" else 30,
+            35,
         )
-        candidates.append(
-            {
-                "time_window": window,
-                "topic_id": tid,
-                "topic_name": tname,
-                "recent_count": r_cnt,
-                "prev_count": p_cnt,
-                "total_recent_preprints": total_recent,
-                "total_prev_preprints": total_prev,
-                "recent_share_pct": round(r_share * 100.0, 3),
-                "share_momentum_pct": share_mom,
-                "arxiv_count": arxiv_map.get(tid, 0),
-                "biorxiv_count": bio_map.get(tid, 0),
-                "medrxiv_count": med_map.get(tid, 0),
-                "chemrxiv_count": chem_map.get(tid, 0),
-            }
+    )
+
+    srv_min_prev = (
+        {"ARXIV": 12, "BIORXIV": 5, "MEDRXIV": 3, "CHEMRXIV": 3}
+        if window == "14d"
+        else {"ARXIV": 25, "BIORXIV": 10, "MEDRXIV": 5, "CHEMRXIV": 5}
+    )
+    for src in PREPRINT_SOURCES:
+        c = src["code"]
+        chosen.extend(
+            _select_scope(
+                c,
+                list(rec_maps[c].keys()),
+                lambda tid, sc=c: rec_maps[sc].get(tid, 0),
+                lambda tid, sc=c: prev_maps[sc].get(tid, 0),
+                srv_tot_rec[c],
+                srv_tot_prev[c],
+                srv_min_prev[c],
+                30,
+            )
         )
 
-    selected: dict[str, dict[str, Any]] = {}
-    by_mom = sorted(
-        [c for c in candidates if c["share_momentum_pct"] is not None],
-        key=lambda x: (x["share_momentum_pct"], x["recent_count"]),
-        reverse=True,
-    )[:35]
-    by_vol = sorted(candidates, key=lambda x: x["recent_count"], reverse=True)[:35]
-    for row in [*by_mom, *by_vol]:
-        selected[row["topic_id"]] = row
-
-    chosen = list(selected.values())
-    short_ids = [r["topic_id"].rsplit("/", 1)[-1] for r in chosen]
+    short_ids = sorted({r["topic_id"].rsplit("/", 1)[-1] for r in chosen})
     topic_meta: dict[str, tuple[str | None, str | None]] = {}
     for start in range(0, len(short_ids), 50):
         chunk = short_ids[start : start + 50]
@@ -1027,12 +1084,12 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             conn.executemany(
                 """
                 INSERT INTO preprint_hot_topics (
-                    time_window, topic_id, topic_name, field_name, domain_name,
+                    time_window, server_scope, topic_id, topic_name, field_name, domain_name,
                     recent_count, prev_count, total_recent_preprints, total_prev_preprints,
                     recent_share_pct, share_momentum_pct,
                     arxiv_count, biorxiv_count, medrxiv_count, chemrxiv_count
                 ) VALUES (
-                    :time_window, :topic_id, :topic_name, :field_name, :domain_name,
+                    :time_window, :server_scope, :topic_id, :topic_name, :field_name, :domain_name,
                     :recent_count, :prev_count, :total_recent_preprints, :total_prev_preprints,
                     :recent_share_pct, :share_momentum_pct,
                     :arxiv_count, :biorxiv_count, :medrxiv_count, :chemrxiv_count

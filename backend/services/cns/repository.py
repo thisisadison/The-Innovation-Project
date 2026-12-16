@@ -221,6 +221,7 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
 
         CREATE TABLE IF NOT EXISTS preprint_hot_topics (
             time_window TEXT NOT NULL,
+            server_scope TEXT NOT NULL DEFAULT 'ALL',
             topic_id TEXT NOT NULL,
             topic_name TEXT NOT NULL,
             field_name TEXT,
@@ -235,9 +236,8 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
             biorxiv_count INTEGER NOT NULL DEFAULT 0,
             medrxiv_count INTEGER NOT NULL DEFAULT 0,
             chemrxiv_count INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY (time_window, topic_id)
+            PRIMARY KEY (time_window, server_scope, topic_id)
         );
-        CREATE INDEX IF NOT EXISTS idx_preprint_topics_window ON preprint_hot_topics(time_window, share_momentum_pct DESC);
 
         CREATE TABLE IF NOT EXISTS topic_monthly_trends (
             scope TEXT NOT NULL,
@@ -252,6 +252,36 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_topic_monthly_scope_month ON topic_monthly_trends(scope, month);
         """
+    )
+
+    pre_cols = {r["name"] for r in conn.execute("PRAGMA table_info(preprint_hot_topics)").fetchall()}
+    if "server_scope" not in pre_cols:
+        conn.executescript(
+            """
+            DROP TABLE IF EXISTS preprint_hot_topics;
+            CREATE TABLE preprint_hot_topics (
+                time_window TEXT NOT NULL,
+                server_scope TEXT NOT NULL DEFAULT 'ALL',
+                topic_id TEXT NOT NULL,
+                topic_name TEXT NOT NULL,
+                field_name TEXT,
+                domain_name TEXT,
+                recent_count INTEGER NOT NULL DEFAULT 0,
+                prev_count INTEGER NOT NULL DEFAULT 0,
+                total_recent_preprints INTEGER NOT NULL DEFAULT 0,
+                total_prev_preprints INTEGER NOT NULL DEFAULT 0,
+                recent_share_pct REAL NOT NULL DEFAULT 0.0,
+                share_momentum_pct REAL,
+                arxiv_count INTEGER NOT NULL DEFAULT 0,
+                biorxiv_count INTEGER NOT NULL DEFAULT 0,
+                medrxiv_count INTEGER NOT NULL DEFAULT 0,
+                chemrxiv_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (time_window, server_scope, topic_id)
+            );
+            """
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_preprint_topics_window_scope ON preprint_hot_topics(time_window, server_scope, share_momentum_pct DESC)"
     )
 
 

@@ -624,8 +624,8 @@ def get_preprint_hot_topics(
     rows = [
         dict(r)
         for r in conn.execute(
-            "SELECT * FROM preprint_hot_topics WHERE time_window = ?",
-            (win,),
+            "SELECT * FROM preprint_hot_topics WHERE time_window = ? AND server_scope = ?",
+            (win, srv),
         ).fetchall()
     ]
     available_windows = [
@@ -641,9 +641,7 @@ def get_preprint_hot_topics(
     for r in rows:
         if field and r["field_name"] != field:
             continue
-        active_cnt = r[f"{srv.lower()}_count"] if srv != "ALL" else r["recent_count"]
-        if srv != "ALL" and active_cnt <= 0:
-            continue
+        active_cnt = int(r["recent_count"] or 0)
         cov = inn_map.get(r["topic_id"], {"total": 0, "recent_12m": 0, "journals": []})
         inn_total = cov["total"]
         signal = _classify_topic_coverage(inn_total)
@@ -653,7 +651,7 @@ def get_preprint_hot_topics(
         enriched.append(
             {
                 **r,
-                "active_preprint_count": int(active_cnt or 0),
+                "active_preprint_count": active_cnt,
                 "innovation_papers": inn_total,
                 "innovation_recent_12m": cov["recent_12m"],
                 "innovation_journals": cov["journals"],
@@ -661,7 +659,7 @@ def get_preprint_hot_topics(
             }
         )
 
-    effective_sort = "volume" if (sort_by == "volume" or srv != "ALL") else "momentum"
+    effective_sort = "volume" if sort_by == "volume" else "momentum"
     if effective_sort == "volume":
         enriched.sort(
             key=lambda x: (x["active_preprint_count"], x["share_momentum_pct"] or -9999.0),
