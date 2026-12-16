@@ -23,7 +23,7 @@ innovation-dashboard/
 ├── scripts/
 │   ├── download_papers.py       # CLI for batch PDF downloading
 │   └── ai_detection/            # Training, calibration and evaluation of the detector
-├── docs/ai-detection/           # AI Detection: company PC guide, build and test record
+├── docs/ai-detection/           # AI Detection: company PC guide, model report
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
@@ -69,7 +69,7 @@ up its references. It needs `requirements-ai.txt` and two model folders that are
 the dashboard works as usual, and results in this tab are provisional.
 
 - **[Running it on the company PC](docs/ai-detection/RUN_ON_COMPANY_PC.md)**: setup, daily use, problems
-- [Build and test record](docs/ai-detection/BUILD_PLAN.md): how it was built, accuracy, known limits
+- [Model report](docs/ai-detection/MODEL_REPORT.md): what we built and used, results, comparison with GPTZero
 
 Results are for triage, never proof. The models are for **non-commercial use only** (licence of part of the training data).
 

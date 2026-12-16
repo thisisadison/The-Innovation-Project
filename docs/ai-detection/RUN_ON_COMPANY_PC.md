@@ -105,4 +105,4 @@ Then restart. Copy the model folders again only if the models have changed. Olde
 .venv\Scripts\python.exe -c "from backend.services.ai_detection import pipeline, repository; repository.save_baseline(pipeline.packaged_baseline().rows)"
 ```
 
-How the detector was built, its accuracy and its limits: [BUILD_PLAN.md](BUILD_PLAN.md).
+How the detector was built, its accuracy and its limits: [MODEL_REPORT.md](MODEL_REPORT.md).
