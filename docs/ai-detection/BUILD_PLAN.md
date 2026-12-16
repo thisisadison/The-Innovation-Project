@@ -417,12 +417,39 @@ test set was looked at before the fix, so treat the 1.8% as slightly optimistic.
 - **Claude Opus** is still the hardest: 55% of 78 paragraphs. Lightly polished text is often missed, by design.
 - **Translation:** human abstracts translated to another language and back by AI are flagged 29% of the time (v1: 13%).
   Authors who use AI to translate their own paper can be flagged.
-- No whole papers from CS, maths or economics have been tested, only abstracts and paragraphs.
+- AI-written text from CS, maths or economics has been tested only as abstracts and paragraphs, not as whole papers.
 - AI_Polish fell because its passages have no section heading, so the higher general cut-off applies.
 
 **Stage 6 re-run:** 48 files done, 2 rejected as expected. Human articles flagged: 2 of 37 (v1: 1), each because of a
 single short section: PMC8842433 again, and PMC8635943 (one 348-word Results section, Moderate). PDF and XML versions get
 the same band on 28/28. Speed and memory are as for v1 (1-15 s per paper, 1.2 GB peak).
+
+**Whole human papers from other fields** (`eval_arxiv_papers.py`, 2026-12-16): 200 arXiv PDFs last revised before June 2022,
+none in the training set, run as uploads.
+
+| Field | Papers scored | Flagged Moderate+, v1 | Flagged Moderate+, v2 |
+|---|---|---|---|
+| Computer science | 35 | 0 | 0 |
+| Maths | 35 | 0 | 1 |
+| Physics, astronomy | 34 | 0 | 1 |
+| Economics, finance | 29 | 1 | 0 |
+| Statistics | 24 | 0 | 0 |
+| Electrical engineering | 25 | 0 | 0 |
+| Quantitative biology | 15 | 0 | 0 |
+| **All** | **197** | **1 (0.5%)** | **2 (1.0%, 95% interval 0.3-3.6%)** |
+
+No paper was Elevated. v2 flags 0.9% of the 3,589 single passages (PMC test papers: 2.3%).
+
+- [ ] **Open problem: section splitting fails outside the life sciences.** `sections.py` only knows IMRaD-style headings, so
+  "2. Problem formulation" is not seen as a heading and its text is folded into the section before it. 120 of 200 papers
+  were read as at most 2 scored sections, against a median of 5 in our PMC set; the longest section has a median of 3,941 words (PMC 1,842).
+  In 14 papers over 2,000 words went to unscored back matter (e.g. after "Acknowledgments" or "Keywords"); 3 papers got
+  no score at all.
+  - **False flags are not the issue:** cut into parts of about 800 words, 3 of 197 papers would be flagged (1.5%); at
+    about 500 words, 9 (4.6%).
+  - **Missed AI text is:** in a simulation, an 800-word AI-written stretch (score 0.97) inside the longest section raised
+    that section's band in only 1.9% of cases, because a section's score is the average over all its words. The
+    passage itself is still highlighted.
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor
