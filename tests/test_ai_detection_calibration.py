@@ -11,6 +11,7 @@ from backend.services.ai_detection.pipeline import Baseline, analyze_document, l
 from backend.services.ai_detection.repository import get_active_baseline, save_baseline
 from backend.services.ai_detection.scoring import fusion
 from backend.services.ai_detection.settings import load_settings
+from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION
 
 FIX = Path(__file__).parent / "fixtures" / "ai_detection"
 
@@ -68,7 +69,7 @@ def test_baseline_save_and_activate(tmp_path: Path) -> None:
 def test_pipeline_uses_matching_fusion_and_falls_back_otherwise(tmp_path: Path) -> None:
     settings = dataclasses.replace(load_settings(), detectors=("stylometry",), citation_lookups=False)
     doc = FIX / "ai_style.txt"
-    good = Baseline("v-good", _baseline_rows("v-good", {"stylometry": "stylometry-v1"}, 0.2, 0.4))
+    good = Baseline("v-good", _baseline_rows("v-good", {"stylometry": "stylometry-v1", "input": SCORING_INPUT_VERSION}, 0.2, 0.4))
     out = analyze_document(doc, "text", settings=settings, baseline=good)
     assert out.summary["calibrated"] and out.summary["fusion"] == "v-good"
     assert out.summary["baseline_version"] == "v-good"

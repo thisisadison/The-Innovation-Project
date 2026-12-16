@@ -304,11 +304,216 @@ Build in this order, testing each step before the next:
     extraction splits paragraphs at column and page breaks. A spot check against GPTZero agreed: it called all
     three test papers human and an AI-written plain-style text AI, which we scored Low.
 
-### Next: stabilise the encoder (step A)
-Re-join paragraphs split at PDF column/page breaks; score each passage over several sentence-aligned views and
-average; refit the stage 5 calibration on the new scoring; re-run stage 6. Target: PDF and XML bands agree on at
-least 95% of papers and the Elevated rate on human papers is back near 1%. Steps B (current AI text: RAID plus
-local rewrites) and C (fine-tune our own classifier) follow.
+### Step A: stabilise the scoring input ✅ (baseline `pmc-20261211`, input-v2)
+- **Typography canonicalised before scoring** (`textutils.scoring_text`): ligatures to letters, curly to straight
+  quotes, en dashes to hyphens (em dashes kept). Human PMC text mostly has curly quotes and the AI sets straight
+  ones (`’` in 3,016 vs 543 PMC passages), so the encoder had learned typography as a cue: straight quotes alone moved
+  10 of 100 passages by more than 0.3.
+- **Half-sentences dropped at passage edges** (`textutils.scoring_view`) when ≥ 50 words remain. Averaging three
+  sentence-aligned readings was steadier but caught far fewer AI-polished passages at the strict threshold (48% vs
+  72%), so it was not used.
+- **PDF paragraphs split at column/page breaks re-joined** in scored sections, and soft-hyphen line breaks joined.
+- **`SCORING_INPUT_VERSION`** is stored in the fusion; a baseline fitted on another input version is refused.
+- **Results** (held-out test papers / passages):
+
+  | | `pmc-20261210` | `pmc-20261211` |
+  |---|---|---|
+  | Passage AUROC | 0.981 | 0.973 (typography cue removed) |
+  | Human papers Moderate / Elevated | 5.0% / 1.3% | 5.3% / 1.9% (≤ 6.9% / 3.0%) |
+  | AI-polished caught, Moderate / Elevated | 73.8% / 51.0% | 79.2% / 61.2% |
+  | GPT-3 abstracts caught | 95.2% / 80.7% | 90.0% / 77.9% |
+  | 28 stage 6 PDFs: Elevated; band equals XML band | 2; 24 of 28 | 1; 25 of 28 |
+
+- The remaining PDF/XML disagreements are the encoder swinging on nearly identical text. The encoder itself is the
+  limit, and it also misses current models writing naturally (GPTZero spot check). Next: our own classifier trained
+  on current AI text (steps B and C); see `scripts/ai_detection/generate_ai_set.py`.
+
+### Steps B/C: our own encoder ✅ (model `ai-detector-sci-v1-modernbert`, baseline `pmc-20261215`)
+**Why.** The public encoder (fakespot) caught none of 20 passages written or edited by Claude.
+
+**Model.** ModernBERT-base fine-tuned on 39,643 passages (about half human, half AI): PMC fit papers, passages written
+from those same papers by 6 open models (write / continue / polish / rewrite), and part of RAID. Surface cues alone
+(citations, digits, length) reach only AUROC 0.616 on it. DeBERTa-v3-base was trained too: 88.5% vs 89.4% validation
+recall at 1% false positives, and 25% slower on CPU.
+
+**Calibration.** Fusion and thresholds use only the 681 *calib* papers, because the encoder was trained on the fit
+papers (`build_calib_set.py`, `fit_calibration.py --encoder sci-v1 --cal-splits calib`). The score is the encoder alone:
+adding stylometry caught no more ChatGPT/Claude passages (19/39 either way), raised human papers flagged from 4.5% to
+4.9%, and left 320 chunks unscorable. Stylometry is still shown as context.
+
+| Held-out results, thresholds at 5% / 1% of papers | fakespot (`pmc-20261211`) | own encoder (`pmc-20261215`) |
+|---|---|---|
+| Human test papers flagged Moderate or higher / Elevated (n=696) | 5.3% / 1.9% | **4.5% / 1.1%** |
+| ... non-native / native-English authors, Moderate or higher | 6.2% / 3.7% | 4.5% / 2.4% (p = 0.55) |
+| ChatGPT passages flagged (n=19) | 11 | **14** (GPTZero 15) |
+| Claude passages flagged (n=20) | 0 | **5** (GPTZero 12) |
+| Both together (n=39) | 11 | **19** (GPTZero 27) |
+| AI_Polish (n=638) | 79.2% | **89.8%** |
+| APT-Eval, all degrees of AI polish / major polish | 7.8% / 37.5% | **21.0% / 67.8%** |
+| GPT-3 abstracts (AI-GA, n=250) | **90.0%** | 13.2% |
+| Mistral / Yi passages, models never trained on | not run | 92.4% / 94.4% |
+| Stage 6: human articles flagged (37 PDFs) | 3 | **1** |
+| Stage 6: PDF and JATS XML versions get the same band | - | 28/28 |
+
+Scoring takes 5-12 s per paper on the development laptop's CPU, with no network access; peak server memory 1.2 GB.
+
+**Known limits**
+- **Claude:** 5 of 20 caught, 4 of 8 when written from scratch. Polished or rewritten ChatGPT/Claude text: 7 of 23.
+- **GPT-3 (2020-22) text** is mostly missed; the old encoder caught it.
+- **One short section can flag a paper:** the one human article flagged in stage 6 (PMC8842433) is Elevated because of a
+  single 200-word Results passage.
+- The 39 ChatGPT/Claude passages are a small sample, and GPTZero was only run on AI text, so its false-positive rate on
+  our papers is not known. They must stay out of training and threshold setting.
+
+**Deploying.** The model is not in git or on a hub: copy `models/ai-detector-sci-v2-modernbert/` (~0.6 GB, without its
+`checkpoint/` folder) to each machine. Without it the encoder is reported as unavailable and bands are provisional. A
+database that already holds an older baseline needs the new one activated (`fit_calibration.py ... --install`).
+- [ ] Measure speed on the V14
+
+### Encoder v2: general research papers and current commercial models ✅ (model `ai-detector-sci-v2-modernbert`, baseline `pmc-20261216`)
+**Why.** v1 was trained on PMC papers (two thirds life sciences) and open models only. It missed most Claude and GPT-5
+text, and the journal covers all fields.
+
+**Licence: non-commercial use only.** SnapJudge is CC BY-NC-SA 4.0: the model must stay non-commercial and, if shared, be
+shared alike with attribution. For commercial use go back to v1.
+
+**Training data** (`build_train_set_v2.py`): 87,998 passages. v1's 39,643 plus arXiv text from 2019-21 papers:
+
+| Added source | Human / AI | What it is |
+|---|---|---|
+| [SnapJudge](https://huggingface.co/datasets/Benson555/SnapJudge), CC BY-NC-SA 4.0 | 13,077 / 8,714 | Paragraphs, mostly maths, written or polished by 20 models. Proofs left out |
+| [slop-detect v6](https://huggingface.co/datasets/VoightKampffLabs/slop-detect-dataset-v6), arXiv part, CC BY 4.0 | 10,265 / 13,894 | Abstracts (physics, CS, maths, ...), written or reworded by 17 models |
+| [LLMTrace](https://huggingface.co/datasets/iitolstykh/LLMTrace_classification), Apache 2.0 | 1,432 / 973 | Abstracts by o3, GPT-4.1, Gemini 2.5 |
+
+Edited text counts as AI only if about 30% or more of its words changed. Claude Sonnet was left out entirely. Surface cues
+alone reach AUROC 0.589. The 39 ChatGPT/Claude passages share no 60-character run with the training text.
+
+**Calibration.** As for v1, plus one change. Sections without a standard heading use the general ("all") cut-off; set on PMC
+papers alone it flagged 2.6% of human maths-heavy paragraphs (v1: 1.8%). It is now raised to fit 6,237 human arXiv
+paragraphs as well (`fit_calibration.py --body-humans`), which brought that back to 1.8% on 3,200 other paragraphs. That
+test set was looked at before the fix, so treat the 1.8% as slightly optimistic.
+
+| Held-out results (Moderate or higher) | v1 (`pmc-20261215`) | v2 (`pmc-20261216`) |
+|---|---|---|
+| Human PMC test papers (n=696): Moderate+ / Elevated | 4.5% / 1.1% | 3.7% / 1.6% (neither change significant) |
+| Human passages: maths-heavy arXiv paragraphs (n=3,200) | 1.8% | 1.8% |
+| Human passages: all other research text (n=5,250) | 0.5% | 0.5% |
+| AI-written abstracts: CS / physics / maths | 64% / 65% / 49% | **99.5% / 99.4% / 99.2%** |
+| AI-written, maths-heavy arXiv paragraphs | 60% | **87%** |
+| HAP-E-2 academic text (dataset never trained on): GPT-5 mini | 40% | **89%** |
+| Claude Sonnet 5 paragraphs (model never trained on, n=329) | 22% | **72%** |
+| ChatGPT passages (n=19) | 14 | **16** (GPTZero 15) |
+| Claude passages (n=20) | 5 | **13** (GPTZero 12) |
+| Both together (n=39) / agreement with GPTZero | 19 / 74% | **29 / 79%** (GPTZero 27) |
+| AI_Polish (n=638) | **89.8%** | 83.4% |
+| APT-Eval, all degrees / major polish | 21.0% / 67.8% | **31.3% / 75.5%** |
+| Mistral / Yi passages, models never trained on | 92.4% / 94.4% | 94.8% / 95.6% |
+
+`eval_arxiv.py report` prints the full comparison by field and by model.
+
+**How far to trust these**
+- The abstract results (99%) come from the same dataset and prompts as part of the training data. HAP-E-2, the 39 passages and
+  Claude Sonnet are the fairer guide to text from elsewhere.
+- **Claude Opus** is still the hardest: 55% of 78 paragraphs. Lightly polished text is often missed, by design.
+- **Translation:** human abstracts translated to another language and back by AI are flagged 29% of the time (v1: 13%).
+  Authors who use AI to translate their own paper can be flagged.
+- AI-written text from CS, maths or economics has been tested only as abstracts and paragraphs, not as whole papers.
+- AI_Polish fell because its passages have no section heading, so the higher general cut-off applies.
+
+**Stage 6 re-run:** 48 files done, 2 rejected as expected. Human articles flagged: 2 of 37 (v1: 1), each because of a
+single short section: PMC8842433 again, and PMC8635943 (one 348-word Results section, Moderate). PDF and XML versions get
+the same band on 28/28. Speed and memory are as for v1 (1-15 s per paper, 1.2 GB peak).
+
+**Whole human papers from other fields** (`eval_arxiv_papers.py`, 2026-12-16): 200 arXiv PDFs last revised before June 2022,
+none in the training set, run as uploads. One, in Italian, is correctly not scored.
+
+| Field | Papers scored | Flagged Moderate+, v2 |
+|---|---|---|
+| Computer science | 35 | 0 |
+| Maths | 35 | 1 |
+| Physics, astronomy | 35 | 0 |
+| Economics, finance | 29 | 1 |
+| Statistics | 25 | 0 |
+| Electrical engineering | 25 | 0 |
+| Quantitative biology | 15 | 0 |
+| **All** | **199** | **2 (1.0%, 95% interval 0.3-3.6%)**; none Elevated |
+
+v1 on the same papers: 5 (2.5%), 1 Elevated. Both v2 flags come from very short sections (75 and 78 words).
+
+**Section splitting outside the life sciences ✅.** This test showed that `sections.py` only knew IMRaD-style headings: text
+under "2. Problem formulation" was folded into the section before it, and its score was averaged away. Now:
+- A paper's own numbered headings (1, 2, 3 or I, II, III) start sections of their own, typed `body`. Only a sequence in
+  reading order that includes a standard heading is trusted, so affiliations, list items, algorithm steps and table rows
+  are not taken for headings (a random 90 of 950 accepted headings were all real).
+- The number may stand on its own line ("1" / "Introduction").
+- LaTeX `\section` titles are used as they are.
+- A first-page "Acknowledgments" note no longer swallows the paper after it.
+
+| On the 200 arXiv papers | Before | After |
+|---|---|---|
+| Papers with at most 2 scored sections | 120 | 20 |
+| Papers with no score | 3 | 1 (Italian) |
+| Scored sections per paper, median | 2 | 6 |
+| Longest section, median words | 3,941 | 1,848 (PMC 1,842) |
+| Human papers flagged (v2) | 2 of 197 | 2 of 199 |
+| Simulation: one whole section AI-written, its band is raised | 17% | **84%** (Claude, GPT-5, GPT-6, o4 text: 79%) |
+
+The simulation gives a section of 300-2,500 words the scores of real AI-written arXiv paragraphs (SnapJudge test split).
+Stage 6 re-run: no file changed band, still 2 of 37 human articles flagged; 4 files are split more finely.
+
+**Still open**
+- About 1 in 6 of these PDFs has no numbered headings (physics letters, some economics): unnumbered custom headings are
+  not recognised, and 20 papers still have at most 2 scored sections.
+- A short AI-written stretch inside a long section still does not raise the band: 800 words in the longest section did so
+  in 5% of simulated cases. The passage is highlighted, so editors should look at highlights, not only at bands.
+
+### GPTZero-style page and a second model: AI-written or AI-polished ✅ (2026-12-16, model `ai-type-sci-v1-modernbert`)
+**The page.** One box to paste text or drop several files. The report gives a headline, the share of human / polished /
+written text, a score on every passage, and a list of passages to check. The headline says AI only when the calibrated band
+does, so the false-flag rates above still apply. The score shown runs 0-100 on one scale for all sections (50 = that
+section's Moderate cut-off, 80 = Elevated); it is not a probability. Results from older models are marked Outdated and can
+be re-run. The Discipline and DOI boxes were removed. **The dashboard team should see this tab before it is merged.**
+
+**References no longer hold up the result.** Lookups are rate-limited and took up to three minutes for a paper with 37
+references, and other uploads waited behind them. They now run in their own worker: the AI result is saved first (6 and 12 s
+for two test PDFs on the CPU), and the reference list fills in later. A restart picks up unfinished lookups.
+
+**The second model** runs only on passages already above Low, so it cannot add a flag. ModernBERT-base, trained on 28,429
+AI passages from the v2 data (`build_type_set.py`), balanced by source, section type, AI model and figure references. Surface
+cues alone reach AUROC 0.629 (limit 0.65).
+
+| Gate, text never trained on (`eval_type.py gate`) | Needed | Result |
+|---|---|---|
+| Label right, when one is given | 80% | **96.0%** ("written" 94.1%, "polished" 98.5%) |
+| Passages given a label | 50% | **89.6%** |
+
+The "unsure" limits (0.066 / 0.568) are set on validation data for 97% precision. The first target, 85%, left no unsure zone;
+it was raised after the first test run showed that text written outright by the newest models (Claude Opus 5.5, Gemini 3.1
+Pro) was called polished 26% of the time (now 6%). Because that choice followed a look at the test set, treat the gate
+figures as slightly optimistic. The first run passed too: 93.7% right, all passages labelled.
+
+**The 39 ChatGPT/Claude passages against GPTZero** (`compare_gptzero.py`; "AI, unclear" counts as caught, not as exact)
+
+| Caught as AI / exact type right | Ours, with section heading | Ours, bare passage | GPTZero |
+|---|---|---|---|
+| All (39) | **29** / 22 | 24 / 17 | 27 / 22 |
+| ChatGPT (19) | 16 / **15** | 13 / 12 | 15 / 11 |
+| Claude (20) | 13 / 7 | 11 / 5 | 12 / **11** |
+| Written by AI (16) | 15 / 9 | 15 / 9 | **16 / 12** |
+| Polished (11) | 6 / 5 | 5 / 4 | 5 / 5 |
+| Humanised (12) | 8 / 8 | 4 / 4 | 6 / 5 |
+
+- These differences are small for 39 passages: the two are level overall, not one ahead of the other.
+- A passage pasted without its heading gets the stricter general cut-off, which is why fewer are caught. Paste the heading too.
+- Weak spot: of 8 passages Claude wrote outright, 2 are labelled written, 2 polished, 3 unclear and 1 is missed.
+- GPTZero was not run on human text, so its false flags are unknown.
+
+**False flags are unchanged.** All 200 arXiv papers and all 50 stage 6 files keep their band. 17 of the 197 Low arXiv papers
+show "Mostly human" with passages to check. PMC8842433, a human paper, still reads "Parts likely AI-polished" because of one
+200-word passage: a reminder that the result is for triage.
+
+**Deploying.** Copy `models/ai-type-sci-v1-modernbert/` (without `checkpoint/`) next to the encoder. Without it, or with
+`AI_TYPE_MODEL=off`, flagged passages read "Likely AI" with no type.
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor

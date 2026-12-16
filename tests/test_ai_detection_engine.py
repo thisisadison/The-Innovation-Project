@@ -281,3 +281,61 @@ def test_analyze_document_end_to_end() -> None:
     for sec in human.sections:
         for ch in sec["chunks"]:
             assert 0 <= ch["start_char"] < ch["end_char"] <= len(sec["text"])
+
+
+# ---------------------------------------------------------------- numbered headings of the paper's own
+PROSE = "We study the model in detail and report what we found in each of the cases considered here. "
+
+
+def _types(blocks: list[str]) -> list[tuple[str, str | None]]:
+    return [(s.section_type, s.heading) for s in split_sections(blocks)]
+
+
+def test_own_numbered_headings_start_sections() -> None:
+    blocks = ["A title", "Abstract", PROSE * 5, "1 Introduction", PROSE * 10, "2 Problem formulation", PROSE * 10,
+              "3 Search space", PROSE * 10, "4 Conclusion", PROSE * 5, "References", "[1] A. Author, 2019."]
+    assert _types(blocks)[1:] == [("abstract", "Abstract"), ("introduction", "1 Introduction"),
+                                  ("body", "2 Problem formulation"), ("body", "3 Search space"),
+                                  ("conclusion", "4 Conclusion"), ("references", "References")]
+
+
+def test_number_on_its_own_line_and_roman_numbering() -> None:
+    blocks = ["A title", "Abstract", PROSE * 5, "1\nIntroduction", PROSE * 10, "2\nSkew fibrations", PROSE * 10,
+              "3\nConclusion", PROSE * 5]
+    assert [t for t, _ in _types(blocks)] == ["front_matter", "abstract", "introduction", "body", "conclusion"]
+    roman = ["A title", "Abstract", PROSE * 5, "I. INTRODUCTION", PROSE * 10, "1) Reserves that balance demand", PROSE,
+             "II. PROBLEM FORMULATION", PROSE * 10, "III. CONCLUSION", PROSE * 5]
+    assert ("body", "II. PROBLEM FORMULATION") in _types(roman)
+    assert not any("Reserves" in (h or "") for _, h in _types(roman))
+
+
+def test_stray_numbers_are_not_headings() -> None:
+    # affiliations, list items and algorithm steps: a numbered sequence without any standard heading is not an outline
+    blocks = ["A title", "1 Technical University of Munich", "2 Duke University", "3 Indian Institute of Technology",
+              "Abstract", PROSE * 5, "Introduction", PROSE * 10, "Conclusion", PROSE * 5]
+    assert [t for t, _ in _types(blocks)] == ["front_matter", "abstract", "introduction", "conclusion"]
+
+
+def test_numbered_table_rows_are_not_headings() -> None:
+    blocks = ["A title", "Abstract", PROSE * 5, "1 Introduction", PROSE * 10, "2 Omics in crops", PROSE * 10]
+    blocks += [f"{n} {crop}" for n, crop in enumerate(["Rice", "Wheat", "Maize", "Soybean", "Tomato", "Pepper", "Barley"], 3)]
+    blocks += ["3 Systems biology", PROSE * 10, "4 Conclusion", PROSE * 5]
+    assert [h for _, h in _types(blocks)][2:] == ["1 Introduction", "2 Omics in crops", "3 Systems biology", "4 Conclusion"]
+
+
+def test_first_page_acknowledgment_does_not_swallow_the_paper() -> None:
+    blocks = ["A title", "Abstract", PROSE * 5, "Introduction", PROSE * 10, "Acknowledgments:", "We thank our colleagues."]
+    blocks += [PROSE * 5] * 12 + ["References", "[1] A. Author, 2019."]
+    body = [s for s in split_sections(blocks) if s.section_type == "body"]
+    assert len(body) == 1 and body[0].word_count > 600
+
+
+def test_latex_sections_with_custom_titles() -> None:
+    src = (r"\begin{document}\begin{abstract}" + PROSE * 5 + r"\end{abstract}\section{Introduction} " + PROSE * 10
+           + r"\section{Search space} " + PROSE * 5 + r"\subsection{Cells} " + PROSE * 5
+           + r"\section*{Conclusion} " + PROSE * 5 + r"\end{document}")
+    doc = extract_latex(src)
+    sections = split_sections(doc.blocks, doc.headings)
+    assert [(s.section_type, s.heading) for s in sections] == [
+        ("abstract", "Abstract"), ("introduction", "Introduction"), ("body", "Search space"), ("conclusion", "Conclusion")]
+    assert "@@" not in "".join(doc.blocks)

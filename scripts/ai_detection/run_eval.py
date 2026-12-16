@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection.detectors.base import DetectorContext  # noqa: E402
+from backend.services.ai_detection.textutils import scoring_view  # noqa: E402
 from backend.services.ai_detection.evaluation import (  # noqa: E402
     auroc, bootstrap_auroc_ci, operating_point,
 )
@@ -36,6 +37,8 @@ from backend.services.ai_detection.settings import load_settings  # noqa: E402
 SYSTEMS: dict[str, tuple[str, dict]] = {
     "stylometry": ("stylometry", {}),
     "fakespot": ("encoder", {"encoder_model": "fakespot-ai/roberta-base-ai-text-detection-v1", "encoder_ai_label": ""}),
+    "sci-v1": ("encoder", {"encoder_model": "ai-detector-sci-v1-modernbert", "encoder_ai_label": ""}),
+    "sci-v2": ("encoder", {"encoder_model": "ai-detector-sci-v2-modernbert", "encoder_ai_label": ""}),
     "e5-lora": ("encoder", {"encoder_model": "MayZhou/e5-small-lora-ai-generated-detector",
                             "encoder_ai_label": "LABEL_1"}),
     "openai-roberta": ("encoder", {"encoder_model": "openai-community/roberta-base-openai-detector",
@@ -85,7 +88,7 @@ def score_system(name: str, rows: list[dict], cache_path: Path, batch: int) -> N
         for i in range(0, len(todo), batch):
             part = todo[i : i + batch]
             t = time.perf_counter()
-            results = det.score([r["text"] for r in part], ctx)
+            results = det.score([scoring_view(r["text"]) for r in part], ctx)
             per = (time.perf_counter() - t) / len(part)
             for r, res in zip(part, results):
                 feats = {k: v for k, v in res.features.items() if isinstance(v, (int, float))}
@@ -129,6 +132,7 @@ def main() -> None:
     ap.add_argument("--report-only", action="store_true")
     ap.add_argument("--no-report", action="store_true", help="Only score (large sets are analysed by fit_calibration.py)")
     ap.add_argument("--subset-field", default="", help="Score only rows where this field is true, e.g. 'bino'")
+    ap.add_argument("--splits", default="", help="Score only these splits, e.g. 'calib,test'")
     ap.add_argument("--out-dir", type=Path, default=None)
     args = ap.parse_args()
 
@@ -145,6 +149,8 @@ def main() -> None:
     if not args.report_only:
         for name in systems:
             todo = [r for r in rows if r.get(args.subset_field)] if args.subset_field else rows
+            if args.splits:
+                todo = [r for r in todo if r.get("split") in args.splits.split(",")]
             score_system(name, todo, out_dir / f"{name}.jsonl", args.batch)
     if args.no_report:
         return

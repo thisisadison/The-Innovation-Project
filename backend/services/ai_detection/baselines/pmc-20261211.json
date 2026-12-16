@@ -1,0 +1,729 @@
+{
+ "version": "pmc-20261211",
+ "rows": [
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "abstract",
+   "n_docs": 2004,
+   "n_chunks": 1967,
+   "thresholds": {
+    "moderate": 0.9141,
+    "elevated": 0.95965,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 684,
+     "moderate": 0.008771929824561403,
+     "elevated": 0.0029239766081871343
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.368,
+      "sd": 0.1146
+     },
+     "marker_rate": {
+      "mean": 0.7762,
+      "sd": 1.5955
+     },
+     "mattr": {
+      "mean": 0.791,
+      "sd": 0.0471
+     },
+     "mtld": {
+      "mean": 84.063,
+      "sd": 28.2023
+     },
+     "sent_len_mean": {
+      "mean": 23.5553,
+      "sd": 4.9211
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "all",
+   "n_docs": 2004,
+   "n_chunks": 10439,
+   "thresholds": {
+    "moderate": 0.87355,
+    "elevated": 0.9619,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": null
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.4025,
+      "sd": 0.1477
+     },
+     "marker_rate": {
+      "mean": 0.6185,
+      "sd": 1.4636
+     },
+     "mattr": {
+      "mean": 0.7819,
+      "sd": 0.0508
+     },
+     "mtld": {
+      "mean": 77.1083,
+      "sd": 26.4813
+     },
+     "sent_len_mean": {
+      "mean": 25.2447,
+      "sd": 6.9087
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "conclusion",
+   "n_docs": 2004,
+   "n_chunks": 975,
+   "thresholds": {
+    "moderate": 0.97105,
+    "elevated": 0.9814,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 320,
+     "moderate": 0.009375,
+     "elevated": 0.00625
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3263,
+      "sd": 0.1356
+     },
+     "marker_rate": {
+      "mean": 1.012,
+      "sd": 2.5389
+     },
+     "mattr": {
+      "mean": 0.7936,
+      "sd": 0.05
+     },
+     "mtld": {
+      "mean": 82.8915,
+      "sd": 26.9335
+     },
+     "sent_len_mean": {
+      "mean": 25.9271,
+      "sd": 6.3387
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "discussion",
+   "n_docs": 2004,
+   "n_chunks": 1658,
+   "thresholds": {
+    "moderate": 0.5996,
+    "elevated": 0.74555,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 609,
+     "moderate": 0.016420361247947456,
+     "elevated": 0.0049261083743842365
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3708,
+      "sd": 0.1125
+     },
+     "marker_rate": {
+      "mean": 0.8528,
+      "sd": 1.5814
+     },
+     "mattr": {
+      "mean": 0.7961,
+      "sd": 0.0388
+     },
+     "mtld": {
+      "mean": 81.4434,
+      "sd": 23.0473
+     },
+     "sent_len_mean": {
+      "mean": 26.6939,
+      "sd": 6.2303
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "introduction",
+   "n_docs": 2004,
+   "n_chunks": 1998,
+   "thresholds": {
+    "moderate": 0.6542,
+    "elevated": 0.87645,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 695,
+     "moderate": 0.011510791366906475,
+     "elevated": 0.0014388489208633094
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3682,
+      "sd": 0.133
+     },
+     "marker_rate": {
+      "mean": 0.7491,
+      "sd": 1.3727
+     },
+     "mattr": {
+      "mean": 0.8031,
+      "sd": 0.0376
+     },
+     "mtld": {
+      "mean": 87.4897,
+      "sd": 25.2452
+     },
+     "sent_len_mean": {
+      "mean": 27.4301,
+      "sd": 8.9661
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "methods",
+   "n_docs": 2004,
+   "n_chunks": 1869,
+   "thresholds": {
+    "moderate": 0.3396,
+    "elevated": 0.44,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 645,
+     "moderate": 0.010852713178294573,
+     "elevated": 0.006201550387596899
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.4903,
+      "sd": 0.1605
+     },
+     "marker_rate": {
+      "mean": 0.1582,
+      "sd": 0.5629
+     },
+     "mattr": {
+      "mean": 0.7756,
+      "sd": 0.0453
+     },
+     "mtld": {
+      "mean": 72.8723,
+      "sd": 23.3279
+     },
+     "sent_len_mean": {
+      "mean": 23.7017,
+      "sd": 6.339
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261211",
+   "discipline": "all",
+   "section_type": "results",
+   "n_docs": 2004,
+   "n_chunks": 1958,
+   "thresholds": {
+    "moderate": 0.47125,
+    "elevated": 0.695,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.011184544992329393,
+     "elevated": 0.002412545235220023
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 37,
+      "n": 696,
+      "fpr": 0.05316091954022988,
+      "cp_upper": 0.06934524439952144
+     },
+     "elevated": {
+      "fp": 13,
+      "n": 696,
+      "fpr": 0.01867816091954023,
+      "cp_upper": 0.02953252258640721
+     }
+    },
+    "test_section_fpr": {
+     "n": 684,
+     "moderate": 0.017543859649122806,
+     "elevated": 0.0043859649122807015
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai",
+      "stylometry.sent_len_cv",
+      "stylometry.sent_len_mean",
+      "stylometry.mattr",
+      "stylometry.mtld",
+      "stylometry.marker_rate"
+     ],
+     "means": [
+      0.4446001429831039,
+      0.3963348284368687,
+      25.302388988562544,
+      0.7883284032294241,
+      4.33326018769519,
+      0.37616054823846
+     ],
+     "sds": [
+      4.448424502670951,
+      0.15645333605477896,
+      7.470844390788099,
+      0.05777240156844108,
+      0.4112117444805086,
+      0.6014780119314457
+     ],
+     "coef": [
+      3.2737425310706745,
+      0.18018070557296517,
+      -0.21137120470269657,
+      0.08471972957059422,
+      0.02325764100741261,
+      0.1485335182965395
+     ],
+     "intercept": -2.7879086525434693,
+     "detectors": {
+      "encoder": "fakespot-ai/roberta-base-ai-text-detection-v1",
+      "stylometry": "stylometry-v1",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261211"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.4525,
+      "sd": 0.1562
+     },
+     "marker_rate": {
+      "mean": 0.3635,
+      "sd": 0.8971
+     },
+     "mattr": {
+      "mean": 0.74,
+      "sd": 0.0549
+     },
+     "mtld": {
+      "mean": 57.2562,
+      "sd": 18.8038
+     },
+     "sent_len_mean": {
+      "mean": 24.6886,
+      "sd": 6.7141
+     }
+    }
+   }
+  }
+ ]
+}

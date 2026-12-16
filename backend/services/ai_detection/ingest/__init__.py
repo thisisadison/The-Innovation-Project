@@ -19,6 +19,7 @@ class ExtractedDocument:
     parser: str
     pages: int | None = None
     warnings: list[str] = field(default_factory=list)
+    headings: list[int] = field(default_factory=list)  # blocks known to be top-level headings (LaTeX \section)
 
 
 def source_type_for(filename: str) -> str | None:

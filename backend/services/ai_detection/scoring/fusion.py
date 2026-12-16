@@ -63,7 +63,12 @@ class FusionModel:
         return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
 
     def compatible(self, running: dict[str, str]) -> tuple[bool, str]:
+        fitted_input, running_input = self.detectors.get("input", "input-v1"), running.get("input", "input-v1")
+        if fitted_input != running_input:
+            return False, f"fusion fitted on scoring {fitted_input}, running {running_input}"
         for name, version in self.detectors.items():
+            if name == "input":
+                continue
             if running.get(name) != version:
                 return False, f"fusion fitted on {name}={version}, running {running.get(name) or 'none'}"
         return True, "ok"

@@ -13,6 +13,17 @@ from pathlib import Path
 
 from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 
+# Our own classifier: ModernBERT-base fine-tuned on scientific manuscripts (scripts/ai_detection/train_classifier.py).
+# Its ~0.6 GB folder, models/<this name>/, is not in git and not on the Hugging Face hub: copy it to each machine.
+# NON-COMMERCIAL USE ONLY: part of its training data (SnapJudge) is CC BY-NC-SA 4.0. v1 (ai-detector-sci-v1-modernbert with
+# baseline pmc-20261215) does not use that data.
+# To go back to the previous public encoder, set AI_ENCODER_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1 and
+# activate the baseline fitted for it (pmc-20261211).
+OWN_ENCODER = "ai-detector-sci-v2-modernbert"
+# Second model: says whether a passage the detectors flagged was written by AI or is human text polished by AI. Same base,
+# same licence limits, same hand-copied folder. AI_TYPE_MODEL=off switches it off; without it passages read "likely AI".
+OWN_TYPE_MODEL = "ai-type-sci-v1-modernbert"
+
 # Presets. "laptop" targets a CPU-only machine (e.g. Lenovo V14 G6, Ryzen, no CUDA, 32 GB) with a ~6 GB model footprint;
 # "laptop-large" uses the bigger Binoculars pair on the same machine when it has 32 GB RAM.
 PROFILES: dict[str, dict[str, str]] = {
@@ -22,7 +33,7 @@ PROFILES: dict[str, dict[str, str]] = {
         # not improve the fused score (0.979 with vs 0.981 without), while costing ~90% of the runtime per paper.
         # Enable it with AI_DETECTORS=stylometry,encoder,binoculars (the calibrated fusion then ignores it).
         "AI_DETECTORS": "stylometry,encoder",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         # int8 measured on a Ryzen laptop: 3.7 s vs 6.4 s per 8k-word paper but +0.5 GB RAM; Binoculars dominates the
         # time (~89 s), so the float32 encoder is the better trade.
         "AI_ENCODER_INT8": "0",
@@ -38,7 +49,7 @@ PROFILES: dict[str, dict[str, str]] = {
     "laptop-large": {
         "AI_DEVICE": "cpu",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         "AI_ENCODER_INT8": "1",
         "AI_BINOCULARS_OBSERVER": "Qwen/Qwen2.5-1.5B",
         "AI_BINOCULARS_PERFORMER": "Qwen/Qwen2.5-1.5B-Instruct",
@@ -49,7 +60,7 @@ PROFILES: dict[str, dict[str, str]] = {
     "cloud-gpu": {
         "AI_DEVICE": "cuda",
         "AI_DETECTORS": "stylometry,encoder,binoculars",
-        "AI_ENCODER_MODEL": "fakespot-ai/roberta-base-ai-text-detection-v1",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
         "AI_ENCODER_INT8": "0",
         "AI_BINOCULARS_OBSERVER": "tiiuae/falcon-7b",
         "AI_BINOCULARS_PERFORMER": "tiiuae/falcon-7b-instruct",
@@ -95,6 +106,7 @@ class AIDetectionSettings:
     encoder_url: str = ""
     encoder_int8: bool = False
     encoder_ai_label: str = ""  # override when the classifier's labels don't say which class is "AI"
+    type_model: str = ""  # local only; "" = do not tell AI-written from AI-polished
     binoculars_observer: str = ""
     binoculars_performer: str = ""
     binoculars_backend: str = "local"
@@ -153,6 +165,7 @@ def load_settings() -> AIDetectionSettings:
             name, _, val = item.partition("=")
             weights[name.strip()] = float(val)
 
+    type_model = _get("AI_TYPE_MODEL", preset, OWN_TYPE_MODEL)
     threads_raw = os.getenv("AI_TORCH_THREADS", "").strip()
     return AIDetectionSettings(
         profile=profile,
@@ -163,6 +176,7 @@ def load_settings() -> AIDetectionSettings:
         encoder_model=_get("AI_ENCODER_MODEL", preset),
         encoder_backend=_get("AI_ENCODER_BACKEND", preset, "local"),
         encoder_url=_get("AI_ENCODER_URL", preset),
+        type_model="" if type_model.lower() in ("off", "none", "0") else type_model,
         binoculars_observer=_get("AI_BINOCULARS_OBSERVER", preset),
         binoculars_performer=_get("AI_BINOCULARS_PERFORMER", preset),
         binoculars_backend=_get("AI_BINOCULARS_BACKEND", preset, "local"),

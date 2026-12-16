@@ -47,6 +47,15 @@ def resolve_model_source(model_id: str) -> str:
     return model_id
 
 
+def missing_local_model(model_id: str) -> str:
+    """Why ``model_id`` cannot load, or ''. Our own models have no "owner/" prefix: they are not on the Hugging Face
+    hub (and not in git), so their folder has to be copied into models/ on each machine."""
+    if "/" in model_id.replace("\\", "/") or resolve_model_source(model_id) != model_id:
+        return ""
+    return (f"model folder {LOCAL_MODELS_DIR / model_id} not found: copy it from the machine it was trained on, "
+            "or set AI_ENCODER_MODEL")
+
+
 def _dtype(name: str):
     import torch
 
@@ -109,8 +118,11 @@ class LocalEncoderRunner(ModelRunner):
         _configure_torch(self.threads)
         source = resolve_model_source(self.model_id)
         log.info("loading encoder %s from %s", self.model_id, source)
-        tok = AutoTokenizer.from_pretrained(source)
-        model = AutoModelForSequenceClassification.from_pretrained(source, use_safetensors=True)
+        offline = Path(source).is_dir()  # a local folder needs no network at all
+        tok = AutoTokenizer.from_pretrained(source, local_files_only=offline)
+        # use_kernels=False: otherwise transformers contacts the hub for optional compiled kernels while loading.
+        model = AutoModelForSequenceClassification.from_pretrained(
+            source, use_safetensors=True, local_files_only=offline, use_kernels=False)
         model.eval()
         if self.int8:
             model = torch.ao.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)

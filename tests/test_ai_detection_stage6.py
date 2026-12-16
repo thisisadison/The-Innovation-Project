@@ -136,3 +136,54 @@ def test_ethics_subheading_stays_in_methods_and_keyword_box_returns_text() -> No
     assert secs["introduction"].word_count > 60       # text after the keyword box went back to the introduction
     assert secs["methods"].word_count > 60            # "Ethics statement" did not end the methods
     assert [s.section_type for s in split_sections(blocks)].count("abstract") == 1  # bare "Highlights" dropped
+
+
+# ---------------------------------------------------------------------------------- step A: stable scoring input
+def test_scoring_text_canonicalises_typesetting_only():
+    from backend.services.ai_detection.textutils import scoring_text
+
+    assert scoring_text("identiﬁed signiﬁcant diﬀerences in ﬂuid") == "identified significant differences in fluid"
+    assert scoring_text("Alzheimer’s “gut” axis, 10–20 days") == "Alzheimer's \"gut\" axis, 10-20 days"
+    assert scoring_text("a choice — kept") == "a choice — kept"  # em dash is a writing choice
+
+
+def test_soft_hyphen_line_break_rejoins_word():
+    from backend.services.ai_detection.textutils import normalize_whitespace
+
+    assert normalize_whitespace("further investi­\ngations were") == "further investigations were"
+
+
+def test_rejoin_split_paragraphs():
+    from backend.services.ai_detection.textutils import rejoin_split_paragraphs
+
+    long_prev = "The cohort was followed for five years and " + "data were collected at each visit " * 4 + "using"
+    paras = ["2.1 Study area", "The region is large.", long_prev, "Standard forms. Then more.",
+             "Samples were dried and", "stored at -80 °C.", "Ending with a colon:", "A list item."]
+    out = rejoin_split_paragraphs(paras)
+    assert out[0] == "2.1 Study area"                      # heading kept
+    assert out[2].endswith("using Standard forms. Then more.")  # long unfinished paragraph continued
+    assert out[3] == "Samples were dried and stored at -80 °C."  # lower-case continuation
+    assert out[4:] == ["Ending with a colon:", "A list item."]
+
+
+def test_scoring_view_drops_edge_fragments():
+    from backend.services.ai_detection.textutils import scoring_view
+
+    body = " ".join(f"Sentence number {i} reports a complete finding about the cohort." for i in range(8))
+    assert scoring_view("of the samples were dried. " + body + " The next step was to") == body
+    short = "and then. A whole sentence here. Another one ends"
+    assert scoring_view(short) == short  # under 50 words left: nothing dropped
+    assert scoring_view("“Quoted” ﬁnding. " + body) == '"Quoted" finding. ' + body
+
+
+def test_fusion_from_older_scoring_input_is_refused():
+    from backend.services.ai_detection.scoring.fusion import FusionModel
+    from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION
+
+    old = FusionModel(features=["encoder.p_ai"], means=[0.0], sds=[1.0], coef=[1.0], intercept=0.0,
+                      detectors={"encoder": "m"})
+    ok, why = old.compatible({"encoder": "m", "input": SCORING_INPUT_VERSION})
+    assert not ok and "input-v1" in why
+    new = FusionModel(features=["encoder.p_ai"], means=[0.0], sds=[1.0], coef=[1.0], intercept=0.0,
+                      detectors={"encoder": "m", "input": SCORING_INPUT_VERSION})
+    assert new.compatible({"encoder": "m", "input": SCORING_INPUT_VERSION})[0]
