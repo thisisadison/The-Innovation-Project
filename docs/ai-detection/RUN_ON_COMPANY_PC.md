@@ -1,0 +1,108 @@
+# Running AI Detection on the company PC
+
+For a Windows PC. No graphics card is needed. Type the commands into PowerShell.
+
+## You need
+
+- Windows 10 or 11, 8 GB of memory or more, about 4 GB of free disk space
+- [Python 3.12](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/download/win)
+- Access to the GitHub repository
+- The **two model folders**, about 1.2 GB together. They are not on GitHub: copy them by USB stick or shared drive from
+  the `models` folder of the laptop the detector was built on
+  - `ai-detector-sci-v2-modernbert`
+  - `ai-type-sci-v1-modernbert`
+
+  Skip the `checkpoint` folder inside each one. It is large and only used for training.
+
+## Set up (once)
+
+**1. Get the code**
+
+```powershell
+git clone https://github.com/thisisadison/The-Innovation-Project.git
+cd The-Innovation-Project
+```
+
+**2. Install the packages** (needs internet, once; minutes to an hour or more, depending on the connection)
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt
+```
+
+The models need these packages to run: the model folders hold only what the models learned. If the download is very slow,
+stop it with `Ctrl+C` and use the Tsinghua University mirror instead:
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+**3. Add the models.** Create a folder called `models` inside `The-Innovation-Project` and put both model folders in it:
+
+```text
+The-Innovation-Project\models\ai-detector-sci-v2-modernbert\model.safetensors
+The-Innovation-Project\models\ai-type-sci-v1-modernbert\model.safetensors
+```
+
+AI Detection needs no `.env` file. If you make one for the rest of the dashboard, replace the sample values from
+`.env.example` or leave them empty: a made-up OpenAlex key makes reference lookups fail.
+
+## Start it (every time)
+
+```powershell
+cd The-Innovation-Project
+.venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000
+```
+
+Open <http://localhost:8000> and click **AI Detection**. Keep the PowerShell window open; press `Ctrl+C` in it to stop.
+
+**Check it is ready:** the line under the "Check for AI" button must say **Detector ready · calibrated pmc-20261216**.
+
+## Use it
+
+1. Paste text, or drop one or more `.pdf`, `.tex` or `.txt` files. When pasting, include the section heading (for example
+   "Methods"): without it fewer AI passages are caught.
+2. Click **Check for AI**. A paper usually takes 5 to 20 seconds; the first one after a start takes longer. References
+   are looked up afterwards and can take a few minutes.
+3. Read the passages listed under "Passages to check".
+
+**A result is a reason to look closer, never proof. Do not reject a paper on the score alone.** Human papers are sometimes
+flagged (2 of 199 arXiv papers and 2 of 37 biomedical papers in our tests), and light AI editing is often missed. Only
+English text is scored.
+
+## Confidential manuscripts
+
+- Scoring runs on this PC. Manuscript text is not sent anywhere.
+- Reference entries (authors, title, DOI) are sent to CrossRef, OpenAlex and Semantic Scholar to check that they exist. To
+  stop that, put `AI_CITATION_LOOKUPS=0` in a file called `.env` in the project folder and restart.
+- Uploaded files and results stay in the `data` folder until you delete them.
+- The dashboard has no login. The command above lets only this PC open it; do not add `--host 0.0.0.0` without asking IT.
+- The models are for **non-commercial use only**.
+
+## Update
+
+```powershell
+git pull
+.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt
+```
+
+Then restart. Copy the model folders again only if the models have changed. Older results are marked **Outdated**; click
+**Re-run** to check them with the current version.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "Not calibrated: results are provisional" | Hover over the line to see why. Usually `ai-detector-sci-v2-modernbert` is missing from `models` or is one folder too deep. Fix it and restart |
+| "cannot tell AI-written from AI-polished" | The same for `ai-type-sci-v1-modernbert` |
+| `py` is not recognised | Install Python 3.12 from python.org, then open a new PowerShell window |
+| Port 8000 is already in use | Use another port: `--port 8010`, then open <http://localhost:8010> |
+| "the PDF may be scanned images" | The PDF has no readable text. Run OCR on it first |
+| Many references "Unverified" | The lookup sites may be blocked or busy. The AI result is not affected |
+| "calibrated" shows an older version than pmc-20261216 | Only happens with a database copied from another PC. Stop the dashboard, run the command below, start it again |
+
+```powershell
+.venv\Scripts\python.exe -c "from backend.services.ai_detection import pipeline, repository; repository.save_baseline(pipeline.packaged_baseline().rows)"
+```
+
+How the detector was built, its accuracy and its limits: [MODEL_REPORT.md](MODEL_REPORT.md).
