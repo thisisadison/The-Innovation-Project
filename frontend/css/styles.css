@@ -1248,10 +1248,36 @@ html, body {
 .data-table th[data-sort] {
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
+}
+
+.data-table th[data-sort]::after {
+  content: " ↕";
+  font-size: 10px;
+  opacity: 0.32;
 }
 
 .data-table th[data-sort]:hover {
   color: var(--blue-primary);
+}
+
+.data-table th[data-sort]:hover::after {
+  opacity: 0.75;
+}
+
+.data-table th[data-sort].sort-asc,
+.data-table th[data-sort].sort-desc {
+  color: var(--blue-primary);
+}
+
+.data-table th[data-sort].sort-asc::after {
+  content: " ▲";
+  opacity: 1;
+}
+
+.data-table th[data-sort].sort-desc::after {
+  content: " ▼";
+  opacity: 1;
 }
 
 .data-table td {

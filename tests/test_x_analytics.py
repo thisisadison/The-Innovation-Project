@@ -130,6 +130,25 @@ def test_x_xlsx_upload_and_multi_file_api_dashboard(tmp_path: Path) -> None:
     assert len(d_all_p2["posts"]["items"]) == 3
     assert [b["bucket"] for b in d_all_p1["cadence_buckets"]] == ["0", "1-2", "3-5", "6+"]
     assert len(d_all_p1["weekday_stats"]) == 7
+    assert d_all_p1["posts"]["items"][0]["impressions"] == 2300
+
+    # Ascending vs descending sort direction on column headers
+    d_asc = client.get(
+        "/api/x-analytics/dashboard",
+        params={"window": "all", "sort_by": "impressions", "sort_dir": "asc", "page": 1, "page_size": 20},
+    ).json()
+    assert d_asc["posts"]["items"][0]["impressions"] == 100
+    d_date_asc = client.get(
+        "/api/x-analytics/dashboard",
+        params={"window": "all", "sort_by": "post_date", "sort_dir": "asc", "page": 1, "page_size": 5},
+    ).json()
+    d_date_desc = client.get(
+        "/api/x-analytics/dashboard",
+        params={"window": "all", "sort_by": "post_date", "sort_dir": "desc", "page": 1, "page_size": 5},
+    ).json()
+    assert d_date_asc["posts"]["items"][0]["post_date"] <= d_date_desc["posts"]["items"][0]["post_date"]
+    assert d_date_asc["posts"]["items"][0]["post_date"] == "2026-11-16"
+    assert d_date_desc["posts"]["items"][0]["post_date"] == "2026-12-15"
 
     # Search filter & custom date range
     filtered = client.get(

@@ -1009,12 +1009,6 @@
                   <button class="seg-btn active" data-role="lead" data-i18n="segLeadAuthors">Lead / Senior</button>
                   <button class="seg-btn" data-role="all" data-i18n="segAllAuthors">All Authors</button>
                 </div>
-                <div class="segmented" id="geo-author-sort-toggle">
-                  <button class="seg-btn active" data-sort="avg_citations" data-i18n="segAvgCites">Avg / Paper</button>
-                  <button class="seg-btn" data-sort="median_citations" data-i18n="segMedian">Median</button>
-                  <button class="seg-btn" data-sort="total_citations" data-i18n="segTotalCites">Total Cites</button>
-                  <button class="seg-btn" data-sort="papers" data-i18n="segPapers">Papers</button>
-                </div>
                 <select id="geo-author-min-papers" class="inline-select">
                   <option value="3" selected data-i18n="optMin3Papers">Min 3 papers</option>
                   <option value="2" data-i18n="optMin2Papers">Min 2 papers</option>
@@ -1033,14 +1027,14 @@
                 <thead>
                   <tr>
                     <th class="num">#</th>
-                    <th data-i18n="thAuthor">Author</th>
+                    <th data-sort="name" data-i18n="thAuthor">Author</th>
                     <th data-i18n="thPrimaryInst">Primary Institution &amp; Region</th>
-                    <th class="num" data-i18n="thPapers">Papers</th>
-                    <th class="num" data-i18n="thTotalCites">Total Citations</th>
-                    <th class="num" data-i18n="thAvgCites">Avg / Paper</th>
-                    <th class="num" data-i18n="thMedianCites">Median</th>
-                    <th class="num" data-i18n="thHigh50Rate">50+ Cited</th>
-                    <th class="num" data-i18n="thBestPaper">Best Paper</th>
+                    <th class="num" data-sort="papers" data-i18n="thPapers">Papers</th>
+                    <th class="num" data-sort="total_citations" data-i18n="thTotalCites">Total Citations</th>
+                    <th class="num" data-sort="avg_citations" data-i18n="thAvgCites">Avg / Paper</th>
+                    <th class="num" data-sort="median_citations" data-i18n="thMedianCites">Median</th>
+                    <th class="num" data-sort="highly_cited_50" data-i18n="thHigh50Rate">50+ Cited</th>
+                    <th class="num" data-sort="max_citations" data-i18n="thBestPaper">Best Paper</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -1235,27 +1229,19 @@
                 </div>
                 <div class="card-controls">
                   <input type="search" id="x-post-search" class="inline-search" data-placeholder-i18n="xSearchPh" placeholder="Search post text..." />
-                  <select id="x-post-sort" class="inline-select">
-                    <option value="impressions" data-i18n="xSortImpr">Sort: Impressions</option>
-                    <option value="engagements" data-i18n="xSortEng">Sort: Engagements</option>
-                    <option value="reposts" data-i18n="xSortReposts">Sort: Reposts</option>
-                    <option value="bookmarks" data-i18n="xSortBookmarks">Sort: Bookmarks</option>
-                    <option value="url_clicks" data-i18n="xSortUrl">Sort: URL Clicks</option>
-                    <option value="post_date" data-i18n="xSortDate">Sort: Newest</option>
-                  </select>
                 </div>
               </div>
               <div class="table-wrap">
                 <table class="data-table" id="table-x-posts">
                   <thead>
                     <tr>
-                      <th data-i18n="thDate">Date</th>
+                      <th data-sort="post_date" data-i18n="thDate">Date</th>
                       <th data-i18n="xThPost">Post</th>
-                      <th class="num" data-i18n="xThImpressions">Views</th>
-                      <th class="num" data-i18n="xThEngagements">Engagements</th>
-                      <th class="num" data-i18n="xThReposts">Reposts</th>
-                      <th class="num" data-i18n="xThBookmarks">Bookmarks</th>
-                      <th class="num" data-i18n="xThUrlClicks">URL Clicks</th>
+                      <th class="num" data-sort="impressions" data-i18n="xThImpressions">Impressions</th>
+                      <th class="num" data-sort="engagements" data-i18n="xThEngagements">Engagements</th>
+                      <th class="num" data-sort="reposts" data-i18n="xThReposts">Reposts</th>
+                      <th class="num" data-sort="bookmarks" data-i18n="xThBookmarks">Bookmarks</th>
+                      <th class="num" data-sort="url_clicks" data-i18n="xThUrlClicks">URL Clicks</th>
                     </tr>
                   </thead>
                   <tbody></tbody>

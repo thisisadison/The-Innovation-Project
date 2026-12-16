@@ -31,6 +31,7 @@ def x_dashboard(
     date_to: str | None = Query(default=None),
     q: str | None = Query(default=None),
     sort_by: str = Query(default="impressions"),
+    sort_dir: str = Query(default="desc"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=5, le=100),
     db_path: Path = Depends(get_db_path),
@@ -43,6 +44,7 @@ def x_dashboard(
             date_to=date_to or None,
             q=q or None,
             sort_by=sort_by,
+            sort_dir=sort_dir,
             page=page,
             page_size=page_size,
         )

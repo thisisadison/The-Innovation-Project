@@ -8,13 +8,13 @@ import statistics
 from datetime import date, timedelta
 from typing import Any
 
-_SORT_SQL: dict[str, str] = {
-    "impressions": "impressions DESC, engagements DESC, post_date DESC",
-    "engagements": "engagements DESC, impressions DESC, post_date DESC",
-    "reposts": "reposts DESC, impressions DESC, post_date DESC",
-    "bookmarks": "bookmarks DESC, impressions DESC, post_date DESC",
-    "url_clicks": "url_clicks DESC, impressions DESC, post_date DESC",
-    "post_date": "post_date DESC, impressions DESC",
+_SORT_COLS: dict[str, tuple[str, str]] = {
+    "impressions": ("impressions", "engagements DESC, post_date DESC"),
+    "engagements": ("engagements", "impressions DESC, post_date DESC"),
+    "reposts": ("reposts", "impressions DESC, post_date DESC"),
+    "bookmarks": ("bookmarks", "impressions DESC, post_date DESC"),
+    "url_clicks": ("url_clicks", "impressions DESC, post_date DESC"),
+    "post_date": ("post_date", "impressions DESC"),
 }
 
 _WINDOW_DAYS: dict[str, int] = {
@@ -122,6 +122,7 @@ def get_x_dashboard(
     date_to: str | None = None,
     q: str | None = None,
     sort_by: str = "impressions",
+    sort_dir: str = "desc",
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
@@ -293,7 +294,9 @@ def get_x_dashboard(
         where_parts.append("LOWER(post_text) LIKE ?")
         params.append(f"%{q.strip().lower()}%")
     where_sql = " AND ".join(where_parts)
-    order_sql = _SORT_SQL.get(sort_by or "impressions", _SORT_SQL["impressions"])
+    dir_sql = "ASC" if (sort_dir or "").lower() == "asc" else "DESC"
+    col, tiebreak = _SORT_COLS.get(sort_by or "impressions", _SORT_COLS["impressions"])
+    order_sql = f"{col} {dir_sql}, {tiebreak}"
 
     total_posts = int(conn.execute(f"SELECT COUNT(*) AS cnt FROM x_posts WHERE {where_sql}", params).fetchone()["cnt"])
     total_pages = max(1, math.ceil(total_posts / page_size))

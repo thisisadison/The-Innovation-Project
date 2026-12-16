@@ -31,7 +31,7 @@
 
       xKpiImpr: "Total Impressions",
       xKpiImprSub: (med, n) =>
-        med !== null && med !== undefined ? `Median ${med} views/post (${n} posts in window)` : `${n} days in window`,
+        med !== null && med !== undefined ? `Median ${med} impressions/post (${n} posts in window)` : `${n} days in window`,
       xKpiEng: "Engagements & Reposts",
       xKpiEngSub: (rate, rep, bm) => `${rate}% eng. rate · ${rep} reposts · ${bm} bookmarks`,
       xKpiUrl: "Outbound URL Clicks",
@@ -55,12 +55,12 @@
       xSeriesNetFollows: "Net Follows",
       xSeriesNewFollows: "New Follows",
       xSeriesUnfollows: "Unfollows",
-      xSeriesMedDailyImpr: "Median Daily Views",
-      xSeriesMedPerPost: "Median Views / Post",
-      xSeriesAvgDailyImpr: "Avg Daily Views",
-      xSeriesAvgPerPost: "Avg Views / Post",
-      xTipDaily: "Daily Views",
-      xTipPerPost: "Views / Post",
+      xSeriesMedDailyImpr: "Median Daily Impressions",
+      xSeriesMedPerPost: "Median Impressions / Post",
+      xSeriesAvgDailyImpr: "Avg Daily Impressions",
+      xSeriesAvgPerPost: "Avg Impressions / Post",
+      xTipDaily: "Daily Impressions",
+      xTipPerPost: "Impressions / Post",
       xTipMed: "Median",
       xTipAvg: "Avg",
       xSeriesMedEngRate: "Median Eng. Rate %",
@@ -76,15 +76,9 @@
       xCardPostsDesc: "Exact post-level metrics from Content export (20 per page)",
       xPostsShowing: (shown, total, s, e) => `Showing ${shown} of ${total} posts (${s} → ${e})`,
       xSearchPh: "Search post text...",
-      xSortImpr: "Sort: Impressions",
-      xSortEng: "Sort: Engagements",
-      xSortReposts: "Sort: Reposts",
-      xSortBookmarks: "Sort: Bookmarks",
-      xSortUrl: "Sort: URL Clicks",
-      xSortDate: "Sort: Newest",
       thDate: "Date",
       xThPost: "Post",
-      xThImpressions: "Views",
+      xThImpressions: "Impressions",
       xThEngagements: "Engagements",
       xThReposts: "Reposts",
       xThBookmarks: "Bookmarks",
@@ -163,12 +157,6 @@
       xCardPostsDesc: "源自 Content 导出文件的精确单帖指标（每页 20 条）",
       xPostsShowing: (shown, total, s, e) => `显示 ${shown} / 共 ${total} 条帖子（${s} → ${e}）`,
       xSearchPh: "搜索帖子正文...",
-      xSortImpr: "排序：曝光最高",
-      xSortEng: "排序：互动最多",
-      xSortReposts: "排序：转发最多",
-      xSortBookmarks: "排序：收藏最多",
-      xSortUrl: "排序：外链点击",
-      xSortDate: "排序：最新发布",
       thDate: "日期",
       xThPost: "帖子内容",
       xThImpressions: "曝光",
@@ -189,6 +177,7 @@
     dateTo: "",
     q: "",
     sortBy: "impressions",
+    sortDir: "desc",
     page: 1,
     pageSize: 20,
     timelineMode: "reach",
@@ -514,6 +503,7 @@
   }
 
   function renderPostsTable(data) {
+    K().setSortHeaders("#table-x-posts", st.sortBy, st.sortDir);
     const p = data.posts || { total: 0, page: 1, total_pages: 1, items: [] };
     const items = p.items || [];
     $("#x-posts-page-info").textContent = p.total
@@ -557,6 +547,7 @@
     const params = new URLSearchParams({
       window: st.window,
       sort_by: st.sortBy,
+      sort_dir: st.sortDir,
       page: String(st.page),
       page_size: String(st.pageSize),
     });
@@ -697,10 +688,18 @@
       }, 240);
     });
 
-    $("#x-post-sort")?.addEventListener("change", (e) => {
-      st.sortBy = e.target.value || "impressions";
-      st.page = 1;
-      loadDashboard();
+    $$("#table-x-posts th[data-sort]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (st.sortBy === key) {
+          st.sortDir = st.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          st.sortBy = key;
+          st.sortDir = "desc";
+        }
+        st.page = 1;
+        loadDashboard();
+      });
     });
 
     $("#x-posts-prev")?.addEventListener("click", () => {

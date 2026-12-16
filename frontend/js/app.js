@@ -145,7 +145,7 @@
     citGeoInstSort: "avg_citations",
     citGeoInstMinPapers: 5,
     citGeoAuthorRole: "lead",
-    citGeoAuthorSort: "avg_citations",
+    citGeoAuthorSort: { key: "avg_citations", dir: "desc" },
     citGeoAuthorMinPapers: 3,
     citGeoAuthorPage: 1,
     citGeoAuthorPageSize: 20,
@@ -243,6 +243,14 @@
   function fmtPct(n) {
     if (n === null || n === undefined) return "—";
     return `${Number(n).toFixed(1)}%`;
+  }
+
+  function setSortHeaders(tableSel, activeKey, activeDir) {
+    $$(`${tableSel} th[data-sort]`).forEach((th) => {
+      const isAct = th.dataset.sort === activeKey;
+      th.classList.toggle("sort-asc", isAct && activeDir === "asc");
+      th.classList.toggle("sort-desc", isAct && activeDir === "desc");
+    });
   }
 
   function isDarkTheme() {
@@ -1253,11 +1261,15 @@
         if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
       });
     });
-    $$("#geo-author-sort-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $$("#geo-author-sort-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.citGeoAuthorSort = btn.dataset.sort;
+    $$("#table-top-authors th[data-sort]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (state.citGeoAuthorSort.key === key) {
+          state.citGeoAuthorSort.dir = state.citGeoAuthorSort.dir === "desc" ? "asc" : "desc";
+        } else {
+          state.citGeoAuthorSort.key = key;
+          state.citGeoAuthorSort.dir = key === "name" ? "asc" : "desc";
+        }
         state.citGeoAuthorPage = 1;
         if (state.citGeoData) renderCitGeoAuthorsTable(state.citGeoData);
       });
@@ -2183,6 +2195,7 @@
 
   function renderJournalScorecardTable(data) {
     const { key, dir } = state.journalSort;
+    setSortHeaders("#table-journal-scorecard", key, dir);
     const rows = [...data.journals].sort((a, b) => {
       const av = a[key];
       const bv = b[key];
@@ -3346,6 +3359,7 @@
 
   function renderCitScorecardTable(data) {
     const { key, dir } = state.citScorecardSort;
+    setSortHeaders("#table-cit-scorecard", key, dir);
     const rows = [...(data.journals_scorecard || [])].sort((a, b) => {
       const av = a[key];
       const bv = b[key];
@@ -3803,6 +3817,9 @@
     const isSynced = Boolean(data.summary?.authors_synced);
     $("#geo-authors-sync-hint").hidden = isSynced;
 
+    const { key: sortKey, dir: sortDir } = state.citGeoAuthorSort;
+    setSortHeaders("#table-top-authors", sortKey, sortDir);
+
     const tbody = $("#table-top-authors tbody");
     const pool = data.top_authors || [];
     if (!pool.length) {
@@ -3814,13 +3831,13 @@
     }
 
     const isLead = state.citGeoAuthorRole !== "all";
-    const sortKey = state.citGeoAuthorSort || "avg_citations";
     const minPapers = state.citGeoAuthorMinPapers || 2;
     const isZh = window.I18N.lang === "zh";
 
     const mapped = pool
       .map((a) => ({
         raw: a,
+        name: a.name || "",
         papers: isLead ? a.lead_papers : a.papers,
         total_citations: isLead ? a.lead_total_citations : a.total_citations,
         avg_citations: isLead ? a.lead_avg_citations : a.avg_citations,
@@ -3830,12 +3847,18 @@
         max_citations: isLead ? a.lead_max_citations : a.max_citations,
       }))
       .filter((row) => row.papers >= minPapers)
-      .sort(
-        (a, b) =>
-          ((b[sortKey] ?? 0) - (a[sortKey] ?? 0)) ||
-          ((b.total_citations ?? 0) - (a.total_citations ?? 0)) ||
-          ((b.papers ?? 0) - (a.papers ?? 0))
-      );
+      .sort((a, b) => {
+        if (sortKey === "name") {
+          const cmp = sortDir === "asc" ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+          if (cmp !== 0) return cmp;
+        } else {
+          const av = a[sortKey] ?? 0;
+          const bv = b[sortKey] ?? 0;
+          const cmp = sortDir === "asc" ? av - bv : bv - av;
+          if (cmp !== 0) return cmp;
+        }
+        return ((b.total_citations ?? 0) - (a.total_citations ?? 0)) || ((b.papers ?? 0) - (a.papers ?? 0));
+      });
 
     if (!mapped.length) {
       $("#geo-authors-page-info").textContent = t("pageInfo", 1, 1);
@@ -5484,6 +5507,7 @@
     esc,
     fmtNum,
     fmtPct,
+    setSortHeaders,
     apiGet,
     buildFilterParams,
     getChart,
