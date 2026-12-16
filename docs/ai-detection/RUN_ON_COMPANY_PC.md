@@ -4,15 +4,9 @@ For a Windows PC. No graphics card is needed. Type the commands into PowerShell.
 
 ## You need
 
-- Windows 10 or 11, 8 GB of memory or more, about 4 GB of free disk space
+- Windows 10 or 11, 8 GB of memory or more, about 5 GB of free disk space
 - [Python 3.12](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/download/win)
-- Access to the GitHub repository
-- The **two model folders**, about 1.2 GB together. They are not on GitHub: copy them by USB stick or shared drive from
-  the `models` folder of the laptop the detector was built on
-  - `ai-detector-sci-v2-modernbert`
-  - `ai-type-sci-v1-modernbert`
-
-  Skip the `checkpoint` folder inside each one. It is large and only used for training.
+- Internet access for the setup: about 1.5 GB to download in total
 
 ## Set up (once)
 
@@ -37,7 +31,17 @@ stop it with `Ctrl+C` and use the Tsinghua University mirror instead:
 .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-**3. Add the models.** Create a folder called `models` inside `The-Innovation-Project` and put both model folders in it:
+**3. Download the models** (1.1 GB) from the
+[release page](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2) and unpack them:
+
+```powershell
+New-Item -ItemType Directory -Force models
+curl.exe -L -C - -o models\ai-detection-models.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v2/ai-detection-models.zip
+Expand-Archive models\ai-detection-models.zip -DestinationPath models
+```
+
+If the download breaks off, run the `curl.exe` line again: it continues where it stopped. You can also download the zip in a
+browser and put it in the `models` folder yourself. Afterwards these two files must exist; the zip can be deleted:
 
 ```text
 The-Innovation-Project\models\ai-detector-sci-v2-modernbert\model.safetensors
@@ -86,7 +90,7 @@ git pull
 .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt
 ```
 
-Then restart. Copy the model folders again only if the models have changed. Older results are marked **Outdated**; click
+Then restart. Download the models again only if there is a newer release. Older results are marked **Outdated**; click
 **Re-run** to check them with the current version.
 
 ## If something goes wrong
