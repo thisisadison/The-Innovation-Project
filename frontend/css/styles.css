@@ -2844,9 +2844,19 @@ html, body {
   }
 
   .wb-section {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: auto;
+    page-break-inside: auto;
     margin-bottom: 12px !important;
+  }
+
+  .wb-section + .wb-section {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .wb-section .card-header {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .table-wrap {
@@ -2856,6 +2866,10 @@ html, body {
   .data-table {
     font-size: 9pt !important;
     width: 100% !important;
+  }
+
+  .data-table thead {
+    display: table-header-group;
   }
 
   .data-table th {
