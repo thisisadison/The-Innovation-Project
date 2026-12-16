@@ -190,8 +190,9 @@ def test_exact_citation_counts_and_scorecard(tmp_path: Path) -> None:
         assert sc["highly_cited_50"] == 1
 
         drivers = get_citation_drivers(conn, DashboardFilter())
-        assert drivers["wechat_effect"]["summary"]["promoted_count"] == 4
-        assert drivers["wechat_effect"]["summary"]["non_promoted_count"] == 2
+        assert "wechat_effect" not in drivers
+        assert "full_year_cutoff" not in drivers
+        assert len(drivers["by_macro_category"]) >= 1
         assert len(drivers["by_collection"]) == 1
         assert drivers["by_collection"][0]["avg_citations"] == 33.3
 

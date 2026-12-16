@@ -382,11 +382,9 @@ def get_citation_drivers(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
     where_sql, params = _build_where(f, "p")
     rows = conn.execute(
         f"""
-        SELECT p.id, p.issue_year, p.is_planned, p.category, p.macro_category,
-               p.wechat_status,
+        SELECT p.id, p.category, p.macro_category,
                COALESCE(pc.matched, 0) AS matched,
-               COALESCE(pc.cited_by_count, 0) AS cited_by_count,
-               pc.counts_by_year_json
+               COALESCE(pc.cited_by_count, 0) AS cited_by_count
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
         LEFT JOIN publication_citations pc ON pc.doi = p.doi
@@ -395,7 +393,6 @@ def get_citation_drivers(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
         params,
     ).fetchall()
 
-    full_year, _ = _detect_reference_years(rows)
     matched_rows = [r for r in rows if r["matched"] == 1]
 
     # 1. By detailed Category
@@ -473,58 +470,10 @@ def get_citation_drivers(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
         )
     by_collection.sort(key=lambda x: x["avg_citations"], reverse=True)
 
-    # 3. Same-Year Cohort WeChat Promotion Effect (completed years <= full_year)
-    wc_by_yr: dict[int, dict[str, list[int]]] = defaultdict(lambda: {"promoted": [], "not_promoted": []})
-    all_prom: list[int] = []
-    all_non: list[int] = []
-    for r in matched_rows:
-        yr = r["issue_year"]
-        if yr is None or yr > full_year or r["is_planned"]:
-            continue
-        if r["wechat_status"] == "promoted":
-            wc_by_yr[yr]["promoted"].append(r["cited_by_count"])
-            all_prom.append(r["cited_by_count"])
-        else:
-            wc_by_yr[yr]["not_promoted"].append(r["cited_by_count"])
-            all_non.append(r["cited_by_count"])
-
-    wechat_by_year = []
-    for yr in sorted(wc_by_yr.keys()):
-        p_vals = wc_by_yr[yr]["promoted"]
-        n_vals = wc_by_yr[yr]["not_promoted"]
-        wechat_by_year.append(
-            {
-                "year": yr,
-                "promoted_count": len(p_vals),
-                "promoted_avg": _mean_or_zero(p_vals) if p_vals else None,
-                "promoted_median": _median_or_zero(p_vals) if p_vals else None,
-                "non_promoted_count": len(n_vals),
-                "non_promoted_avg": _mean_or_zero(n_vals) if n_vals else None,
-                "non_promoted_median": _median_or_zero(n_vals) if n_vals else None,
-            }
-        )
-
-    prom_avg = _mean_or_zero(all_prom)
-    non_avg = _mean_or_zero(all_non)
-    lift_pct = round(((prom_avg - non_avg) / non_avg) * 100.0, 1) if non_avg > 0 else None
-
     return {
-        "full_year_cutoff": full_year,
         "by_category": by_category,
         "by_macro_category": by_macro,
         "by_collection": by_collection,
-        "wechat_effect": {
-            "summary": {
-                "promoted_count": len(all_prom),
-                "promoted_avg": prom_avg,
-                "promoted_median": _median_or_zero(all_prom),
-                "non_promoted_count": len(all_non),
-                "non_promoted_avg": non_avg,
-                "non_promoted_median": _median_or_zero(all_non),
-                "lift_pct": lift_pct,
-            },
-            "by_year": wechat_by_year,
-        },
     }
 
 

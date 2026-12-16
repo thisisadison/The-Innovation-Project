@@ -141,7 +141,6 @@
     citDriversData: null,
     citDriverCatStat: "avg",
     citDriverVcStat: "avg",
-    citDriverWcStat: "median",
     citGeoData: null,
     citGeoCountryMode: "partners",
     citGeoInstSort: "avg_citations",
@@ -1189,15 +1188,6 @@
         btn.classList.add("active");
         state.citDriverVcStat = btn.dataset.stat;
         if (state.citDriversData) renderCitDriverCollectionChart(state.citDriversData);
-      });
-    });
-
-    $$("#driver-wc-stat-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $$("#driver-wc-stat-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.citDriverWcStat = btn.dataset.stat;
-        if (state.citDriversData) renderCitDriverWechatChart(state.citDriversData);
       });
     });
 
@@ -3440,10 +3430,8 @@
   async function loadCitDriversPanel() {
     const data = await apiGet("/api/citations/drivers", buildFilterParams());
     state.citDriversData = data;
-    $("#driver-wc-desc").textContent = t("cardDriverWcDesc", data.full_year_cutoff);
     renderCitDriverCategoryChart(data);
     renderCitDriverCollectionChart(data);
-    renderCitDriverWechatChart(data);
   }
 
   function renderCitDriverCategoryChart(data) {
@@ -3518,59 +3506,6 @@
           itemStyle: { color: PALETTE.electric, borderRadius: [0, 6, 6, 0] },
           label: { show: true, position: "right", fontSize: 11, fontWeight: 700, color: PALETTE.navy },
           data: rows.map((r) => r[field]),
-        },
-      ],
-    }, true);
-  }
-
-  function renderCitDriverWechatChart(data) {
-    const useMed = state.citDriverWcStat === "median";
-    const wc = data.wechat_effect || { summary: {}, by_year: [] };
-    const s = wc.summary;
-    $("#driver-wc-summary-badge").textContent = useMed
-      ? t("wcLiftSummary", s.promoted_median ?? 0, s.non_promoted_median ?? 0)
-      : t("wcAvgSummary", s.promoted_avg ?? 0, s.non_promoted_avg ?? 0);
-
-    const rows = wc.by_year || [];
-    getChart("chart-cit-driver-wc").setOption({
-      tooltip: {
-        trigger: "axis",
-        axisPointer: { type: "shadow" },
-        formatter: (items) => {
-          const r = rows[items[0].dataIndex];
-          return `<strong>${r.year}</strong><br/>
-            ${esc(t("seriesWcPromoted"))} (n=${r.promoted_count}): ${esc(t("segMedian"))} <b>${r.promoted_median ?? "—"}</b> · ${esc(t("segAverage"))} <b>${r.promoted_avg ?? "—"}</b><br/>
-            ${esc(t("seriesWcNotPromoted"))} (n=${r.non_promoted_count}): ${esc(t("segMedian"))} <b>${r.non_promoted_median ?? "—"}</b> · ${esc(t("segAverage"))} <b>${r.non_promoted_avg ?? "—"}</b>`;
-        },
-      },
-      legend: { bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 16, textStyle: { fontSize: 11.5, color: "#475874" } },
-      toolbox: toolboxSave("wechat_citation_cohort_comparison"),
-      grid: { top: 44, left: 56, right: 24, bottom: 76 },
-      xAxis: { type: "category", data: rows.map((r) => String(r.year)), ...xAxisTitle(t("axisPubYear"), 26), axisLine: { lineStyle: { color: "#D6E2F5" } }, axisLabel: { color: "#475874" } },
-      yAxis: {
-        type: "value",
-        name: t("axisCitations"),
-        nameGap: 14,
-        nameTextStyle: { align: "left", padding: [0, 0, 0, -28], color: "#6C7D99" },
-        splitLine: { lineStyle: { color: "#EEF3FA" } },
-        axisLabel: { color: "#6C7D99" },
-      },
-      series: [
-        {
-          name: t("seriesWcPromoted"),
-          type: "bar",
-          barMaxWidth: 32,
-          itemStyle: { color: PALETTE.primary, borderRadius: [6, 6, 0, 0] },
-          label: { show: true, position: "top", fontSize: 11, fontWeight: 700, color: PALETTE.navy },
-          data: rows.map((r) => (useMed ? r.promoted_median : r.promoted_avg)),
-        },
-        {
-          name: t("seriesWcNotPromoted"),
-          type: "bar",
-          barMaxWidth: 32,
-          itemStyle: { color: PALETTE.slate, borderRadius: [6, 6, 0, 0] },
-          label: { show: true, position: "top", fontSize: 11, color: "#475874" },
-          data: rows.map((r) => (useMed ? r.non_promoted_median : r.non_promoted_avg)),
         },
       ],
     }, true);
