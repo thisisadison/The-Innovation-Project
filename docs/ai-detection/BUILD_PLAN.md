@@ -425,31 +425,47 @@ single short section: PMC8842433 again, and PMC8635943 (one 348-word Results sec
 the same band on 28/28. Speed and memory are as for v1 (1-15 s per paper, 1.2 GB peak).
 
 **Whole human papers from other fields** (`eval_arxiv_papers.py`, 2026-12-16): 200 arXiv PDFs last revised before June 2022,
-none in the training set, run as uploads.
+none in the training set, run as uploads. One, in Italian, is correctly not scored.
 
-| Field | Papers scored | Flagged Moderate+, v1 | Flagged Moderate+, v2 |
-|---|---|---|---|
-| Computer science | 35 | 0 | 0 |
-| Maths | 35 | 0 | 1 |
-| Physics, astronomy | 34 | 0 | 1 |
-| Economics, finance | 29 | 1 | 0 |
-| Statistics | 24 | 0 | 0 |
-| Electrical engineering | 25 | 0 | 0 |
-| Quantitative biology | 15 | 0 | 0 |
-| **All** | **197** | **1 (0.5%)** | **2 (1.0%, 95% interval 0.3-3.6%)** |
+| Field | Papers scored | Flagged Moderate+, v2 |
+|---|---|---|
+| Computer science | 35 | 0 |
+| Maths | 35 | 1 |
+| Physics, astronomy | 35 | 0 |
+| Economics, finance | 29 | 1 |
+| Statistics | 25 | 0 |
+| Electrical engineering | 25 | 0 |
+| Quantitative biology | 15 | 0 |
+| **All** | **199** | **2 (1.0%, 95% interval 0.3-3.6%)**; none Elevated |
 
-No paper was Elevated. v2 flags 0.9% of the 3,589 single passages (PMC test papers: 2.3%).
+v1 on the same papers: 5 (2.5%), 1 Elevated. Both v2 flags come from very short sections (75 and 78 words).
 
-- [ ] **Open problem: section splitting fails outside the life sciences.** `sections.py` only knows IMRaD-style headings, so
-  "2. Problem formulation" is not seen as a heading and its text is folded into the section before it. 120 of 200 papers
-  were read as at most 2 scored sections, against a median of 5 in our PMC set; the longest section has a median of 3,941 words (PMC 1,842).
-  In 14 papers over 2,000 words went to unscored back matter (e.g. after "Acknowledgments" or "Keywords"); 3 papers got
-  no score at all.
-  - **False flags are not the issue:** cut into parts of about 800 words, 3 of 197 papers would be flagged (1.5%); at
-    about 500 words, 9 (4.6%).
-  - **Missed AI text is:** in a simulation, an 800-word AI-written stretch (score 0.97) inside the longest section raised
-    that section's band in only 1.9% of cases, because a section's score is the average over all its words. The
-    passage itself is still highlighted.
+**Section splitting outside the life sciences ✅.** This test showed that `sections.py` only knew IMRaD-style headings: text
+under "2. Problem formulation" was folded into the section before it, and its score was averaged away. Now:
+- A paper's own numbered headings (1, 2, 3 or I, II, III) start sections of their own, typed `body`. Only a sequence in
+  reading order that includes a standard heading is trusted, so affiliations, list items, algorithm steps and table rows
+  are not taken for headings (a random 90 of 950 accepted headings were all real).
+- The number may stand on its own line ("1" / "Introduction").
+- LaTeX `\section` titles are used as they are.
+- A first-page "Acknowledgments" note no longer swallows the paper after it.
+
+| On the 200 arXiv papers | Before | After |
+|---|---|---|
+| Papers with at most 2 scored sections | 120 | 20 |
+| Papers with no score | 3 | 1 (Italian) |
+| Scored sections per paper, median | 2 | 6 |
+| Longest section, median words | 3,941 | 1,848 (PMC 1,842) |
+| Human papers flagged (v2) | 2 of 197 | 2 of 199 |
+| Simulation: one whole section AI-written, its band is raised | 17% | **84%** (Claude, GPT-5, GPT-6, o4 text: 79%) |
+
+The simulation gives a section of 300-2,500 words the scores of real AI-written arXiv paragraphs (SnapJudge test split).
+Stage 6 re-run: no file changed band, still 2 of 37 human articles flagged; 4 files are split more finely.
+
+**Still open**
+- About 1 in 6 of these PDFs has no numbered headings (physics letters, some economics): unnumbered custom headings are
+  not recognised, and 20 papers still have at most 2 scored sections.
+- A short AI-written stretch inside a long section still does not raise the band: 800 words in the longest section did so
+  in 5% of simulated cases. The passage is highlighted, so editors should look at highlights, not only at bands.
 
 ## Stage 7 — Benchmark against commercial checkers (decision point)
 **Question:** is this engine more suitable than an existing checker, or is it better to wrap a vendor

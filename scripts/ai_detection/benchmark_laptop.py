@@ -80,7 +80,7 @@ def main() -> None:
         sys.exit("paper must be .pdf, .tex or .txt")
 
     doc = extract(args.paper, source_type)
-    sections = [s for s in split_sections(doc.blocks) if s.scored_type]
+    sections = [s for s in split_sections(doc.blocks, doc.headings) if s.scored_type]
     if args.scale_to_words:
         base_words = sum(s.word_count for s in sections) or 1
         reps = max(1, round(args.scale_to_words / base_words))

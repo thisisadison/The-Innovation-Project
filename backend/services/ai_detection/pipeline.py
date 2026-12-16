@@ -107,7 +107,7 @@ def analyze_document(
     settings = settings or get_ai_settings()
     baseline = baseline or Baseline()
     doc = extract(path, source_type)
-    sections = split_sections(doc.blocks)
+    sections = split_sections(doc.blocks, doc.headings)
     detectors = get_detectors(settings)
     available = [d for d in detectors if d.availability()[0]]
 

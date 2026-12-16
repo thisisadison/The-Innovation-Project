@@ -21,6 +21,7 @@ _DROP_CMDS_WITH_ARG = (
     "eqref", "autoref", "cref", "Cref", "pageref", "label", "footnote", "thanks", "includegraphics", "url",
     "bibliographystyle", "vspace", "hspace", "input", "include", "affiliation", "email", "orcid",
 )
+_TOP_SECTION_RE = re.compile(r"\\section\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 _SECTION_RE = re.compile(r"\\(?:section|subsection|subsubsection|paragraph|chapter)\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 
 
@@ -77,6 +78,7 @@ def extract_latex(src: str) -> ExtractedDocument:
 
     src = re.sub(r"\\begin\{abstract\}", "\n\n@@HEADING@@Abstract\n\n", src)
     src = re.sub(r"\\end\{abstract\}", "\n\n", src)
+    src = _TOP_SECTION_RE.sub(lambda m: f"\n\n@@HEADING@@@@TOP@@{m.group(1).strip()}\n\n", src)
     src = _SECTION_RE.sub(lambda m: f"\n\n@@HEADING@@{m.group(1).strip()}\n\n", src)
     src = re.sub(r"\\(?:maketitle|tableofcontents|newpage|clearpage|appendix)\b", "\n\n", src)
     src = re.sub(r"\\title\s*\{([^{}]*)\}", "", src)
@@ -91,12 +93,17 @@ def extract_latex(src: str) -> ExtractedDocument:
     text, parser = _to_text(src)
     text = normalize_whitespace(text)
     blocks: list[str] = []
+    headings: list[int] = []
     for raw in re.split(r"\n\s*\n", text):
         b = raw.strip()
         if not b:
             continue
         if b.startswith("@@HEADING@@"):
-            blocks.append(b.removeprefix("@@HEADING@@").strip())
+            b = b.removeprefix("@@HEADING@@")
+            if b.startswith("@@TOP@@"):
+                b = b.removeprefix("@@TOP@@")
+                headings.append(len(blocks))
+            blocks.append(b.strip())
         else:
             blocks.append(re.sub(r"\s*\n\s*", " ", b))
     if bib_entries:
@@ -111,4 +118,4 @@ def extract_latex(src: str) -> ExtractedDocument:
                 blocks.append(entry_text)
     if not blocks:
         warnings.append("No text found.")
-    return ExtractedDocument(blocks=blocks, parser=parser, warnings=warnings)
+    return ExtractedDocument(blocks=blocks, parser=parser, warnings=warnings, headings=headings)
