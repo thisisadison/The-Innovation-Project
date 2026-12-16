@@ -10,6 +10,10 @@ For a Windows PC. No graphics card is needed. Type the commands into PowerShell.
 
 ## Set up (once)
 
+**If the dashboard already runs on this PC,** use its existing folder: stop the dashboard, open PowerShell in that folder, run
+`git pull`, then do the second command of step 2 and all of step 3, and start the dashboard the way you always do. On a new PC,
+do all steps.
+
 **1. Get the code**
 
 ```powershell
@@ -55,10 +59,16 @@ AI Detection needs no `.env` file. If you make one for the rest of the dashboard
 
 ```powershell
 cd The-Innovation-Project
-.venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
-Open <http://localhost:8000> and click **AI Detection**. Keep the PowerShell window open; press `Ctrl+C` in it to stop.
+- On this PC, open <http://localhost:8000>. On other computers in the office network, open `http://<this PC's IP address>:8000`
+  (`ipconfig` shows the address).
+- Other computers need only a browser. The models run on this PC, for everyone.
+- To let only this PC open the dashboard, leave out `--host 0.0.0.0`.
+- Keep the PowerShell window open; press `Ctrl+C` in it to stop.
+
+Then click **AI Detection**.
 
 **Check it is ready:** the line under the "Check for AI" button must say **Detector ready · calibrated pmc-20261216**.
 
@@ -76,11 +86,13 @@ English text is scored.
 
 ## Confidential manuscripts
 
-- Scoring runs on this PC. Manuscript text is not sent anywhere.
+- **There is no login. Everyone who can open the dashboard can read every manuscript uploaded to this tab**, with its text and
+  results. Do not upload confidential manuscripts while the dashboard is open to people who may not see them.
+- Scoring runs on this PC. Manuscript text is not sent to any outside service.
 - Reference entries (authors, title, DOI) are sent to CrossRef, OpenAlex and Semantic Scholar to check that they exist. To
   stop that, put `AI_CITATION_LOOKUPS=0` in a file called `.env` in the project folder and restart.
-- Uploaded files and results stay in the `data` folder until you delete them.
-- The dashboard has no login. The command above lets only this PC open it; do not add `--host 0.0.0.0` without asking IT.
+- Uploaded files and results stay in the `data` folder; the page has no delete button. With `AI_RETENTION_DAYS=30` in `.env`,
+  files and text older than 30 days are deleted when the next manuscript is uploaded; scores are kept.
 - The models are for **non-commercial use only**.
 
 ## Update
