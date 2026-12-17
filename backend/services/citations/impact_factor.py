@@ -20,8 +20,21 @@ from typing import Any
 
 from backend.services.citations.analytics import _detect_reference_years, _safe_json_dict
 
-# Agreed with the editorial team: Reports are short research papers, so they count as citable items.
-CITABLE_CATEGORIES: frozenset[str] = frozenset({"Article", "Review", "Report"})
+# Agreed with the editorial team: Reports, specialty review formats, and Guidelines count as citable items.
+CITABLE_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "Article",
+        "Review",
+        "Report",
+        "Express Review",
+        "Deep Review",
+        "Evidence Review",
+        "Methods Review",
+        "Roadmap",
+        "Guideline",
+        "Guideline Snapshot",
+    }
+)
 
 
 def _round(value: float | None, digits: int = 2) -> float | None:
@@ -57,12 +70,12 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
 
     full_year, ytd_year = _detect_reference_years(rows)
 
-    core_cache: dict[tuple[int, int], sqlite3.Row] = {}
+    core_cache: dict[tuple[str, int], sqlite3.Row] = {}
     try:
         for cr in conn.execute(
-            "SELECT journal_id, year, cites_all, cites_citable, synced_at FROM impact_factor_core_cache"
+            "SELECT journal_code, year, cites_all, cites_citable, synced_at FROM impact_factor_core_cache"
         ).fetchall():
-            core_cache[(int(cr["journal_id"]), int(cr["year"]))] = cr
+            core_cache[(str(cr["journal_code"]), int(cr["year"]))] = cr
     except sqlite3.OperationalError:
         core_cache = {}
 
@@ -101,7 +114,7 @@ def get_estimated_impact_factors(conn: sqlite3.Connection, journals: tuple[str, 
                 if r["category"] in CITABLE_CATEGORIES:
                     cites_citable += c
 
-            cached = core_cache.get((int(jid), int(year)))
+            cached = core_cache.get((str(meta["short_code"]), int(year)))
             if cached is not None:
                 cites_all = int(cached["cites_all"])
                 cites_citable = int(cached["cites_citable"])

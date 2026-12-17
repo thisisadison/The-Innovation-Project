@@ -234,7 +234,7 @@ def get_x_dashboard(
         for r in ov_rows
     ]
 
-    # Posting cadence buckets (from Overview)
+    # Posting cadence buckets: daily reach from Overview, per-post reach from actual x_posts
     bucket_defs = [
         ("0", lambda n: n == 0),
         ("1-2", lambda n: 1 <= n <= 2),
@@ -243,12 +243,26 @@ def get_x_dashboard(
     ]
     cadence_buckets: list[dict[str, Any]] = []
     if ov_rows:
+        day_to_bucket: dict[str, str] = {}
+        for r in ov_rows:
+            n_posts = int(r["posts_created"])
+            for b_key, pred in bucket_defs:
+                if pred(n_posts):
+                    day_to_bucket[str(r["day_date"])] = b_key
+                    break
+
+        posts_by_bucket: dict[str, list[int]] = {b_key: [] for b_key, _ in bucket_defs}
+        for pr in all_post_rows:
+            bk = day_to_bucket.get(str(pr["post_date"]))
+            if bk is not None:
+                posts_by_bucket[bk].append(int(pr["impressions"]))
+
         for b_key, pred in bucket_defs:
             grp = [r for r in ov_rows if pred(int(r["posts_created"]))]
             if not grp:
                 continue
             impr_vals = [int(r["impressions"]) for r in grp]
-            per_post_vals = [int(r["impressions"]) / int(r["posts_created"]) for r in grp if int(r["posts_created"]) > 0]
+            post_vals = posts_by_bucket.get(b_key, []) if b_key != "0" else []
             eng_rates = [
                 (int(r["engagements"]) / int(r["impressions"])) * 100.0 for r in grp if int(r["impressions"]) > 0
             ]
@@ -256,10 +270,11 @@ def get_x_dashboard(
                 {
                     "bucket": b_key,
                     "days": len(grp),
+                    "sample_posts": len(post_vals),
                     "median_impressions": _median_or_none(impr_vals),
                     "avg_impressions": round(sum(impr_vals) / len(impr_vals), 1),
-                    "median_per_post": _median_or_none(per_post_vals),
-                    "avg_per_post": round(sum(per_post_vals) / len(per_post_vals), 1) if per_post_vals else None,
+                    "median_per_post": _median_or_none(post_vals),
+                    "avg_per_post": round(sum(post_vals) / len(post_vals), 1) if post_vals else None,
                     "median_eng_rate_pct": round(float(statistics.median(eng_rates)), 2) if eng_rates else 0.0,
                 }
             )
@@ -281,9 +296,9 @@ def get_x_dashboard(
                     "weekday": wd,
                     "label": _WEEKDAY_LABELS[wd],
                     "days": len(grp),
-                    "median_impressions": _median_or_none([int(r["impressions"]) for r in grp]) or 0.0,
-                    "median_eng_rate_pct": round(float(statistics.median(eng_rates)), 2) if eng_rates else 0.0,
-                    "avg_posts": round(sum(int(r["posts_created"]) for r in grp) / len(grp), 1) if grp else 0.0,
+                    "median_impressions": _median_or_none([int(r["impressions"]) for r in grp]) if grp else None,
+                    "median_eng_rate_pct": (round(float(statistics.median(eng_rates)), 2) if eng_rates else 0.0) if grp else None,
+                    "avg_posts": round(sum(int(r["posts_created"]) for r in grp) / len(grp), 1) if grp else None,
                 }
             )
 

@@ -290,7 +290,7 @@ def _normalize_wechat_fields(
         raw = (wechat_raw or "").strip() or "待推送"
         return "pending", None, raw, None
 
-    return "not_promoted", None, None, None
+    return "not_promoted", None, ((wechat_raw or "").strip() or None), None
 
 
 def _sync_collections_for_pub(
@@ -583,10 +583,18 @@ def update_publication(conn: sqlite3.Connection, pub_id: int, data: dict[str, An
         disciplines = existing["disciplines"]
 
     if "wechat_status" in data or "wechat_date" in data or "wechat_raw" in data:
+        next_wc_status = data.get("wechat_status", existing["wechat_status"])
+        raw_in = data.get("wechat_raw")
+        if (
+            raw_in is None
+            and (next_wc_status or "").strip().lower() == "not_promoted"
+            and existing["wechat_status"] == "not_promoted"
+        ):
+            raw_in = existing["wechat_raw"]
         wc_status, wc_date, wc_raw, wc_lag = _normalize_wechat_fields(
-            data.get("wechat_status", existing["wechat_status"]),
+            next_wc_status,
             data.get("wechat_date", existing["wechat_date"]),
-            data.get("wechat_raw"),
+            raw_in,
             issue_date_iso,
         )
     else:

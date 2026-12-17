@@ -73,13 +73,14 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
         );
 
         CREATE TABLE IF NOT EXISTS impact_factor_core_cache (
-            journal_id INTEGER NOT NULL,
+            journal_code TEXT NOT NULL,
             year INTEGER NOT NULL,
             cites_all INTEGER NOT NULL DEFAULT 0,
             cites_citable INTEGER NOT NULL DEFAULT 0,
             citing_works_scanned INTEGER NOT NULL DEFAULT 0,
+            citable_items_cached INTEGER,
             synced_at TEXT NOT NULL DEFAULT (datetime('now')),
-            PRIMARY KEY (journal_id, year)
+            PRIMARY KEY (journal_code, year)
         );
 
         CREATE INDEX IF NOT EXISTS idx_cit_count ON publication_citations(cited_by_count DESC);
@@ -115,6 +116,34 @@ def init_citation_tables(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE weekly_citation_meta ADD COLUMN cited_papers_14d_count INTEGER NOT NULL DEFAULT 0")
     if "total_cites_14d" not in mcols:
         conn.execute("ALTER TABLE weekly_citation_meta ADD COLUMN total_cites_14d INTEGER NOT NULL DEFAULT 0")
+
+    if_cols = {r["name"] for r in conn.execute("PRAGMA table_info(impact_factor_core_cache)").fetchall()}
+    if "journal_code" not in if_cols:
+        conn.executescript(
+            """
+            CREATE TABLE impact_factor_core_cache_new (
+                journal_code TEXT NOT NULL,
+                year INTEGER NOT NULL,
+                cites_all INTEGER NOT NULL DEFAULT 0,
+                cites_citable INTEGER NOT NULL DEFAULT 0,
+                citing_works_scanned INTEGER NOT NULL DEFAULT 0,
+                synced_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (journal_code, year)
+            );
+            INSERT OR REPLACE INTO impact_factor_core_cache_new (
+                journal_code, year, cites_all, cites_citable, citing_works_scanned, synced_at
+            )
+            SELECT j.short_code, c.year, c.cites_all, c.cites_citable, c.citing_works_scanned, c.synced_at
+            FROM impact_factor_core_cache c
+            JOIN journals j ON j.id = c.journal_id;
+            DROP TABLE impact_factor_core_cache;
+            ALTER TABLE impact_factor_core_cache_new RENAME TO impact_factor_core_cache;
+            """
+        )
+
+    if_cols = {r["name"] for r in conn.execute("PRAGMA table_info(impact_factor_core_cache)").fetchall()}
+    if "citable_items_cached" not in if_cols:
+        conn.execute("ALTER TABLE impact_factor_core_cache ADD COLUMN citable_items_cached INTEGER")
 
     # Seed initial Day-1 baseline snapshot from existing matched citations if snapshots table is empty
     snap_exists = conn.execute("SELECT 1 FROM citation_snapshots LIMIT 1").fetchone()

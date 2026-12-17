@@ -209,10 +209,11 @@
       kpiIntTopicsTotal: "Active Topics",
       kpiIntTopicsSub: (cross) => `${cross} topics span 2+ Innovation journals`,
       kpiIntTopYtd: "Top 2026 Citation Topic",
+      kpiIntTopYtdSub: (yr) => `Highest ${yr} citations in active filter`,
       kpiIntFastest: "Fastest-Growing Output",
       kpiIntFastestSub: "12-month vs. prior 12-month publication growth",
       kpiIntCoverage: "Multi-Journal Overlap",
-      kpiIntCoverageSub: "Topics shared by Flagship + Sisters",
+      kpiIntCoverageSub: "Topics appearing across 2+ Innovation journals",
       internalTopicsShowing: (shown, total) => `Showing ${shown} of ${total} OpenAlex topics in current filter`,
       cardInternalLinesTitle: "Multi-Year Trajectory: Top Innovation Topics",
       cardInternalLinesDesc: "Annual citation or publication curves for the top 6 topics in your active view",
@@ -229,6 +230,8 @@
       axisLineAnnualCites: "Citations / Year",
       axisLineAnnualPapers: "Papers / Year",
       emptyTrendLines: "Click Refresh CNS Data once to populate 12-month monthly topic trajectories.",
+      emptyTrendLinesFilter: "No cached monthly trend lines for this filter.",
+      emptyTrendLinesCnsSingle: (j) => `12-month trajectories are for combined CNS (All Journals) — switch Journal back from ${j} to All to view.`,
       emptyInternalTopics: "No OpenAlex topics match your search or filters.",
       newSurgeBadge: "New Surge",
       cardVcBarsTitle: "Virtual Collections (I–XV): Flagship vs. Sister Journals",
@@ -345,7 +348,7 @@
       tipDrawerPapers: "Total publications in this journal within the active year and planned-issue filters.",
       tipDrawerResearch: "Original Research share in this journal: (Article + Report + Letter) ÷ total papers.",
       tipDrawerReview: "Review & Synthesis share in this journal: (Review + Guideline + Roadmap + specialized reviews) ÷ total papers.",
-      tipDrawerWechat: "WeChat promotion rate: papers with a WeChat push date in Column H ÷ total papers in this journal.",
+      tipDrawerWechat: "WeChat promotion rate: promoted papers ÷ papers with a recorded WeChat status (excludes blank cells).",
       tipThAvgIssue: "Average number of published articles per issue (Total Papers ÷ Issues).",
       tipThResearch: "Share of Original Research (Article + Report + Letter).",
       tipThReview: "Share of Review & Synthesis (Review, Guideline, Roadmap, etc.).",
@@ -384,6 +387,7 @@
       kpiAvgCites: "Avg / Paper",
       kpiUncitedChip: (pct) => `${pct}% uncited`,
       kpiAvgCitesSub: (med, citedPct) => `Median ${med} · ${citedPct}% of >1yr papers cited`,
+      kpiAvgCitesSubNew: (med) => `Median ${med} · All papers <1 yr old`,
       kpiHighlyCited: "Breakout (50+)",
       kpiHighlyCited100Tag: (n) => `${n} ≥ 100`,
       kpiHighlyCitedSub: "Exact count of papers with 50+ OpenAlex citations",
@@ -689,6 +693,8 @@
       chkGlobalGaps: "Uncovered Only (0 papers)",
       cardGlobalTopicsTitle: (winLbl) => `Top 15 Surging Topics in Global Science (${winLbl})`,
       cardGlobalTopicsDesc: "All peer-reviewed journals in OpenAlex ranked by Share Momentum % (adjusts for indexing lag vs. total global volume)",
+      cardGlobalTopicsVolTitle: (winLbl) => `Top 15 Highest-Volume Topics in Global Science (${winLbl})`,
+      cardGlobalTopicsVolDesc: "All peer-reviewed journals in OpenAlex ranked by total paper volume",
       cardGlobalTableTitle: "Global Science Hot Topics vs. All 15 Innovation Journals",
       cardGlobalTableDesc: "Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters)",
       thGlobalPapers: (winLbl) => `Global (${winLbl})`,
@@ -715,9 +721,14 @@
       segCnsWin30d: "Last 30 Days",
       cardPreprintTopicsTitle: (winLbl, srv) =>
         srv && srv !== "ALL"
-          ? `Top 15 Preprint Topics on ${srv} (${winLbl})`
+          ? `Top 15 Surging Preprint Topics on ${srv} (${winLbl})`
           : `Top 15 Surging Preprint Topics (${winLbl})`,
       cardPreprintTopicsDesc: "Curated scholarly preprints in OpenAlex ranked by Share Momentum % (buffered by 4 days for ingestion lag)",
+      cardPreprintTopicsVolTitle: (winLbl, srv) =>
+        srv && srv !== "ALL"
+          ? `Top 15 Highest-Volume Preprint Topics on ${srv} (${winLbl})`
+          : `Top 15 Highest-Volume Preprint Topics (${winLbl})`,
+      cardPreprintTopicsVolDesc: "Curated scholarly preprints in OpenAlex ranked by preprint count in the selected window",
       cardPreprintTableTitle: "Preprint Frontiers vs. All 15 Innovation Journals",
       cardPreprintTableDesc: "Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals",
       thPreprintCount: (winLbl) => `Preprints (${winLbl})`,
@@ -809,7 +820,7 @@
       insTopVcDesc: (cnt, flag, sis) => `${cnt} papers (${flag} flagship · ${sis} sister journals)`,
       insAttentionTag: "EDITORIAL QUEUE",
       insAttentionTitle: (pend, missing) => `${pend} Pending WeChat`,
-      insAttentionDesc: (missing) => `${missing} published papers currently have no WeChat date recorded`,
+      insAttentionDesc: (missing) => `${missing} published papers currently have a blank WeChat cell`,
       insActionInspect: "Explore →",
 
       // Settings Drawer (EN)
@@ -1034,10 +1045,11 @@
       kpiIntTopicsTotal: "活跃主题数",
       kpiIntTopicsSub: (cross) => `${cross} 个主题跨 2 本及以上期刊刊发`,
       kpiIntTopYtd: "年度引文领跑主题",
+      kpiIntTopYtdSub: (yr) => `当前筛选下 ${yr} 年新增被引最高`,
       kpiIntFastest: "发文增速最快主题",
       kpiIntFastestSub: "近 12 个月对比前 12 个月发文增长",
       kpiIntCoverage: "跨刊协同覆盖",
-      kpiIntCoverageSub: "主刊与子刊共同发文的主题占比",
+      kpiIntCoverageSub: "同时出现在 2 本及以上刊群期刊中的研究主题",
       internalTopicsShowing: (shown, total) => `当前显示 ${shown} / ${total} 个 OpenAlex 研究主题`,
       cardInternalLinesTitle: "年度趋势曲线：The Innovation 头部研究主题",
       cardInternalLinesDesc: "当前筛选条件下排名前 6 位研究主题的历年被引或发文量走势",
@@ -1054,6 +1066,8 @@
       axisLineAnnualCites: "年度被引次数",
       axisLineAnnualPapers: "年度论文数",
       emptyTrendLines: "点击右上角“刷新 CNS 数据”即可生成近 12 个月月度走势曲线。",
+      emptyTrendLinesFilter: "当前筛选条件下暂无已缓存的月度趋势曲线。",
+      emptyTrendLinesCnsSingle: (j) => `近 12 个月趋势曲线仅统计 Cell / Nature / Science 合计 — 请将“期刊”从 ${j} 切回“全部”查看。`,
       emptyInternalTopics: "当前筛选或搜索条件下暂无匹配的 OpenAlex 研究主题。",
       newSurgeBadge: "新晋升温",
       cardVcBarsTitle: "虚拟专辑 (I–XV)：主刊 vs. 子刊分布",
@@ -1170,7 +1184,7 @@
       tipDrawerPapers: "当前年份与计划刊期筛选下，该期刊的总发文篇数。",
       tipDrawerResearch: "该刊原创研究占比：（Article + Report + Letter）÷ 该刊总篇数。",
       tipDrawerReview: "该刊综述与指南占比：（Review、Guideline、Roadmap 等综述类）÷ 该刊总篇数。",
-      tipDrawerWechat: "该刊微信推送覆盖率：Excel 中已记录微信推送日期的篇数 ÷ 该刊总篇数（其余为空白、NA 或待推送）。",
+      tipDrawerWechat: "该刊微信推送覆盖率：已记录微信推送日期的篇数 ÷ 已记录微信状态的论文数（不含空白单元格）。",
       tipThAvgIssue: "每期平均发文量（总篇数 ÷ 出版期数）。",
       tipThResearch: "原创研究占比（Article + Report + Letter）。",
       tipThReview: "综述与指南类文章占比（Review、Guideline、Roadmap 等）。",
@@ -1209,6 +1223,7 @@
       kpiAvgCites: "篇均被引",
       kpiUncitedChip: (pct) => `零引 ${pct}%`,
       kpiAvgCitesSub: (med, citedPct) => `中位数 ${med} · 满1年文献 ${citedPct}% 已获引`,
+      kpiAvgCitesSubNew: (med) => `中位数 ${med} · 全部文献未满 1 年`,
       kpiHighlyCited: "高被引 (50+)",
       kpiHighlyCited100Tag: (n) => `${n} 篇百引`,
       kpiHighlyCitedSub: "OpenAlex 确切被引 ≥50 次的论文数",
@@ -1241,7 +1256,7 @@
       estIfCitableOnly: "仅可被引条目",
       estIfCitations: (yr) => `${yr} 年引用数`,
       estIfCitableItems: (y1, y2) => `${y1}–${y2} 可被引条目`,
-      estIfNonCitableShare: "来自述评、社论等的引用占比",
+      estIfNonCitableShare: "对述评、社论等的引用占比",
       estIfCoverage: "OpenAlex 匹配率",
       estIfYtdTag: "年初至今",
       estIfEarlyTag: "早期",
@@ -1513,6 +1528,8 @@
       chkGlobalGaps: "仅看空白 (0 篇)",
       cardGlobalTopicsTitle: (winLbl) => `全球科研增速 Top 15 热点主题（${winLbl}）`,
       cardGlobalTopicsDesc: "全库同行评审文献按全球份额动量 % 排序（已对近期 OpenAlex 收录延迟做归一化校正）",
+      cardGlobalTopicsVolTitle: (winLbl) => `全球科研发文量 Top 15 主题（${winLbl}）`,
+      cardGlobalTopicsVolDesc: "全库同行评审文献按窗口内发文总量排序",
       cardGlobalTableTitle: "全球热点主题 vs. The Innovation 15 刊全量覆盖对比",
       cardGlobalTableDesc: "实时对照主刊 + 14 本子刊的发文布局，识别全球飙升但本刊群尚未覆盖的方向",
       thGlobalPapers: (winLbl) => `全球发文（${winLbl}）`,
@@ -1539,9 +1556,14 @@
       segCnsWin30d: "近 30 天",
       cardPreprintTopicsTitle: (winLbl, srv) =>
         srv && srv !== "ALL"
-          ? `${srv} 热门预印本主题 Top 15（${winLbl}）`
+          ? `${srv} 飙升预印本主题 Top 15（${winLbl}）`
           : `全球预印本飙升 Top 15 热点主题（${winLbl}）`,
       cardPreprintTopicsDesc: "OpenAlex 精选预印本按份额动量 % 排序（已避开近 4 天收录延迟）",
+      cardPreprintTopicsVolTitle: (winLbl, srv) =>
+        srv && srv !== "ALL"
+          ? `${srv} 发文最多预印本主题 Top 15（${winLbl}）`
+          : `全球预印本发文量 Top 15 主题（${winLbl}）`,
+      cardPreprintTopicsVolDesc: "OpenAlex 精选预印本按窗口内发布篇数排序",
       cardPreprintTableTitle: "预印本早期热点 vs. The Innovation 15 刊全量覆盖对比",
       cardPreprintTableDesc: "提前识别未经审稿但快速起量的方向，抢先策划综述、观点或专刊约稿",
       thPreprintCount: (winLbl) => `预印本（${winLbl}）`,
@@ -1633,7 +1655,7 @@
       insTopVcDesc: (cnt, flag, sis) => `共收录 ${cnt} 篇（主刊 ${flag} 篇 · 子刊 ${sis} 篇）`,
       insAttentionTag: "微信待办队列",
       insAttentionTitle: (pend) => `${pend} 篇待推送稿件`,
-      insAttentionDesc: (missing) => `另有 ${missing} 篇已出版文献尚未填写微信推送日期`,
+      insAttentionDesc: (missing) => `另有 ${missing} 篇已出版文献微信列为空白`,
       insActionInspect: "立即查看 →",
 
       // Settings Drawer (ZH)

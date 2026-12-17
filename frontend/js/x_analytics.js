@@ -45,11 +45,14 @@
       xSegReachPosts: "Reach & Posts",
       xSegFollowers: "Follower Growth",
       xCardCadenceTitle: "Posting Cadence Efficiency",
-      xCardCadenceDesc: "Daily impressions vs. impressions per post grouped by daily post volume (toggle Median / Average)",
+      xCardCadenceDesc: "Daily account impressions (Overview) vs. post-level impressions/post (Content), grouped by daily posting volume",
       xSegMedian: "Median",
       xSegAverage: "Average",
       xCardWeekdayTitle: "Day-of-Week Performance (Mon–Sun)",
       xCardWeekdayDesc: "Median daily impressions and engagement rate % by day of week",
+      xWeekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      xTipAvgPosts: "Avg posts / day",
+      xTipDays: "Sample",
       xSeriesDailyImpr: "Daily Impressions",
       xSeriesPostsCreated: "Posts Published",
       xSeriesNetFollows: "Net Follows",
@@ -76,7 +79,7 @@
       xCardPostsDesc: "Exact post-level metrics from Content export (20 per page)",
       xPostsShowing: (shown, total, s, e) => `Showing ${shown} of ${total} posts (${s} → ${e})`,
       xSearchPh: "Search post text...",
-      thDate: "Date",
+      xThDate: "Date",
       xThPost: "Post",
       xThImpressions: "Impressions",
       xThEngagements: "Engagements",
@@ -126,11 +129,14 @@
       xSegReachPosts: "曝光与发帖量",
       xSegFollowers: "关注增长",
       xCardCadenceTitle: "每日发帖频率与单帖效率",
-      xCardCadenceDesc: "按日均发帖量分组，对比日曝光与篇均曝光（可切换中位数 / 平均值）",
+      xCardCadenceDesc: "按单日发帖量分组，对比账号日曝光（Overview）与真实篇均曝光（Content）",
       xSegMedian: "中位数",
       xSegAverage: "平均值",
       xCardWeekdayTitle: "星期分布表现（周一至周日）",
       xCardWeekdayDesc: "按星期统计每日曝光中位数与互动率中位数",
+      xWeekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+      xTipAvgPosts: "日均发帖",
+      xTipDays: "样本天数",
       xSeriesDailyImpr: "日曝光量",
       xSeriesPostsCreated: "当日发帖数",
       xSeriesNetFollows: "净增关注",
@@ -157,7 +163,7 @@
       xCardPostsDesc: "源自 Content 导出文件的精确单帖指标（每页 20 条）",
       xPostsShowing: (shown, total, s, e) => `显示 ${shown} / 共 ${total} 条帖子（${s} → ${e}）`,
       xSearchPh: "搜索帖子正文...",
-      thDate: "日期",
+      xThDate: "日期",
       xThPost: "帖子内容",
       xThImpressions: "曝光",
       xThEngagements: "互动",
@@ -392,8 +398,9 @@
               const r = rows[first.dataIndex];
               if (!r) return "";
               const hasPerPost = r.median_per_post !== null && r.median_per_post !== undefined;
+              const postsMeta = r.sample_posts ? ` (${K().fmtNum(r.sample_posts)} ${esc(window.I18N.lang === "zh" ? "条帖" : "posts")})` : "";
               const perPostLine = hasPerPost
-                ? `${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_per_post)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_per_post)}</strong>`
+                ? `${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_per_post)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_per_post)}</strong>${postsMeta}`
                 : "—";
               return [
                 `<div style="font-weight:600;margin-bottom:4px">${esc(first.axisValue)}</div>`,
@@ -453,18 +460,39 @@
       return;
     }
 
+    const wdNames = t("xWeekdays");
     K()
       .getChart("chart-x-weekday")
       .setOption(
         {
-          tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+          tooltip: {
+            trigger: "axis",
+            axisPointer: { type: "shadow" },
+            formatter: (params) => {
+              const first = Array.isArray(params) ? params[0] : params;
+              if (!first) return "";
+              const r = rows[first.dataIndex];
+              if (!r) return "";
+              const dayLbl = (Array.isArray(wdNames) && wdNames[r.weekday]) || r.label;
+              const dSuffix = window.I18N.lang === "zh" ? "天" : "d";
+              if (!r.days) {
+                return `<div style="font-weight:600;margin-bottom:4px">${esc(dayLbl)} (${esc(t("xTipDays"))}: n=0${dSuffix})</div><div>—</div>`;
+              }
+              return [
+                `<div style="font-weight:600;margin-bottom:4px">${esc(dayLbl)} (${esc(t("xTipDays"))}: n=${r.days}${dSuffix})</div>`,
+                `<div>${esc(t("xSeriesMedDailyImpr"))}: <strong>${K().fmtNum(r.median_impressions)}</strong></div>`,
+                `<div>${esc(t("xSeriesMedEngRate"))}: <strong>${r.median_eng_rate_pct}%</strong></div>`,
+                `<div>${esc(t("xTipAvgPosts"))}: <strong>${r.avg_posts}</strong></div>`,
+              ].join("");
+            },
+          },
           legend: { bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
           toolbox: K().toolboxSave("x_weekday_performance"),
           graphic: [],
           grid: { top: 32, left: 56, right: 52, bottom: 56 },
           xAxis: {
             type: "category",
-            data: rows.map((r) => r.label),
+            data: rows.map((r) => (Array.isArray(wdNames) && wdNames[r.weekday]) || r.label),
             axisLabel: { color: "#1A2332", fontSize: 11.5 },
             axisLine: { lineStyle: { color: "#D6E2F5" } },
           },

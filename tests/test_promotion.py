@@ -121,7 +121,18 @@ def test_estimated_impact_factor_counts_all_citations_over_citable_items(tmp_pat
     _seed_sample_db(db_path)
     with get_connection(db_path) as conn:
         res = get_estimated_impact_factors(conn)
-    assert res["citable_categories"] == ["Article", "Report", "Review"]
+    assert {
+        "Article",
+        "Report",
+        "Review",
+        "Express Review",
+        "Deep Review",
+        "Evidence Review",
+        "Methods Review",
+        "Roadmap",
+        "Guideline",
+        "Guideline Snapshot",
+    } == set(res["citable_categories"])
     xinn = next(j for j in res["journals"] if j["short_code"] == "XINN")
     y2025 = next(y for y in xinn["years"] if y["year"] == 2025)
     # 2025 citations to 2023-2024 items: 20 + 15 + 40 + 10 + 5 (Letter) + 10 (Commentary) = 100
@@ -306,9 +317,42 @@ def test_platforms_top_papers_returns_all_mentioned_for_pagination(promo_db: Pat
             [(_doi(i), float(100 - i)) for i in range(1, 21)],
         )
         plat = A.get_platforms(conn, DashboardFilter())
+    plat = A.get_platforms(conn, DashboardFilter())
     assert len(plat["top_papers"]) == 20
     assert plat["top_papers"][0]["doi"] == _doi(1)
     assert plat["top_papers"][-1]["doi"] == _doi(20)
+
+
+def test_platforms_respects_include_planned_and_flags_blank_wechat(promo_db: Path) -> None:
+    """Platforms stays on the published (is_planned=0) Altmetric base and flags blank cells."""
+    with get_connection(promo_db) as conn:
+        jid = conn.execute("SELECT id FROM journals LIMIT 1").fetchone()["id"]
+        # Mark paper 2 as explicit blank (not_promoted + empty wechat_raw) and paper 1 as explicit NA
+        conn.execute("UPDATE publications SET wechat_status = 'not_promoted', wechat_raw = 'NA', wechat_date = NULL WHERE doi = ?", (_doi(1),))
+        conn.execute("UPDATE publications SET wechat_status = 'not_promoted', wechat_raw = NULL, wechat_date = NULL WHERE doi = ?", (_doi(2),))
+        # Add 1 planned promoted paper (Altmetric never syncs planned papers)
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_status, wechat_raw
+            ) VALUES (?, 'The Innovation', 'XINN', 99, 7, 9, '2026-12-20', 2026, 12, 1,
+                      'Planned Promoted', 'Planned Promoted', 'Article', 'Original Research', ?, 'promoted', '20261215')
+            """,
+            (jid, _doi(99)),
+        )
+        conn.executemany(
+            "INSERT INTO promo_altmetric (doi, status, score, counts_json, readers_json, fetched_at) VALUES (?, 'ok', 10.0, '{\"cited_by_tweeters_count\": 2}', '{}', datetime('now'))",
+            [(_doi(1),), (_doi(2),)],
+        )
+
+        excl = A.get_platforms(conn, DashboardFilter(include_planned=False))
+        incl = A.get_platforms(conn, DashboardFilter(include_planned=True))
+        assert incl["papers"] == excl["papers"]
+        by_doi = {r["doi"]: r for r in excl["top_papers"]}
+        assert by_doi[_doi(1)]["wechat_blank"] is False
+        assert by_doi[_doi(2)]["wechat_blank"] is True
 
 
 # ------------------------------------------------------------------ sources (no network)

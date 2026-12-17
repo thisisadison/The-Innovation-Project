@@ -704,4 +704,64 @@ def test_balanced_recent_cns_papers_and_30d_spec(tmp_path: Path) -> None:
         assert dates == sorted(dates, reverse=True)
 
 
+def test_cns_single_journal_filter_and_no_unrelated_trend_fallback(tmp_path: Path) -> None:
+    """_get_topic_trend_lines returns empty series when no cached topic matches field, and CELL filter drops empty fields."""
+    from backend.services.cns.analytics import get_cns_frontiers, get_global_hot_topics
+
+    db_path = tmp_path / "cns_filter_audit.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO cns_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                cns_recent_count, cns_prev_count, growth_pct,
+                cell_count, nature_count, science_count, xinn_count, opportunity_score
+            ) VALUES ('12m', ?, ?, ?, 'Life Sciences', ?, 10, 50.0, ?, ?, ?, 0, 10.0)
+            """,
+            [
+                ("https://openalex.org/T_CELL", "Cell Biology Topic", "Biochemistry", 20, 12, 5, 3),
+                ("https://openalex.org/T_NAT_ONLY", "Earth Crust Dynamics", "Earth and Planetary Sciences", 15, 0, 10, 5),
+            ],
+        )
+        conn.executemany(
+            """
+            INSERT INTO global_hot_topics (
+                time_window, topic_id, topic_name, field_name, domain_name,
+                recent_count, prev_count, total_recent_global, total_prev_global,
+                recent_share_pct, share_momentum_pct
+            ) VALUES ('6m', ?, ?, ?, 'Physical Sciences', 300, 200, 100000, 100000, 0.3, 50.0)
+            """,
+            [
+                ("https://openalex.org/T_CHEM", "Catalysis Frontier", "Chemistry"),
+                ("https://openalex.org/T_CS", "Neural Compression", "Computer Science"),
+            ],
+        )
+        # Only CS topic has cached trend lines; Chemistry does NOT
+        conn.execute(
+            """
+            INSERT INTO topic_monthly_trends (scope, topic_id, topic_name, field_name, month, paper_count, total_scope_papers, share_pct)
+            VALUES ('global', 'https://openalex.org/T_CS', 'Neural Compression', 'Computer Science', '2026-11', 60, 100000, 0.06)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO topic_monthly_trends (scope, topic_id, topic_name, field_name, month, paper_count, total_scope_papers, share_pct)
+            VALUES ('cns', 'https://openalex.org/T_CELL', 'Cell Biology Topic', 'Biochemistry', '2026-11', 5, 200, 2.5)
+            """
+        )
+
+        cell_fr = get_cns_frontiers(conn, window="12m", journal="CELL")
+        assert cell_fr["journal"] == "CELL"
+        assert cell_fr["fields"] == ["Biochemistry"]
+        assert len(cell_fr["topics"]) == 1
+        assert cell_fr["topics"][0]["growth_pct"] is None
+        assert cell_fr["trend_lines"]["series"] == []
+
+        chem_gl = get_global_hot_topics(conn, window="6m", field="Chemistry")
+        assert len(chem_gl["topics"]) == 1
+        assert chem_gl["trend_lines"]["series"] == []
+
+
 

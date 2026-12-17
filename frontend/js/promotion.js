@@ -126,9 +126,11 @@
       thPromoPlatforms: "Platforms",
       tipPromoMendeley: "People who saved the paper in the Mendeley reference manager (via Altmetric), the closest open measure of readership.",
       promoTopEmpty: "No Altmetric mentions yet. Connect Altmetric and refresh the promotion data.",
+      promoTopEmptyFilter: "No Altmetric mentions in this filter selection.",
       promoWcPromoted: "Promoted",
       promoWcNot: "Not promoted",
       promoWcPending: "Pending",
+      promoWcUnrecorded: "Unrecorded",
     },
     zh: {
       subtabPromoEffect: "推广成效",
@@ -243,9 +245,11 @@
       thPromoPlatforms: "平台",
       tipPromoMendeley: "在 Mendeley 文献管理器中收藏该论文的人数（来自 Altmetric），是最接近阅读量的公开指标。",
       promoTopEmpty: "暂无 Altmetric 提及。请连接 Altmetric 并刷新推广数据。",
+      promoTopEmptyFilter: "当前筛选条件下暂无 Altmetric 提及。",
       promoWcPromoted: "已推送",
       promoWcNot: "未推送",
       promoWcPending: "待推送",
+      promoWcUnrecorded: "未记录",
     },
   });
 
@@ -744,7 +748,7 @@
       if (infoEl) infoEl.textContent = t("pageInfo", 1, 1);
       if (prevBtn) prevBtn.disabled = true;
       if (nextBtn) nextBtn.disabled = true;
-      $("#table-promo-top tbody").innerHTML = `<tr><td colspan="5" class="promo-empty-row">${esc(t("promoTopEmpty"))}</td></tr>`;
+      $("#table-promo-top tbody").innerHTML = `<tr><td colspan="5" class="promo-empty-row">${esc(data?.sources_active?.altmetric ? t("promoTopEmptyFilter") : t("promoTopEmpty"))}</td></tr>`;
       return;
     }
 
@@ -761,14 +765,19 @@
 
     $("#table-promo-top tbody").innerHTML = pageRows
       .map(
-        (r) => `
+        (r) => {
+          const badgeHtml = r.wechat_blank
+            ? `<span class="tag">${esc(t("promoWcUnrecorded"))}</span>`
+            : `<span class="tag tag-${esc(r.wechat_status)}">${esc(t(wcLabel[r.wechat_status] || "promoWcNot"))}</span>`;
+          return `
           <tr>
             <td>${paperCell(r)}</td>
-            <td><span class="tag tag-${esc(r.wechat_status)}">${esc(t(wcLabel[r.wechat_status] || "promoWcNot"))}</span></td>
+            <td>${badgeHtml}</td>
             <td class="num">${r.altmetric_url ? `<a href="${esc(r.altmetric_url)}" target="_blank" rel="noopener"><b>${num(r.altmetric_score, 0)}</b></a>` : `<b>${num(r.altmetric_score, 0)}</b>`}</td>
             <td class="num">${r.mendeley ? K().fmtNum(r.mendeley) : "—"}</td>
             <td>${platformChips(r.platforms)}</td>
-          </tr>`
+          </tr>`;
+        }
       )
       .join("");
   }

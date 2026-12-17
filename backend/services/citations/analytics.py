@@ -158,6 +158,14 @@ def _detect_reference_years(rows: list[sqlite3.Row]) -> tuple[int, int]:
     return full_year, ytd_year
 
 
+def _detect_catalog_reference_years(conn: sqlite3.Connection) -> tuple[int, int]:
+    """Detect (latest_full_year, current_ytd_year) across the full matched catalog."""
+    rows = conn.execute(
+        "SELECT counts_by_year_json FROM publication_citations WHERE matched = 1 AND counts_by_year_json IS NOT NULL"
+    ).fetchall()
+    return _detect_reference_years(rows) if rows else (2025, 2026)
+
+
 def parse_utc_timestamp(raw: str | None) -> datetime | None:
     """Parse a SQLite UTC timestamp ('YYYY-MM-DD HH:MM:SS' or ISO) to naive UTC datetime."""
     if not raw:
@@ -368,7 +376,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
             "highly_cited_100": highly_cited_100,
             "uncited_mature_count": uncited_mature,
             "mature_papers_count": len(mature_rows),
-            "uncited_mature_pct": _pct(uncited_mature, len(mature_rows)) if mature_rows else 0.0,
+            "uncited_mature_pct": _pct(uncited_mature, len(mature_rows)) if mature_rows else None,
             "international_papers_count": intl_count,
             "affiliated_papers_count": len(affiliated_rows),
             "international_reach_pct": _pct(intl_count, len(affiliated_rows)) if affiliated_rows else 0.0,
@@ -538,7 +546,7 @@ def get_top_cited_papers(
         [*params, page_size, offset],
     ).fetchall()
 
-    full_year, ytd_year = _detect_reference_years(rows) if rows else (2025, 2026)
+    full_year, ytd_year = _detect_catalog_reference_years(conn)
 
     items = []
     for idx, r in enumerate(rows, start=offset + 1):
@@ -686,7 +694,7 @@ def get_citation_spikes(
         [*params, page_size, offset],
     ).fetchall()
 
-    full_year, ytd_year = _detect_reference_years(rows) if rows else (2025, 2026)
+    full_year, ytd_year = _detect_catalog_reference_years(conn)
     items: list[dict[str, Any]] = []
     for idx, r in enumerate(rows, start=offset + 1):
         cby = _safe_json_dict(r["counts_by_year_json"])
@@ -1073,8 +1081,36 @@ def get_internal_hot_topics(
     full_year, ytd_year = _detect_reference_years(matched_rows) if matched_rows else (2025, 2026)
 
     today = datetime.now(timezone.utc).date()
+    today_iso = today.isoformat()
     cut_12m = (today - timedelta(days=365)).isoformat()
     cut_24m = (today - timedelta(days=730)).isoformat()
+
+    # Compute rolling 12m vs prior-12m momentum over the full journal/category history (unaffected by date-range filter or planned issues)
+    hist_filter = DashboardFilter(journals=f.journals, macro_category=f.macro_category, include_planned=False)
+    hist_where, hist_params = _build_where(hist_filter, "p")
+    hist_rows = conn.execute(
+        f"""
+        SELECT p.issue_date, p.issue_year, pc.topic_id, COALESCE(pc.matched, 0) AS matched
+        FROM publications p
+        JOIN journals j ON j.id = p.journal_id
+        LEFT JOIN publication_citations pc ON pc.doi = p.doi
+        {hist_where}
+        """,
+        hist_params,
+    ).fetchall()
+    hist_12m: dict[str, tuple[int, int]] = {}
+    for hr in hist_rows:
+        if hr["matched"] != 1 or not hr["topic_id"]:
+            continue
+        tid = hr["topic_id"]
+        iso_dt = (hr["issue_date"] or "").strip() or (f"{hr['issue_year']}-06-15" if hr["issue_year"] else "")
+        if not iso_dt or iso_dt > today_iso:
+            continue
+        r_cnt, p_cnt = hist_12m.get(tid, (0, 0))
+        if iso_dt >= cut_12m:
+            hist_12m[tid] = (r_cnt + 1, p_cnt)
+        elif iso_dt >= cut_24m:
+            hist_12m[tid] = (r_cnt, p_cnt + 1)
 
     present_years: set[int] = set()
     buckets: dict[str, dict[str, Any]] = {}
@@ -1085,13 +1121,14 @@ def get_internal_hot_topics(
             continue
         b = buckets.get(tid)
         if b is None:
+            r12_full, p12_full = hist_12m.get(tid, (0, 0))
             b = {
                 "topic_id": tid,
                 "topic_name": tname,
                 "field_name": r["field_name"] or "Multidisciplinary",
                 "papers": 0,
-                "recent_12m_papers": 0,
-                "prior_12m_papers": 0,
+                "recent_12m_papers": r12_full,
+                "prior_12m_papers": p12_full,
                 "cites_list": [],
                 "cites_ytd": 0,
                 "journals": set(),
@@ -1119,13 +1156,6 @@ def get_internal_hot_topics(
                 present_years.add(yi)
         if r["journal_code"]:
             b["journals"].add(r["journal_code"])
-
-        iso_dt = (r["issue_date"] or "").strip() or (f"{r['issue_year']}-06-15" if r["issue_year"] else "")
-        if iso_dt:
-            if iso_dt >= cut_12m:
-                b["recent_12m_papers"] += 1
-            elif iso_dt >= cut_24m:
-                b["prior_12m_papers"] += 1
 
     all_topics: list[dict[str, Any]] = []
     for b in buckets.values():

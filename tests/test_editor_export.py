@@ -233,3 +233,33 @@ def test_doi_lookup_endpoint_with_mocked_openalex(tmp_path: Path) -> None:
     assert first["already_exists"] is False
     second = data["items"][1]
     assert second["already_exists"] is True
+
+
+def test_editor_preserves_explicit_wechat_raw_on_unrelated_edit(tmp_path: Path) -> None:
+    """Editing an explicitly marked NA/无 paper without changing WeChat status preserves wechat_raw."""
+    from backend.db.database import get_connection
+
+    client, db_path = _setup_client_with_sample(tmp_path)
+    with get_connection(db_path) as conn:
+        pid = conn.execute("SELECT id FROM publications LIMIT 1").fetchone()["id"]
+        conn.execute(
+            "UPDATE publications SET wechat_status = 'not_promoted', wechat_raw = '无', wechat_date = NULL WHERE id = ?",
+            (pid,),
+        )
+
+    put_resp = client.put(
+        f"/api/dashboard/publications/{pid}",
+        json={
+            "journal_code": "XINN",
+            "volume": 6,
+            "issue": 1,
+            "issue_date": "2025-05-01",
+            "title": "Edited Without Wiping WeChat Raw",
+            "chinese_title": "修订标题",
+            "category": "Article",
+            "collection_codes": ["I"],
+            "wechat_status": "not_promoted",
+        },
+    )
+    assert put_resp.status_code == 200
+    assert put_resp.json()["publication"]["wechat_raw"] == "无"

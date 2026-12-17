@@ -341,6 +341,28 @@ def test_wechat_rate_consistent_across_overview_journals_collections_wechat_and_
                 (pid, cid, row_idx),
             )
 
+        # Also verify explicit '无' within 30d is excluded from recent_unpromoted + duplicate VC link is deduped in heatmap + trends has multi_collection_pct
+        declined_recent = conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_raw, wechat_status
+            ) VALUES (?, 'The Innovation', 'XINN', 99, 7, 1, date('now', '-5 days'), 2026, 12, 0,
+                      'Explicitly Declined Recent', 'Explicitly Declined Recent', 'Article', 'Original Research',
+                      '10.1016/j.xinn.2026.99999', '无', 'not_promoted')
+            """,
+            (jid,),
+        ).lastrowid
+        # Add 2nd collection + duplicate link row for declined_recent to test deduplication & multi_collection_pct
+        cid2 = conn.execute(
+            "INSERT INTO virtual_collections (code, display_order, name_raw, name_en, name_zh) VALUES ('II', 2, 'II Energy', 'Energy', '能源')"
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO publication_collections (publication_id, collection_id, sheet_row, matched) VALUES (?, ?, 99, 1)",
+            [(declined_recent, cid), (declined_recent, cid), (declined_recent, cid2)],
+        )
+
         f = DashboardFilter()
         ov = get_overview(conn, f)
         jr = get_journal_comparison(conn, f)
@@ -348,7 +370,18 @@ def test_wechat_rate_consistent_across_overview_journals_collections_wechat_and_
         wc = get_wechat_analytics(conn, f)
         wb = get_weekly_brief(conn)
 
-        expected = 50.0
+        from backend.services.publications.analytics import get_trends
+
+        tr = get_trends(conn, f)
+        assert tr["annual"][0]["multi_collection_pct"] > 0
+        # Duplicate (cid, declined_recent) row must not inflate heatmap count beyond deduplicated collection count
+        assert cols["collections"][0]["count"] == 7
+        i_col_idx = next(idx for idx, lbl in enumerate(cols["heatmap"]["x_labels"]) if lbl.startswith("I "))
+        assert sum(cell[2] for cell in cols["heatmap"]["data"] if cell[0] == i_col_idx) == 7
+        # Explicit '无' recent paper must NOT appear in actionable recent_unpromoted queue
+        assert wc["recent_unpromoted"] == []
+        # 2 promoted out of (7 total - 2 blank = 5 recorded) = 40.0% across every tab
+        expected = 40.0
         assert ov["kpis"]["wechat_rate_pct"] == expected
         assert ov["kpis"]["wechat_blank_count"] == 2
         assert jr["journals"][0]["wechat_rate_pct"] == expected

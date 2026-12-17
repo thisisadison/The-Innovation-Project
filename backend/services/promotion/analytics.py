@@ -193,7 +193,13 @@ def _date_problem(p: Paper, wechat_date_raw: str | None, today: date) -> str | N
     return None
 
 
-def _load_papers(conn: sqlite3.Connection, f: DashboardFilter, today: date | None = None) -> list[Paper]:
+def _load_papers(
+    conn: sqlite3.Connection,
+    f: DashboardFilter,
+    today: date | None = None,
+    *,
+    respect_include_planned: bool = False,
+) -> list[Paper]:
     today = today or utc_today()
     flt = DashboardFilter(
         year_from=f.year_from,
@@ -202,7 +208,7 @@ def _load_papers(conn: sqlite3.Connection, f: DashboardFilter, today: date | Non
         month_to=f.month_to,
         journals=f.journals,
         macro_category=f.macro_category,
-        include_planned=False,
+        include_planned=bool(f.include_planned) if respect_include_planned else False,
     )
     where_sql, params = _build_where(flt, "p")
     extra = "p.doi IS NOT NULL AND p.doi != ''"
@@ -481,7 +487,7 @@ def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date |
     Altmetric counts every post, including the journal's own X and Bluesky accounts, so nothing here compares
     promoted with unpromoted papers: the journal's own posts would decide the result.
     """
-    papers = _load_papers(conn, f, today)
+    papers = _load_papers(conn, f, today, respect_include_planned=False)
     platforms, active = _load_platforms(conn)
     per = {p.doi: platforms.get(p.doi) or _empty_platform() for p in papers}
     checked = [p for p in papers if per[p.doi]["checked"]]
@@ -521,6 +527,7 @@ def get_platforms(conn: sqlite3.Connection, f: DashboardFilter, *, today: date |
                 "category": p.category,
                 "online_date": p.online_date.isoformat() if p.online_date else None,
                 "wechat_status": p.wechat_status,
+                "wechat_blank": bool(p.wechat_status == "not_promoted" and not (p.wechat_raw or "").strip()),
                 "platforms": dict(sorted(per[p.doi]["platforms"].items(), key=lambda kv: -kv[1])),
                 "altmetric_score": per[p.doi]["altmetric_score"],
                 "altmetric_url": per[p.doi]["altmetric_url"],

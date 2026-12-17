@@ -224,7 +224,15 @@ Date,Impressions,Likes,Engagements,Bookmarks,Shares,New follows,Unfollows,Replie
 "Sun, Dec 13, 2026",200,2,6,0,0,1,0,0,0,0,1,0,0
 "Mon, Dec 14, 2026",9000,40,90,5,2,5,0,1,10,4,2,0,20
 """.encode("utf-8")
+    matching_content = """\
+Post id,Date,Post text,Post link,Impressions,Likes,Engagements,Bookmarks,Shares,New follows,Replies,Reposts,Profile visits,Detail expands,URL clicks,Hashtag clicks,Permalink clicks
+101,"Sat, Dec 12, 2026","Post A",https://x.com/The_InnovationJ/status/101,120,2,5,0,0,0,0,1,0,2,1,0,0
+102,"Sun, Dec 13, 2026","Post B",https://x.com/The_InnovationJ/status/102,180,3,7,0,0,0,0,1,0,3,1,0,0
+103,"Mon, Dec 14, 2026","Post C",https://x.com/The_InnovationJ/status/103,600,10,20,1,0,0,0,2,1,5,3,0,0
+104,"Mon, Dec 14, 2026","Post D",https://x.com/The_InnovationJ/status/104,3000,30,70,4,2,5,1,8,3,10,12,0,0
+""".encode("utf-8")
     import_x_file(skewed_overview, "overview.csv", db_path)
+    import_x_file(matching_content, "content.csv", db_path)
 
     with get_connection(db_path) as conn:
         dash = get_x_dashboard(conn, window="all")
@@ -234,12 +242,22 @@ Date,Impressions,Likes,Engagements,Bookmarks,Shares,New follows,Unfollows,Replie
     assert buckets["0"]["avg_impressions"] == 50.0
     assert buckets["0"]["median_per_post"] is None
     assert buckets["0"]["avg_per_post"] is None
+    assert buckets["0"]["sample_posts"] == 0
 
-    # "1-2" bucket has daily impressions [100, 200, 9000] and per-post [100, 200, 4500]
+    # "1-2" bucket has daily impressions [100, 200, 9000] and actual x_posts impressions [120, 180, 600, 3000]
     b12 = buckets["1-2"]
     assert b12["days"] == 3
+    assert b12["sample_posts"] == 4
     assert b12["median_impressions"] == 200.0
     assert b12["avg_impressions"] == 3100.0
-    assert b12["median_per_post"] == 200.0
-    assert b12["avg_per_post"] == 1600.0
+    assert b12["median_per_post"] == 390.0
+    assert b12["avg_per_post"] == 975.0
+
+    # Absent weekdays in a <7d slice must return None instead of 0.0
+    wd_map = {w["label"]: w for w in dash["weekday_stats"]}
+    assert wd_map["Mon"]["days"] == 1 and wd_map["Mon"]["median_impressions"] == 9000.0
+    assert wd_map["Tue"]["days"] == 0
+    assert wd_map["Tue"]["median_impressions"] is None
+    assert wd_map["Tue"]["median_eng_rate_pct"] is None
+    assert wd_map["Tue"]["avg_posts"] is None
 

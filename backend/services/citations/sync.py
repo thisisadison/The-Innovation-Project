@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import threading
@@ -469,7 +470,7 @@ def sync_core_impact_factor_citations(
     with get_connection(target_db) as conn:
         rows = conn.execute(
             """
-            SELECT p.journal_id, p.issue_year, p.category,
+            SELECT p.journal_code, p.issue_year, p.category,
                    COALESCE(pc.matched, 0) AS matched,
                    pc.openalex_id,
                    COALESCE(pc.cited_by_count, 0) AS cited_by_count,
@@ -480,20 +481,25 @@ def sync_core_impact_factor_citations(
             """
         ).fetchall()
         existing_cache = {
-            (int(r["journal_id"]), int(r["year"]))
-            for r in conn.execute("SELECT journal_id, year FROM impact_factor_core_cache").fetchall()
+            (str(r["journal_code"]), int(r["year"])): (
+                int(r["citable_items_cached"]) if r["citable_items_cached"] is not None else None
+            )
+            for r in conn.execute(
+                "SELECT journal_code, year, citable_items_cached FROM impact_factor_core_cache"
+            ).fetchall()
         }
 
     full_year, ytd_year = _detect_reference_years(rows)
-    by_journal: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    by_journal: dict[str, list[sqlite3.Row]] = defaultdict(list)
     for r in rows:
-        by_journal[int(r["journal_id"])].append(r)
+        by_journal[str(r["journal_code"])].append(r)
 
-    tasks: list[tuple[int, int, list[str], set[str]]] = []
-    upsert_rows: list[tuple[int, int, int, int, int]] = []
+    tasks: list[tuple[str, int, list[str], set[str]]] = []
+    upsert_rows: list[tuple[str, int, int, int, int, int]] = []
+    citable_counts: dict[tuple[str, int], int] = {}
     skipped_cached_pairs = 0
 
-    for jid, j_rows in by_journal.items():
+    for jcode, j_rows in by_journal.items():
         first_year = min(int(r["issue_year"]) for r in j_rows)
         by_year: dict[int, list[sqlite3.Row]] = defaultdict(list)
         for r in j_rows:
@@ -501,9 +507,16 @@ def sync_core_impact_factor_citations(
 
         for year in range(first_year + 1, ytd_year + 1):
             window_items = by_year.get(year - 1, []) + by_year.get(year - 2, [])
-            if not any(r["category"] in CITABLE_CATEGORIES for r in window_items):
+            citable_count = sum(1 for r in window_items if r["category"] in CITABLE_CATEGORIES)
+            if citable_count <= 0:
                 continue
-            if not force_all_years and year < full_year and (jid, year) in existing_cache:
+            citable_counts[(jcode, year)] = citable_count
+            if (
+                not force_all_years
+                and year < full_year
+                and (jcode, year) in existing_cache
+                and existing_cache[(jcode, year)] == citable_count
+            ):
                 skipped_cached_pairs += 1
                 continue
 
@@ -523,18 +536,18 @@ def sync_core_impact_factor_citations(
                     citable_short_ids.add(short_id)
 
             if not short_ids:
-                upsert_rows.append((jid, year, 0, 0, 0))
+                upsert_rows.append((jcode, year, 0, 0, 0, citable_count))
             else:
-                tasks.append((jid, year, short_ids, citable_short_ids))
+                tasks.append((jcode, year, short_ids, citable_short_ids))
 
     total_works_scanned = 0
     if tasks:
-        batch_jobs: list[tuple[int, int, list[str], set[str]]] = []
-        for jid, year, short_ids, citable_short_ids in tasks:
+        batch_jobs: list[tuple[str, int, list[str], set[str]]] = []
+        for jcode, year, short_ids, citable_short_ids in tasks:
             for i in range(0, len(short_ids), BATCH_SIZE):
-                batch_jobs.append((jid, year, short_ids[i : i + BATCH_SIZE], citable_short_ids))
+                batch_jobs.append((jcode, year, short_ids[i : i + BATCH_SIZE], citable_short_ids))
 
-        agg: dict[tuple[int, int], list[int]] = defaultdict(lambda: [0, 0, 0])
+        agg: dict[tuple[str, int], list[int]] = defaultdict(lambda: [0, 0, 0])
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futs = {
                 pool.submit(
@@ -544,32 +557,33 @@ def sync_core_impact_factor_citations(
                     yr,
                     api_key=key,
                     email=mailto,
-                ): (jid, yr)
-                for jid, yr, b_ids, citable_set in batch_jobs
+                ): (jcode, yr)
+                for jcode, yr, b_ids, citable_set in batch_jobs
             }
             for fut in as_completed(futs):
-                jid, yr = futs[fut]
+                jcode, yr = futs[fut]
                 c_all, c_cit, seen = fut.result()
-                acc = agg[(jid, yr)]
+                acc = agg[(jcode, yr)]
                 acc[0] += c_all
                 acc[1] += c_cit
                 acc[2] += seen
                 total_works_scanned += seen
 
-        for (jid, yr), (c_all, c_cit, seen) in agg.items():
-            upsert_rows.append((jid, yr, c_all, c_cit, seen))
+        for (jcode, yr), (c_all, c_cit, seen) in agg.items():
+            upsert_rows.append((jcode, yr, c_all, c_cit, seen, citable_counts.get((jcode, yr), 0)))
 
     if upsert_rows:
         with get_connection(target_db) as conn:
             conn.executemany(
                 """
                 INSERT INTO impact_factor_core_cache (
-                    journal_id, year, cites_all, cites_citable, citing_works_scanned, synced_at
-                ) VALUES (?, ?, ?, ?, ?, datetime('now'))
-                ON CONFLICT(journal_id, year) DO UPDATE SET
+                    journal_code, year, cites_all, cites_citable, citing_works_scanned, citable_items_cached, synced_at
+                ) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+                ON CONFLICT(journal_code, year) DO UPDATE SET
                     cites_all = excluded.cites_all,
                     cites_citable = excluded.cites_citable,
                     citing_works_scanned = excluded.citing_works_scanned,
+                    citable_items_cached = excluded.citable_items_cached,
                     synced_at = datetime('now')
                 """,
                 upsert_rows,
@@ -704,32 +718,41 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                         (processed, matched_total, run_id),
                     )
 
+        logger = logging.getLogger(__name__)
+        sub_errors: list[str] = []
         try:
             sync_weekly_paper_citations(db_path, api_key=api_key, email=email)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Weekly citing-works sync failed during citation run %s: %s", run_id, exc)
+            sub_errors.append(f"weekly_citations: {exc}")
 
         try:
             sync_core_impact_factor_citations(db_path, api_key=api_key, email=email)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("CWTS Core IF sync failed during citation run %s: %s", run_id, exc)
+            sub_errors.append(f"core_if: {exc}")
 
+        err_msg = "; ".join(sub_errors)[:500] if sub_errors else None
         with get_connection(db_path) as conn:
             conn.execute(
                 """
                 UPDATE citation_sync_runs
-                SET status = 'completed', processed_dois = ?, matched_dois = ?, finished_at = datetime('now')
+                SET status = 'completed', processed_dois = ?, matched_dois = ?,
+                    error_message = ?, finished_at = datetime('now')
                 WHERE id = ?
                 """,
-                (processed, matched_total, run_id),
+                (processed, matched_total, err_msg, run_id),
             )
-        return {
+        out_res: dict[str, Any] = {
             "run_id": run_id,
             "status": "completed",
             "total_dois": len(dois),
             "processed_dois": processed,
             "matched_dois": matched_total,
         }
+        if sub_errors:
+            out_res["warnings"] = sub_errors
+        return out_res
     except Exception as exc:
         with get_connection(db_path) as conn:
             conn.execute(

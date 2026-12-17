@@ -730,18 +730,202 @@ def test_cwts_core_impact_factor_sync_cache_and_early_window_guard(tmp_path: Pat
         assert forced_sync["skipped_cached_pairs"] == 0
         assert any(yr < 2025 for _, yr in calls)
 
+        with get_connection(db_path) as conn:
+            cached_if = get_estimated_impact_factors(conn)
+            assert cached_if["citation_scope"] == "cwts_core"
+            assert cached_if["core_synced_at"] is not None
+            xinn_c = next(j for j in cached_if["journals"] if j["short_code"] == "XINN")
+            tig_c = next(j for j in cached_if["journals"] if j["short_code"] == "TIG")
+            y2025_xinn = next(y for y in xinn_c["years"] if y["year"] == 2025)
+            assert y2025_xinn["citation_scope"] == "cwts_core"
+            # XINN 2025 window: W101 (Article) + W102 (Commentary) => c_all=25, c_cit=9, n_citable=1
+            assert y2025_xinn["citations"] == 25
+            assert y2025_xinn["citations_to_citable"] == 9
+            assert y2025_xinn["est_if"] == 25.0
+            assert y2025_xinn["est_if_citable_only"] == 9.0
+            assert xinn_c["change_pct"] is not None
+            assert tig_c["change_pct"] is None
+
+        # Safeguard: if a historical window's citable_items count changes (e.g. category edited), historical year auto-resyncs
+        with get_connection(db_path) as conn:
+            conn.execute("UPDATE publications SET category = 'Article' WHERE doi = '10.1016/j.xinn.2024.1'")
+        calls.clear()
+        auto_invalidated = sync_core_impact_factor_citations(db_path=db_path)
+        assert any(yr in (2024, 2025) for _, yr in calls)
+        assert auto_invalidated["updated_pairs"] >= 1
+
+    # Regression: wiping & re-inserting journals (shifting AUTOINCREMENT id) keeps CWTS Core cache intact via journal_code
     with get_connection(db_path) as conn:
-        cached_if = get_estimated_impact_factors(conn)
-        assert cached_if["citation_scope"] == "cwts_core"
-        assert cached_if["core_synced_at"] is not None
-        xinn_c = next(j for j in cached_if["journals"] if j["short_code"] == "XINN")
-        tig_c = next(j for j in cached_if["journals"] if j["short_code"] == "TIG")
-        y2025_xinn = next(y for y in xinn_c["years"] if y["year"] == 2025)
-        assert y2025_xinn["citation_scope"] == "cwts_core"
-        # XINN 2025 window: W101 (Article) + W102 (Commentary) => c_all=25, c_cit=9, n_citable=1
-        assert y2025_xinn["citations"] == 25
-        assert y2025_xinn["citations_to_citable"] == 9
-        assert y2025_xinn["est_if"] == 25.0
-        assert y2025_xinn["est_if_citable_only"] == 9.0
-        assert xinn_c["change_pct"] is not None
-        assert tig_c["change_pct"] is None
+        from backend.services.publications.repository import clear_publication_data
+
+        saved_pubs = [dict(r) for r in conn.execute("SELECT * FROM publications ORDER BY id").fetchall()]
+        clear_publication_data(conn)
+        new_xinn_id = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        new_tig_id = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation Geoscience', 'TIG', 2, 0, 2023)"
+        ).lastrowid
+        assert new_xinn_id > 2
+        for sp in saved_pubs:
+            jid_new = new_xinn_id if sp["journal_code"] == "XINN" else new_tig_id
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, doi_url, wechat_status
+                ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, 1, 0, ?, ?, ?, 'Original Research', ?, ?, 'promoted')
+                """,
+                (jid_new, sp["journal_name"], sp["journal_code"], sp["sheet_row"], sp["issue_date"], sp["issue_year"], sp["title"], sp["title"], sp["category"], sp["doi"], sp["doi_url"]),
+            )
+        after_reimport = get_estimated_impact_factors(conn)
+        assert after_reimport["citation_scope"] == "cwts_core"
+
+    # Regression: legacy journal_id-keyed cache migrates cleanly on init_db + specialty reviews count as citable
+    leg_db = tmp_path / "legacy_core_if.db"
+    with get_connection(leg_db) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE journals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, short_code TEXT NOT NULL,
+                display_order INTEGER NOT NULL DEFAULT 0, is_flagship INTEGER NOT NULL DEFAULT 0, launch_year INTEGER
+            );
+            INSERT INTO journals (id, name, short_code, display_order, is_flagship, launch_year) VALUES (9, 'The Innovation Reviews', 'TIRV', 12, 0, 2025);
+            CREATE TABLE impact_factor_core_cache (
+                journal_id INTEGER NOT NULL, year INTEGER NOT NULL,
+                cites_all INTEGER NOT NULL DEFAULT 0, cites_citable INTEGER NOT NULL DEFAULT 0,
+                citing_works_scanned INTEGER NOT NULL DEFAULT 0, synced_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (journal_id, year)
+            );
+            INSERT INTO impact_factor_core_cache (journal_id, year, cites_all, cites_citable) VALUES (9, 2026, 40, 40);
+            """
+        )
+    init_db(leg_db)
+    with get_connection(leg_db) as conn:
+        tirv_row = conn.execute("SELECT journal_code, year, cites_all FROM impact_factor_core_cache").fetchone()
+        assert dict(tirv_row) == {"journal_code": "TIRV", "year": 2026, "cites_all": 40}
+        # Specialty review subtypes (Express Review / Roadmap) count as citable items
+        for i, cat in enumerate(("Express Review", "Roadmap"), start=1):
+            doi = f"10.59717/j.xinn-rev.2025.{i}"
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (9, 'The Innovation Reviews', 'TIRV', ?, 1, 1, '2025-06-01', 2025, 6, 0, ?, ?, ?, 'Review & Synthesis', ?, 'promoted')
+                """,
+                (i, f"Rev {i}", f"Rev {i}", cat, doi),
+            )
+            conn.execute("INSERT INTO publication_citations (doi, matched, cited_by_count, counts_by_year_json) VALUES (?, 1, 20, '{\"2026\": 20}')", (doi,))
+        tirv_if = get_estimated_impact_factors(conn, ("TIRV",))
+        assert tirv_if["citation_scope"] == "cwts_core"
+        assert tirv_if["journals"][0]["years"][0]["citable_items"] == 2
+        assert tirv_if["journals"][0]["years"][0]["est_if"] == 20.0
+
+
+def test_internal_topics_12m_momentum_preserves_full_history_under_date_filter(tmp_path: Path) -> None:
+    """Narrowing month_from does not chop off prior-12m baseline and fabricate New Surge badges."""
+    from datetime import date, timedelta
+
+    from backend.services.citations.analytics import get_internal_hot_topics
+
+    db_path = tmp_path / "int_topics_date_filter.db"
+    init_db(db_path)
+    today = date.today()
+    cur_dt = (today - timedelta(days=45)).isoformat()
+    prev_dt = (today - timedelta(days=420)).isoformat()
+
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        # 2 recent papers + 2 prior-12m papers => full-history growth = 0.0%, NOT New Surge
+        samples = [
+            (1, cur_dt, int(cur_dt[:4]), int(cur_dt[5:7]), "10.1016/j.xinn.cur.1"),
+            (2, cur_dt, int(cur_dt[:4]), int(cur_dt[5:7]), "10.1016/j.xinn.cur.2"),
+            (3, prev_dt, int(prev_dt[:4]), int(prev_dt[5:7]), "10.1016/j.xinn.prev.1"),
+            (4, prev_dt, int(prev_dt[:4]), int(prev_dt[5:7]), "10.1016/j.xinn.prev.2"),
+        ]
+        for rnum, dt_s, yr, mo, doi in samples:
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 1, 1, ?, ?, ?, 0, ?, ?, 'Article', 'Original Research', ?, 'promoted')
+                """,
+                (jid, rnum, dt_s, yr, mo, f"Paper {rnum}", f"Paper {rnum}", doi),
+            )
+            conn.execute(
+                """
+                INSERT INTO publication_citations (
+                    doi, openalex_id, cited_by_count, counts_by_year_json,
+                    topic_id, topic_name, field_name, matched
+                ) VALUES (?, ?, 5, '{"2026": 5}', 'https://openalex.org/T_HIST', 'Stable Frontier', 'Chemistry', 1)
+                """,
+                (doi, f"https://openalex.org/W_H_{rnum}"),
+            )
+
+        narrowed = get_internal_hot_topics(conn, DashboardFilter(month_from=cur_dt[:7]))
+        t_row = narrowed["topics"][0]
+        assert t_row["papers"] == 2
+        assert t_row["recent_12m_papers"] == 2
+        assert t_row["prior_12m_papers"] == 2
+        assert t_row["growth_pct"] == 0.0
+        assert t_row["is_new_surge"] is False
+
+
+def test_uncited_mature_none_and_global_ytd_year_in_top_cited(tmp_path: Path) -> None:
+    """New journals (0 mature papers) return uncited_mature_pct=None, and searching older papers keeps catalog ytd_year."""
+    db_path = tmp_path / "mature_none.db"
+    init_db(db_path)
+
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation Insights', 'TIIS', 15, 0, 2026)"
+        ).lastrowid
+        # 2026 immature paper (1 cite in 2026) + older 2022 paper (50 cites in 2024, 0 in 2026)
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_status
+            ) VALUES (?, 'The Innovation Insights', 'TIIS', 1, 1, 1, '2026-06-01', 2026, 6, 0,
+                      'New 2026 Paper', 'New 2026 Paper', 'Article', 'Original Research', '10.59717/j.tiis.2026.1', 'promoted')
+            """,
+            (jid,),
+        )
+        conn.execute(
+            "INSERT INTO publication_citations (doi, openalex_id, cited_by_count, counts_by_year_json, matched) VALUES ('10.59717/j.tiis.2026.1', 'W_NEW', 1, '{\"2026\": 1}', 1)"
+        )
+
+        # TIIS overview alone has 0 mature papers => uncited_mature_pct is None
+        ov_new = get_citation_overview(conn, DashboardFilter(journals=("TIIS",)))
+        assert ov_new["kpis"]["mature_papers_count"] == 0
+        assert ov_new["kpis"]["uncited_mature_pct"] is None
+
+        # Add an older 2022 paper from another journal with 0 citations in 2026; searching it must still keep ytd_year=2026
+        jid2 = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        conn.execute(
+            """
+            INSERT INTO publications (
+                journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                issue_date, issue_year, issue_month, is_planned,
+                title_raw, title, category, macro_category, doi, wechat_status
+            ) VALUES (?, 'The Innovation', 'XINN', 1, 3, 1, '2022-01-01', 2022, 1, 0,
+                      'Legacy Resistance Paper', 'Legacy Resistance Paper', 'Article', 'Original Research', '10.1016/j.xinn.2022.999', 'promoted')
+            """,
+            (jid2,),
+        )
+        conn.execute(
+            "INSERT INTO publication_citations (doi, openalex_id, cited_by_count, counts_by_year_json, matched) VALUES ('10.1016/j.xinn.2022.999', 'W_OLD', 50, '{\"2024\": 50}', 1)"
+        )
+        top = get_top_cited_papers(conn, DashboardFilter(), q="Legacy Resistance")
+        assert top["years"]["ytd_year"] == 2026
+        assert top["items"][0]["cites_ytd_year"] == 0

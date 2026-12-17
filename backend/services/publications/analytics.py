@@ -407,7 +407,7 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
     where_sql, params = _build_where(f, "p")
     rows = conn.execute(
         f"""
-        SELECT p.journal_id, p.journal_name, p.journal_code, j.is_flagship,
+        SELECT p.id, p.journal_id, p.journal_name, p.journal_code, j.is_flagship,
                p.volume, p.issue, p.issue_year, p.issue_month, p.is_planned
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
@@ -415,6 +415,13 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
         """,
         params,
     ).fetchall()
+
+    vc_counts: dict[int, int] = {
+        r["publication_id"]: int(r["cnt"])
+        for r in conn.execute(
+            "SELECT publication_id, COUNT(DISTINCT collection_id) AS cnt FROM publication_collections WHERE publication_id IS NOT NULL GROUP BY publication_id"
+        ).fetchall()
+    }
 
     annual_buckets: dict[int, dict[str, Any]] = {}
     monthly_buckets: dict[str, dict[str, Any]] = {}
@@ -427,13 +434,15 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
         if yr is not None:
             b = annual_buckets.setdefault(
                 yr,
-                {"year": yr, "total": 0, "flagship": 0, "sister": 0, "journals": set(), "issues": set()},
+                {"year": yr, "total": 0, "flagship": 0, "sister": 0, "multi_vc": 0, "journals": set(), "issues": set()},
             )
             b["total"] += 1
             if r["is_flagship"]:
                 b["flagship"] += 1
             else:
                 b["sister"] += 1
+            if vc_counts.get(r["id"], 0) >= 2:
+                b["multi_vc"] += 1
             b["journals"].add(r["journal_id"])
             b["issues"].add((r["journal_id"], r["volume"], r["issue"]))
             seen_issues_by_j_yr[(r["journal_code"], yr)].add((r["volume"], r["issue"]))
@@ -465,6 +474,7 @@ def get_trends(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]:
                 "flagship": b["flagship"],
                 "sister": b["sister"],
                 "sister_share_pct": _pct(b["sister"], b["total"]),
+                "multi_collection_pct": _pct(b["multi_vc"], b["total"]),
                 "active_journals": len(b["journals"]),
                 "issues_count": issues_cnt,
                 "avg_per_issue": round(b["total"] / issues_cnt, 1) if issues_cnt else 0.0,
@@ -617,12 +627,14 @@ def get_collections(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, A
     vc_pub_ids: dict[int, set[int]] = defaultdict(set)
     pub_vc_ids: dict[int, set[int]] = defaultdict(set)
     heatmap_counts: dict[tuple[str, str], int] = Counter()
+    seen_pairs: set[tuple[int, int]] = set()
 
     for lnk in links:
         pid = lnk["publication_id"]
         cid = lnk["collection_id"]
-        if pid not in pub_map or cid not in vc_by_id:
+        if pid not in pub_map or cid not in vc_by_id or (cid, pid) in seen_pairs:
             continue
+        seen_pairs.add((cid, pid))
         vc_pub_ids[cid].add(pid)
         pub_vc_ids[pid].add(cid)
         heatmap_counts[(pub_map[pid]["journal_code"], vc_by_id[cid]["code"])] += 1
@@ -877,6 +889,7 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
         for r in rows
         if (
             r["wechat_status"] == "not_promoted"
+            and _is_wechat_blank(r)
             and not r["is_planned"]
             and r["issue_date"] is not None
             and cutoff_30d <= str(r["issue_date"])[:10] <= today_iso
@@ -891,6 +904,7 @@ def get_wechat_analytics(conn: sqlite3.Connection, f: DashboardFilter) -> dict[s
             "not_promoted": not_promoted,
             "marked_not_promoted": not_promoted - blank,
             "blank": blank,
+            "blank_published": sum(1 for r in rows if not r["is_planned"] and _is_wechat_blank(r)),
             "rate_pct": _pct(promoted, total),
             "recorded_rate_pct": _pct(promoted, total - blank),
             "median_lag_days": _median_or_none(lags),

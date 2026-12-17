@@ -279,12 +279,6 @@ def _get_topic_trend_lines(
             if len(chosen_ids) >= max_series:
                 break
 
-    if not chosen_ids:
-        for tid in by_topic:
-            chosen_ids.append(tid)
-            if len(chosen_ids) >= max_series:
-                break
-
     series = []
     for tid in chosen_ids:
         entry = by_topic[tid]
@@ -320,11 +314,21 @@ def get_cns_frontiers(
         r["time_window"]
         for r in conn.execute("SELECT DISTINCT time_window FROM cns_topics ORDER BY time_window ASC").fetchall()
     ]
-    fields = sorted({r["field_name"] for r in rows if r["field_name"]})
-
     j_key = (journal or "ALL").upper()
+    if j_key == "CELL":
+        journal_rows = [r for r in rows if r["cell_count"] > 0]
+    elif j_key == "NATURE":
+        journal_rows = [r for r in rows if r["nature_count"] > 0]
+    elif j_key == "SCIENCE":
+        journal_rows = [r for r in rows if r["science_count"] > 0]
+    else:
+        j_key = "ALL"
+        journal_rows = [r for r in rows if r["cns_recent_count"] > 0]
+
+    fields = sorted({r["field_name"] for r in journal_rows if r["field_name"]})
+
     filtered: list[dict[str, Any]] = []
-    for r in rows:
+    for r in journal_rows:
         if field and r["field_name"] != field:
             continue
         if j_key == "CELL":
@@ -335,11 +339,9 @@ def get_cns_frontiers(
             j_cnt = r["science_count"]
         else:
             j_cnt = r["cns_recent_count"]
-        if j_cnt <= 0:
-            continue
 
         x_cnt = r["xinn_count"]
-        g_pct = None if win == "3m" else r["growth_pct"]
+        g_pct = None if (win == "3m" or j_key != "ALL") else r["growth_pct"]
         signal = _classify_topic_coverage(x_cnt)
 
         if only_whitespace and signal != "gap":
@@ -367,8 +369,11 @@ def get_cns_frontiers(
         reverse=True,
     )
 
+    trend_lines = {"months": [], "series": []} if j_key != "ALL" else _get_topic_trend_lines(conn, "cns", filtered)
+
     return {
         "window": win,
+        "journal": j_key,
         "window_meta": _get_window_meta(conn, "topics", win),
         "available_windows": available_windows,
         "fields": fields,
@@ -379,7 +384,7 @@ def get_cns_frontiers(
             "fastest_topic": fastest[0]["topic_name"] if fastest else None,
             "fastest_growth_pct": fastest[0]["growth_pct"] if fastest else None,
         },
-        "trend_lines": _get_topic_trend_lines(conn, "cns", filtered),
+        "trend_lines": trend_lines,
         "topics": filtered,
     }
 
