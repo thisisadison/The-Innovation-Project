@@ -38,6 +38,12 @@ def get_job_queue() -> JobQueue:
     return get_default_queue()
 
 
+def resume_interrupted(db_path: Path) -> None:
+    """At startup: finish analyses a restart cut off. Without this they stay "running", and Rerun refuses them, until the
+    next upload happens to start the worker."""
+    get_default_queue().resume(db_path)
+
+
 def _apply_retention(settings: AIDetectionSettings, db_path: Path) -> None:
     if settings.retention_days > 0:
         storage.delete_files(repo.purge_text_older_than(settings.retention_days, db_path), settings.storage_dir)

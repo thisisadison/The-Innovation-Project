@@ -34,6 +34,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_db(settings.db_path)
     _auto_seed_default_workbook()
+    ai_detection.resume_interrupted(settings.db_path)
     yield
 
 
