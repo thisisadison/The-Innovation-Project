@@ -146,6 +146,60 @@ Each cell shows **caught as AI / exact type right**.
 
 Beyond the AI check, our system also scores by section, checks references, and keeps manuscripts on our own computer.
 
+## Future AI models
+
+The team asked whether rules or features of AI writing could keep catching models that come out later. We tested this by
+taking v1, which never saw today's models, and treating GPT-5/6, Claude 5.5, Gemini 3, Grok and DeepSeek as "future" models.
+
+**Rules on their own are weak.** Share of AI text caught when 5% of human passages are wrongly flagged:
+
+| Trained on older models only | Older models | New models | Claude |
+|---|---|---|---|
+| Rules only | 59% | 47% | 26% |
+| Neural network only (v1) | 84% | 64% | 39% |
+
+- Vocabulary clues expire: "delve"-type words and em dashes carry almost no signal for Claude. Structural habits last longer.
+- Variety of AI models improved the rules more than amount of data: 300 passages from 17 models beat 300 from one model (44%
+  against 30% caught), while 7,112 passages instead of 250 added only 7 points.
+
+**Rules added to the score: tested, not adopted.** On v1 they raised the share of Claude and Gemini 3 text caught by 4.9
+points (95% interval 2.8-6.8). On v2, which has already learned these habits, they gave almost nothing and cost elsewhere at
+the dashboard's cut-offs: GPT-6 90% -> 85%, Claude Sonnet 73% -> 72%, and one more human paper flagged in each test set. They
+stay as the reasons shown on flagged passages. (`scripts/ai_detection/fit_style.py`)
+
+**Reasons on newer models.** Words that AI tools overused and linking words have almost vanished from newer models' text (no
+measurable difference from human papers for Claude), so expect them mostly on text from older or open models. ", ...ing"
+clauses and "this/these + noun" are fading; varied vocabulary, long words and lists of three hold. The reason weights are
+fitted with text from older and newer models counting equally; on test passages this changed which reasons are shown very
+little, because a reason only appears when the passage really shows the pattern. For Claude the seven patterns explain only a
+small part of the detector's score, so its passages get a reason less often (66%, against 72% overall).
+
+**Checking a new model** (`scripts/ai_detection/model_watch.py check`): give it 50 or more passages by the model. It reports
+the share caught at the dashboard's cut-offs, the hardest known models, and the writing patterns the new model shows. Below
+80% it says "update needed". Claude Sonnet: 73% of 373 passages (68-77%), update needed.
+
+**Quick update: tested on Claude Sonnet, not adopted.** `model_watch.py update` teaches a copy of the detector a new model
+from a few hundred passages, in about 15 minutes of training, and never changes the current one. With 448 Sonnet passages,
+on passages kept apart, Sonnet rose from 72% to 82% caught with the known models unchanged (90%). On the full test sets with
+its own cut-offs it was not good enough to replace v2:
+
+| | v2 | Updated copy |
+|---|---|---|
+| Claude Sonnet caught (373) | 73% | 78% |
+| AI-polished biomedical passages caught (638) | 83% | 68% |
+| Human abstracts translated by AI, flagged (1,744) | 29% | 22% |
+| Human biomedical papers flagged (696) | 26 | 29 |
+
+Teaching it that human text translated by AI is human cost detection of AI-reworded and AI-polished text, because the two
+read alike. Catching AI-polished text matters more, so updates no longer do this: translated text is only measured, and it
+stays a known source of false flags.
+
+**What to do when a major model comes out** (or every three months):
+1. Collect 200-300 passages by it, ideally from a public dataset, and run `model_watch.py check`.
+2. If it says "update needed", run `update`. Passages from several new models at once work better than many from one.
+3. A candidate replaces the detector only if, on the full test sets with its own cut-offs, it catches the new model
+   clearly better without flagging more human papers or missing more of the known models.
+
 ## Known limits
 
 - Light AI editing is mostly missed, and newer Claude models are the hardest to catch.
@@ -155,7 +209,8 @@ Beyond the AI check, our system also scores by section, checks references, and k
 - Text under 150 words is less reliable, and only English is scored. Scanned PDFs need OCR first.
 - Very old AI text (GPT-3, 2020-22) is mostly missed: 14% caught.
 - Outside biomedicine, AI text was tested as abstracts and paragraphs, not as whole AI-written papers.
-- AI models keep changing. The detector should be tested again, and probably retrained, as new ones appear.
+- AI models keep changing. Check each major new model (see "Future AI models"); a quick update did not yet give a better
+  detector, so a full retraining with several new models may be needed.
 
 ## Licence
 
@@ -170,8 +225,8 @@ the same terms with credit given. The other linked sources are CC BY 4.0 (slop-d
 | Detection code | `backend/services/ai_detection/` |
 | Cut-offs | `backend/services/ai_detection/baselines/pmc-20261216.json` |
 | Dashboard tab | `frontend/js/ai-detection.js`, `frontend/css/ai-detection.css` |
-| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py`, `fit_reasons.py` |
-| Tests behind this page | `scripts/ai_detection/`: `eval_arxiv.py`, `eval_arxiv_papers.py`, `eval_type.py`, `eval_citations.py`, `run_stage6.py`, `compare_gptzero.py` |
+| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py`, `fit_reasons.py`, `model_watch.py` |
+| Tests behind this page | `scripts/ai_detection/`: `eval_arxiv.py`, `eval_arxiv_papers.py`, `eval_type.py`, `eval_citations.py`, `run_stage6.py`, `compare_gptzero.py`, `fit_style.py` |
 | Automatic tests | `pytest` |
 
 Training and test data exist only on the development laptop (`data/`, not in git).
