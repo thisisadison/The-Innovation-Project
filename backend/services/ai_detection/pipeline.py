@@ -21,6 +21,7 @@ from backend.services.ai_detection.detectors.ai_type import AiTypeClassifier, ge
 from backend.services.ai_detection.detectors.base import DetectorContext
 from backend.services.ai_detection.detectors.registry import get_detectors
 from backend.services.ai_detection.ingest import extract
+from backend.services.ai_detection.reasons import explain, load_weights
 from backend.services.ai_detection.scoring.aggregate import (
     BAND_ELEVATED,
     BAND_LOW,
@@ -277,6 +278,7 @@ def analyze_document(
         warnings.append(f"{non_english} section(s) not scored because they do not appear to be in English; "
                         "the detectors are trained on English text only.")
     type_version = _label_passages(out_sections, settings, warnings)
+    _explain_passages(out_sections, next((d.version for d in available if d.name == "encoder"), None))
     scored_sections = [s for s in out_sections if s["scored"]]
     scored_words_total = int(sum(all_weights))
     if not scored_sections:
@@ -324,6 +326,24 @@ def _label_passages(sections: list[dict[str, Any]], settings: AIDetectionSetting
     for c, _ in chunks:
         c["label"] = passage_label(c.get("band"), c.get("ai_type"))
     return version
+
+
+def _explain_passages(sections: list[dict[str, Any]], encoder_version: str | None) -> None:
+    """Reasons for the flagged passages, if weights were fitted for this detector. Never changes a score or a band."""
+    try:
+        weights = load_weights(encoder_version) if encoder_version else None
+        if weights is None:
+            return
+        for s in sections:
+            for c in s["chunks"]:
+                if c.get("band") in (None, BAND_LOW):
+                    continue
+                found = explain(s["text"][c["start_char"]:c["end_char"]], s["section_type"], weights)
+                for r in found:  # offsets into the section's text, like the passage's own
+                    r["spans"] = [[a + c["start_char"], b + c["start_char"]] for a, b in r["spans"]]
+                c["reasons"] = found
+    except Exception:  # the detection result stands without them
+        log.exception("reasons failed")
 
 
 def _check_citations(

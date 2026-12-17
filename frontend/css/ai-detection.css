@@ -206,6 +206,10 @@
 .aid-flags button > span:last-child { min-width: 0; }
 .aid-flags strong { display: block; color: var(--navy); }
 .aid-flags .aid-small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aid-why { list-style: none; margin: 5px 0 8px; padding: 0 10px 0 12px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.aid-why li + li { margin-top: 5px; }
+.aid-flags .aid-why strong { display: inline; }
+.aid-why q { display: block; color: var(--text-muted); font-style: italic; }
 .aid-flag-score { min-width: 34px; font-size: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .aid-flag-score.moderate { color: var(--amber); }
 .aid-flag-score.elevated { color: var(--rose); }

@@ -111,6 +111,12 @@
       aidMetaLine: (words, scored) => `${words} words, ${scored} of them scored`,
       aidFlagsTitle: "Passages to check",
       aidFlagsDesc: "Highest AI score first. Click one to jump to it.",
+      aidWhyNote: "The reasons are writing patterns the detector reacts to. They explain only part of the score, and people write this way too.",
+      aidWhyNone: "No single pattern stands out; flagged on overall style.",
+      aidWhyCount: (n, usual) => `${n} here, ${usual < 0.5 ? "rare" : `about ${Math.round(usual)}`} in human papers`,
+      aidWhyLetters: (v, usual) => `${v.toFixed(1)} letters on average, ${usual.toFixed(1)} in human papers`,
+      aidWhyVaried: (v, usual) => `${Math.round(v * 50)} of every 50 words differ, ${Math.round(usual * 50)} in human papers`,
+      aidWhy: { ai_words: "Words AI tools overuse", ing_clause: "Clauses added with \", ...ing\"", triads: "Lists of three", this_noun: "\"This\" or \"these\" plus a noun", long_words: "Long words", varied_words: "Little word repetition", linking: "Linking words" },
       aidFlagsNone: "No passage was flagged.",
       aidLegendPossible: "Possibly AI",
       aidLegendLikely: "Likely AI",
@@ -232,6 +238,12 @@
       aidMetaLine: (words, scored) => `共 ${words} 词，其中 ${scored} 词已评分`,
       aidFlagsTitle: "需核查的段落",
       aidFlagsDesc: "按 AI 得分从高到低排列。点击可跳转至该段落。",
+      aidWhyNote: "所列原因是检测器会作出反应的写作特征，只能解释部分得分，人工写作中也会出现。",
+      aidWhyNone: "没有特别突出的单一特征，根据整体文风标记。",
+      aidWhyCount: (n, usual) => `此处 ${n} 次，人工论文中${usual < 0.5 ? "少见" : `约 ${Math.round(usual)} 次`}`,
+      aidWhyLetters: (v, usual) => `平均 ${v.toFixed(1)} 个字母，人工论文为 ${usual.toFixed(1)} 个`,
+      aidWhyVaried: (v, usual) => `每 50 个词中有 ${Math.round(v * 50)} 个不重复，人工论文为 ${Math.round(usual * 50)} 个`,
+      aidWhy: { ai_words: "AI 工具偏爱的词语", ing_clause: "以“, ...ing”附加的从句", triads: "三项并列", this_noun: "“this / these”加名词", long_words: "长单词较多", varied_words: "用词重复少", linking: "连接词" },
       aidFlagsNone: "没有段落被标记。",
       aidLegendPossible: "可能为 AI",
       aidLegendLikely: "很可能为 AI",
@@ -641,6 +653,19 @@
     </div>`;
   }
 
+  // Why a passage was flagged. Nothing for results from before reasons existed (reasons: null).
+  function renderReasons(c, s) {
+    if (!c.reasons) return "";
+    if (!c.reasons.length) return `<p class="aid-why aid-muted">${esc(t("aidWhyNone"))}</p>`;
+    return `<ul class="aid-why">${c.reasons
+      .map((r) => {
+        const fact = t({ long_words: "aidWhyLetters", varied_words: "aidWhyVaried" }[r.key] || "aidWhyCount", r.value, r.usual);
+        const phrases = s.text ? [...new Set(r.spans.map(([from, to]) => s.text.slice(from, to).replace(/\s+/g, " ")))].slice(0, 3) : [];
+        return `<li><strong>${esc(t("aidWhy")[r.key] || r.key)}</strong>: ${esc(fact)}${phrases.length ? `<q>${phrases.map(esc).join("</q><q>")}</q>` : ""}</li>`;
+      })
+      .join("")}</ul>`;
+  }
+
   function renderFlags(a) {
     const flags = a.sections
       .flatMap((s) => (s.chunks || []).filter((c) => c.band && c.band !== "low").map((c) => ({ c, s })))
@@ -651,9 +676,9 @@
         ({ c, s }) => `<li><button type="button" data-target="aid-chunk-${c.id}">
           <span class="aid-flag-score ${c.band}">${c.ai_score ?? "—"}</span>
           <span><strong>${esc(labelText(c))}</strong><span class="aid-muted aid-small">${esc(s.heading || sectionName(s))} · ${esc(t("aidWords", fmtNum(c.word_count)))}</span></span>
-        </button></li>`,
+        </button>${renderReasons(c, s)}</li>`,
       )
-      .join("")}</ol>`;
+      .join("")}</ol>${flags.some(({ c }) => c.reasons?.length) ? `<p class="aid-note">${esc(t("aidWhyNote"))}</p>` : ""}`;
   }
 
   function renderDetail(a) {

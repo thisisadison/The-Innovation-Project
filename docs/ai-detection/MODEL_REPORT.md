@@ -21,7 +21,8 @@ Current version, December 2026. Setup on a new PC: [RUN_ON_COMPANY_PC.md](RUN_ON
 | 3. Cut-offs, `pmc-20261216` | Turn scores into Low, Moderate or Elevated, separately for each section type |
 | 4. Type model, `ai-type-sci-v1-modernbert` | Labels flagged passages AI-written, AI-polished or unclear. It cannot flag a passage itself |
 | 5. Reference check | Looks each reference up in CrossRef, OpenAlex and Semantic Scholar. It never changes the AI result |
-| 6. Dashboard tab | Upload one file or a batch, results list, report with passages to check, English and Chinese |
+| 6. Reasons | Lists up to 3 writing patterns behind each flagged passage, chosen from 7 the detector was shown to react to. They explain about a third of the score; 72% of flagged AI passages get one. They never change the result |
+| 7. Dashboard tab | Upload one file or a batch, results list, report with passages to check, English and Chinese |
 
 **From passages to a paper.** A section's score is the average of its passages, weighted by length. The paper takes the band of
 its highest section.
@@ -169,7 +170,7 @@ the same terms with credit given. The other linked sources are CC BY 4.0 (slop-d
 | Detection code | `backend/services/ai_detection/` |
 | Cut-offs | `backend/services/ai_detection/baselines/pmc-20261216.json` |
 | Dashboard tab | `frontend/js/ai-detection.js`, `frontend/css/ai-detection.css` |
-| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py` |
+| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py`, `fit_reasons.py` |
 | Tests behind this page | `scripts/ai_detection/`: `eval_arxiv.py`, `eval_arxiv_papers.py`, `eval_type.py`, `eval_citations.py`, `run_stage6.py`, `compare_gptzero.py` |
 | Automatic tests | `pytest` |
 

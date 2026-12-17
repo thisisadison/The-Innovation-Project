@@ -181,7 +181,7 @@ def test_database_from_before_these_columns_is_upgraded(env) -> None:  # noqa: F
         conn.execute("DROP INDEX idx_aid_analyses_batch")
         for table, columns in (("aid_analyses", ("batch", "verdict", "verdict_type", "flagged_chunks", "scored_chunks",
                                                  "flagged_share", "label_shares_json")),
-                               ("aid_chunks", ("label", "ai_type", "type_score", "ai_score")),
+                               ("aid_chunks", ("label", "ai_type", "type_score", "ai_score", "reasons_json")),
                                ("aid_sections", ("ai_score",))):
             for column in columns:
                 conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")

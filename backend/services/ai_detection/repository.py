@@ -126,7 +126,8 @@ def init_ai_detection_tables(conn: sqlite3.Connection) -> None:
         ("pending_refs_json", "TEXT"),  # references still to be looked up; NULL once checked
     ):
         _ensure_column(conn, "aid_analyses", column, decl)
-    for column, decl in (("label", "TEXT"), ("ai_type", "TEXT"), ("type_score", "REAL"), ("ai_score", "INTEGER")):
+    for column, decl in (("label", "TEXT"), ("ai_type", "TEXT"), ("type_score", "REAL"), ("ai_score", "INTEGER"),
+                         ("reasons_json", "TEXT")):  # NULL = no reasons available, [] = no pattern stands out
         _ensure_column(conn, "aid_chunks", column, decl)
     _ensure_column(conn, "aid_sections", "ai_score", "INTEGER")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_aid_analyses_batch ON aid_analyses(batch)")
@@ -226,8 +227,8 @@ def save_results(
                 """
                 INSERT INTO aid_chunks (analysis_id, section_id, position, start_char, end_char, word_count, scored,
                                         fused_score, band, detector_scores_json, features_json, label, ai_type,
-                                        type_score, ai_score)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        type_score, ai_score, reasons_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -235,6 +236,7 @@ def save_results(
                         int(ch["scored"]), ch.get("fused_score"), ch.get("band"),
                         json.dumps(ch.get("detector_scores", {})), json.dumps(ch.get("features", {})),
                         ch.get("label"), ch.get("ai_type"), ch.get("type_score"), ch.get("ai_score"),
+                        json.dumps(ch["reasons"]) if ch.get("reasons") is not None else None,
                     )
                     for ch in sec.get("chunks", [])
                 ],
@@ -353,7 +355,7 @@ def get_analysis_detail(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH)
         for s in conn.execute("SELECT * FROM aid_sections WHERE analysis_id = ? ORDER BY position", (analysis_id,)):
             sec = _decode(s, "detector_scores_json", "warnings_json")
             sec["chunks"] = [
-                _decode(c, "detector_scores_json", "features_json")
+                _decode(c, "detector_scores_json", "features_json", "reasons_json")
                 for c in conn.execute("SELECT * FROM aid_chunks WHERE section_id = ? ORDER BY position", (s["id"],))
             ]
             sections.append(sec)
