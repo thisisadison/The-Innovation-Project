@@ -165,7 +165,7 @@ the same terms with credit given. The other linked sources are CC BY 4.0 (slop-d
 
 | What | Where |
 |---|---|
-| Models (not in git, 575 MB each) | `models/ai-detector-sci-v2-modernbert/`, `models/ai-type-sci-v1-modernbert/` |
+| Models ([download](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2), 575 MB each) | `models/ai-detector-sci-v2-modernbert/`, `models/ai-type-sci-v1-modernbert/` |
 | Detection code | `backend/services/ai_detection/` |
 | Cut-offs | `backend/services/ai_detection/baselines/pmc-20261216.json` |
 | Dashboard tab | `frontend/js/ai-detection.js`, `frontend/css/ai-detection.css` |
