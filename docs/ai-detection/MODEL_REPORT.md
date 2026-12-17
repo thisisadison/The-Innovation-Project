@@ -1,6 +1,6 @@
 # AI Detection: what we built and how well it works
 
-Current version, December 2026. Setup on a new PC: [RUN_ON_COMPANY_PC.md](RUN_ON_COMPANY_PC.md).
+Current version, December 2026. Setup on a new PC: [README](../../README.md#setup-once).
 
 ## Summary
 

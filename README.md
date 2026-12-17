@@ -1,29 +1,44 @@
-# Innovation Dashboard
+# The Innovation Dashboard
 
-FastAPI backend and research automation toolkit for The Innovation dashboard.
+Editorial analytics for The Innovation journal family: publications, citations, research trends, promotion and AI
+detection. One FastAPI server serves the web page and the API, and keeps its data in one SQLite file.
 
-## Project Structure
+## Architecture
+
+![The Innovation Dashboard architecture](docs/architecture.svg)
+
+The red path is the daily refresh: while the server runs, the background jobs fetch new data from OpenAlex and save it
+in the database. Paths in the server box are under `backend/`. To change the picture, edit
+`docs/render_architecture_diagram.py` and run `python docs/render_architecture_diagram.py`.
+
+- **One server, one database.** The FastAPI app serves the web page and the `/api` endpoints at the same address and
+  stores everything in `data/innovation.db`. The page has no build step: edit a file in `frontend/` and refresh.
+- **The catalogue comes first.** The publications workbook is imported on the first start (from
+  `data/innovation_publications.xlsx`) and can be uploaded again from the page. Every other view builds on it.
+- **Outside data.** Citation counts, research topics and the Cell / Nature / Science comparison come from OpenAlex.
+  Promotion adds Crossref dates and Altmetric mentions. X figures come from X Analytics exports uploaded on the page.
+- **Background jobs.** While the server runs, it saves a citation snapshot once a day and refreshes the Cell / Nature /
+  Science and research topic data every 24 hours (`AUTO_SYNC_CNS_INTERVAL_HOURS`). Promotion data only refreshes when
+  someone clicks **Refresh Promotion Data**.
+- **AI Detection runs on this PC.** Manuscript text is scored by the two models in `models/` and isn't sent anywhere.
+  Only reference entries are looked up online.
+
+## Project structure
 
 ```text
 innovation-dashboard/
 ├── backend/
-│   ├── main.py                  # FastAPI app: mounts the routers and serves frontend/
+│   ├── main.py                  # FastAPI app: mounts the routers, serves frontend/, starts the background jobs
 │   ├── config.py                # Environment & path settings (.env)
 │   ├── db/database.py           # Shared SQLite connection (WAL mode) & init_db()
 │   ├── api/routers/             # health, dashboard, citations, cns, papers, promotion, x_analytics, i18n, ai_detection
 │   ├── schemas/                 # Pydantic request/response models
-│   └── services/                # One folder per feature
-│       ├── publications/        # Excel workbook import, editing, export, KPIs
-│       ├── citations/  cns/     # Citation sync, impact factor estimates, CNS benchmarks
-│       ├── promotion/  x_analytics/
-│       ├── papers/              # Open-access PDF downloader & verifier
-│       ├── i18n/                # UI translation
-│       └── ai_detection/        # AI Detection tab: text scoring and reference checks
+│   └── services/                # One folder per feature (see the diagram)
 ├── frontend/                    # Web UI (plain HTML, CSS and JavaScript; no build step)
 ├── scripts/
 │   ├── download_papers.py       # CLI for batch PDF downloading
 │   └── ai_detection/            # Training, calibration and evaluation of the detector
-├── docs/ai-detection/           # AI Detection: company PC guide, model report
+├── docs/                        # Architecture diagram and its script; AI Detection model report
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
@@ -32,15 +47,27 @@ innovation-dashboard/
 └── downloads/                   # Downloaded PDFs & Excel batches (gitignored)
 ```
 
-## One-time Setup
+## Setup (once)
+
+You need [Python 3.12](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/downloads). For AI
+Detection, also 8 GB of memory, about 5 GB of free disk space and about 1.5 GB to download. No graphics card is needed.
+
+**1. Get the code**
+
+```bash
+git clone https://github.com/thisisadison/The-Innovation-Project.git
+cd The-Innovation-Project
+```
+
+**2. Install the packages**
 
 macOS / Linux:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/playwright install chromium   # only for the paper downloader
-cp .env.example .env      # add your email + OpenAlex API key
+.venv/bin/pip install -r requirements-ai.txt     # only for AI Detection
+.venv/bin/playwright install chromium            # only for the paper downloader
 ```
 
 Windows (PowerShell):
@@ -48,11 +75,54 @@ Windows (PowerShell):
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m playwright install chromium   # only for the paper downloader
-copy .env.example .env    # add your email + OpenAlex API key
+.venv\Scripts\python.exe -m pip install -r requirements-ai.txt     # only for AI Detection
+.venv\Scripts\python.exe -m playwright install chromium            # only for the paper downloader
 ```
 
-## Running the Dashboard
+If the download is very slow, stop it with `Ctrl+C` and add `-i https://pypi.tuna.tsinghua.edu.cn/simple` to the
+`pip install` line to use the Tsinghua University mirror.
+
+**3. Settings**
+
+```bash
+cp .env.example .env          # Windows: copy .env.example .env
+```
+
+Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Platforms. Replace the
+sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
+
+**4. AI Detection models** (optional, 1.1 GB) from the
+[ai-models-v2 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2).
+
+macOS / Linux:
+
+```bash
+mkdir -p models
+curl -L -C - -o models/ai-detection-models.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v2/ai-detection-models.zip
+unzip models/ai-detection-models.zip -d models
+```
+
+Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force models
+curl.exe -L -C - -o models\ai-detection-models.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v2/ai-detection-models.zip
+Expand-Archive models\ai-detection-models.zip -DestinationPath models
+```
+
+If the download breaks off, run the `curl` line again: it continues where it stopped. You can also download the zip in a
+browser and put it in `models` yourself. Afterwards these two files must exist; the zip can then be deleted:
+
+```text
+models/ai-detector-sci-v2-modernbert/model.safetensors
+models/ai-type-sci-v1-modernbert/model.safetensors
+```
+
+Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
+
+## Run the dashboard
+
+**On your own computer** (restarts by itself when the code changes):
 
 ```bash
 .venv/bin/uvicorn backend.main:app --reload
@@ -60,29 +130,92 @@ copy .env.example .env    # add your email + OpenAlex API key
 
 On Windows: `.venv\Scripts\python.exe -m uvicorn backend.main:app --reload`
 
-Open `http://127.0.0.1:8000`. Interactive API docs are at `http://127.0.0.1:8000/docs`.
+Open <http://127.0.0.1:8000>. The API docs are at <http://127.0.0.1:8000/docs>.
 
-## AI Detection (optional)
+**On the company PC, for the whole office:**
 
-The AI Detection tab checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and looks
-up its references. It needs `requirements-ai.txt` and two models, downloaded from the
-[ai-models-v2 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2). Without them the rest of
-the dashboard works as usual, and results in this tab are provisional.
+```powershell
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```
 
-- **[Running it on the company PC](docs/ai-detection/RUN_ON_COMPANY_PC.md)**: setup, daily use, problems
-- [Model report](docs/ai-detection/MODEL_REPORT.md): what we built and used, results, comparison with GPTZero
+- On that PC, open <http://localhost:8000>. Other computers on the office network open `http://<that PC's IP address>:8000`
+  (`ipconfig` shows the address). They only need a browser; the AI models run on that PC.
+- To let only that PC open the dashboard, leave out `--host 0.0.0.0`.
+- Keep the PowerShell window open. `Ctrl+C` in it stops the dashboard.
 
-Results are for triage, never proof. The models are for **non-commercial use only** (licence of part of the training data).
+## Update
 
-## Running Tests
+```bash
+git pull
+.venv/bin/pip install -r requirements.txt -r requirements-ai.txt
+```
+
+On Windows: `.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ai.txt`
+
+Then **stop and start the dashboard again**. Without `--reload`, a running dashboard keeps the old code until it is
+restarted, and new features show up empty. Download the AI models again only if there is a newer release.
+
+## AI Detection
+
+The AI Detection tab checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and
+checks that its references exist. It needs `requirements-ai.txt` and the models from setup step 4.
+
+**Check it's ready:** open **AI Detection**. The line under the "Check for AI" button must say
+**Detector ready · calibrated pmc-20261216**.
+
+**Use it**
+
+1. Paste text, or drop one or more `.pdf`, `.tex` or `.txt` files. When pasting, include the section heading (for
+   example "Methods"): without it fewer AI passages are caught.
+2. Click **Check for AI**. A paper usually takes 5 to 20 seconds; the first one after a start takes longer. References
+   are looked up afterwards and can take a few minutes.
+3. Read the passages listed under "Passages to check".
+
+**A result is a reason to look closer, never proof. Don't reject a paper on the score alone.** Human papers are
+sometimes flagged and light AI editing is often missed; the test results are in the
+[model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored. The models are for **non-commercial use
+only** (licence of part of the training data).
+
+**Confidential manuscripts**
+
+- **There is no login. Everyone who can open the dashboard can read every manuscript uploaded to this tab**, with its
+  text and results. Don't upload confidential manuscripts while the dashboard is open to people who may not see them.
+- Scoring runs on this PC. Manuscript text isn't sent to any outside service.
+- Reference entries (authors, title, DOI) are sent to Crossref, OpenAlex and Semantic Scholar to check that they exist.
+  To stop that, put `AI_CITATION_LOOKUPS=0` in `.env` and restart.
+- Uploaded files and results stay in the `data` folder; the page has no delete button. With `AI_RETENTION_DAYS=30` in
+  `.env`, files and text older than 30 days are deleted when the next manuscript is uploaded; scores are kept.
+
+After an update, older results are marked **Outdated**; click **Re-run** to check them with the current version.
+
+**If something goes wrong**
+
+| What you see | What to do |
+|---|---|
+| "Not calibrated: results are provisional" | Hover over the line to see why. Usually `ai-detector-sci-v2-modernbert` is missing from `models` or is one folder too deep. Fix it and restart |
+| "cannot tell AI-written from AI-polished" | The same for `ai-type-sci-v1-modernbert` |
+| `py` is not recognised | Install Python 3.12 from python.org, then open a new PowerShell window |
+| Port 8000 is already in use | Use another port: `--port 8010`, then open <http://localhost:8010> |
+| "the PDF may be scanned images" | The PDF has no readable text. Run OCR on it first |
+| Many references "Unverified" | The lookup sites may be blocked or busy. The AI result isn't affected |
+| "calibrated" shows an older version than pmc-20261216 | Only happens with a database copied from another PC. Stop the dashboard, run the command below, start it again |
+
+```powershell
+.venv\Scripts\python.exe -c "from backend.services.ai_detection import pipeline, repository; repository.save_baseline(pipeline.packaged_baseline().rows)"
+```
+
+How the detector was built, its accuracy and its limits: [docs/ai-detection/MODEL_REPORT.md](docs/ai-detection/MODEL_REPORT.md).
+
+## Running tests
 
 ```bash
 .venv/bin/pytest          # Windows: .venv\Scripts\python.exe -m pytest
 ```
 
-## Paper PDF Downloader CLI
+## Paper PDF downloader CLI
 
-Takes a spreadsheet of DOIs, finds a free/open-access PDF for each paper, **verifies the PDF matches the paper**, and records everything in `data/innovation.db` and an updated Excel export.
+Takes a spreadsheet of DOIs, finds a free/open-access PDF for each paper, **verifies the PDF matches the paper**, and
+records everything in `data/innovation.db` and an updated Excel export.
 
 | What | Command |
 |---|---|
@@ -94,7 +227,7 @@ Takes a spreadsheet of DOIs, finds a free/open-access PDF for each paper, **veri
 | Download the rest by hand, guided | `.venv/bin/python scripts/download_papers.py assist --excel "downloads/paper1/Copy of paper1.xlsx"` |
 | Rebuild the Excel from the database | `.venv/bin/python scripts/download_papers.py export --excel "downloads/paper1/Copy of paper1.xlsx"` |
 
-### PDF Verification (`pdf_check` column)
+### PDF verification (`pdf_check` column)
 
 | Verdict | Meaning | Action |
 |---|---|---|

@@ -7,7 +7,7 @@
 #
 # Model weights:
 #   Our own two models (~0.6 GB each), not in git. Download: https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2
-#   Setup steps: docs/ai-detection/RUN_ON_COMPANY_PC.md
+#   Setup steps: README.md (Setup, step 4)
 #   encoder: models/ai-detector-sci-v2-modernbert/. Without it the encoder is unavailable and results are provisional.
 #   type:    models/ai-type-sci-v1-modernbert/. Without it flagged passages are not labelled AI-written or AI-polished.
 #   Binoculars (off by default): Qwen/Qwen2.5-0.5B + Qwen/Qwen2.5-0.5B-Instruct (~1 GB each), downloaded from
