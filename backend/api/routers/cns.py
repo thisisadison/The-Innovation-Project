@@ -36,8 +36,8 @@ def cns_sync(db_path: Path = Depends(get_db_path)) -> dict[str, Any]:
 
 @router.get("/head-to-head")
 def cns_head_to_head(
-    year_from: int = Query(default=2020, ge=2020, le=2026),
-    year_to: int = Query(default=2026, ge=2020, le=2026),
+    year_from: int = Query(default=2020, ge=2020, le=2100),
+    year_to: int | None = Query(default=None, ge=2020, le=2100),
     competitors: str = Query(default="CELL,NATURE,SCIENCE"),
     db_path: Path = Depends(get_db_path),
 ) -> dict[str, Any]:
@@ -73,7 +73,7 @@ def cns_frontiers(
 def cns_top_papers(
     window: str = Query(default="3y"),
     journal: str = Query(default="ALL"),
-    year: int | None = Query(default=None, ge=2020, le=2026),
+    year: int | None = Query(default=None, ge=2020, le=2100),
     field: str | None = Query(default=None),
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),

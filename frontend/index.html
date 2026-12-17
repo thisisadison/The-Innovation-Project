@@ -439,7 +439,7 @@
               <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
               <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
               <button type="button" class="seg-btn active" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
-              <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3y">3-Year (2024–26)</button>
+              <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3y">Last 3 Years</button>
             </div>
             <span class="filter-divider"></span>
             <label class="filter-field">
@@ -1477,7 +1477,7 @@
           <div class="card card-elevated">
             <div class="card-header">
               <div>
-                <h2 class="card-title" id="cns-fr-topics-title" data-i18n="cardCnsTopicsTitle">Top 15 Cell / Nature / Science Research Frontiers (2024–2026)</h2>
+                <h2 class="card-title" id="cns-fr-topics-title" data-i18n="cardCnsTopicsTitle">Top 15 Cell / Nature / Science Research Frontiers (Last 3 Years)</h2>
                 <p class="card-desc" id="cns-fr-topics-desc" data-i18n="cardCnsTopicsDesc">Where Cell, Nature, and Science are publishing the most peer-reviewed papers right now</p>
               </div>
             </div>
@@ -1507,8 +1507,8 @@
                   <tr>
                     <th data-i18n="thTopic">Research Topic</th>
                     <th data-i18n="cnsFilterField">Field</th>
-                    <th class="num" id="cns-fr-th-recent" data-i18n="thCnsRecent">CNS (2024–26)</th>
-                    <th class="num" id="cns-fr-th-growth" data-i18n="thCnsGrowth">Growth vs 21–23</th>
+                    <th class="num" id="cns-fr-th-recent" data-i18n="thCnsRecent">CNS (Last 3y)</th>
+                    <th class="num" id="cns-fr-th-growth" data-i18n="thCnsGrowth">Growth vs Prior 3y</th>
                     <th class="num" id="cns-fr-th-split">Cell / Nature / Science</th>
                     <th class="num" id="cns-fr-th-cov" data-i18n="thXinnCov">The Innovation</th>
                     <th data-i18n="thSignal">Editorial Signal</th>
@@ -1534,7 +1534,7 @@
                   <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
                   <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
                   <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
-                  <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3yShort">2024–2026</button>
+                  <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3yShort">Last 3 Years</button>
                 </div>
                 <div class="explorer-meta" id="cns-paper-count-label">—</div>
               </div>
@@ -2075,6 +2075,10 @@
         <button class="icon-btn" id="btn-close-upload" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
+        <div class="upload-warning-box" role="alert">
+          <strong data-i18n="uploadWarnTitle">Replaces the entire catalog</strong>
+          <p data-i18n="uploadWarnBody">Importing a workbook clears and reloads all publications from the Excel file. Any papers added, edited, or deleted inside the dashboard will be overwritten.</p>
+        </div>
         <label class="dropzone" id="upload-dropzone">
           <input type="file" id="upload-file-input" accept=".xlsx" hidden />
           <div class="dropzone-icon">
@@ -2087,6 +2091,10 @@
           <div class="dropzone-title" data-i18n="dropzoneTitle">Click to choose an Excel .xlsx file or drag &amp; drop here</div>
           <div class="dropzone-sub" data-i18n="dropzoneSub">Expects the 16-sheet Innovation master workbook (Virtual Collection + journal sheets)</div>
           <div class="dropzone-filename" id="upload-selected-name"></div>
+        </label>
+        <label class="upload-confirm-row" for="upload-confirm-overwrite">
+          <input type="checkbox" id="upload-confirm-overwrite" />
+          <span data-i18n="uploadWarnConfirm">I understand that uploading will overwrite any edits made in the dashboard</span>
         </label>
         <div class="upload-status" id="upload-status" hidden></div>
       </div>

@@ -72,13 +72,20 @@ def get_cns_head_to_head(
     conn: sqlite3.Connection,
     *,
     year_from: int = 2020,
-    year_to: int = 2026,
+    year_to: int | None = None,
     competitors: tuple[str, ...] = ("CELL", "NATURE", "SCIENCE"),
 ) -> dict[str, Any]:
     status = get_cns_status(conn)
     selected_codes = ["XINN", *[c for c in competitors if c in {"CELL", "NATURE", "SCIENCE"}]]
     if len(selected_codes) == 1:
         selected_codes = ["XINN", "CELL", "NATURE", "SCIENCE"]
+
+    available_years = [
+        int(r["year"])
+        for r in conn.execute("SELECT DISTINCT year FROM cns_annual_metrics ORDER BY year ASC").fetchall()
+    ]
+    fallback_year = max(available_years) if available_years else datetime.now(timezone.utc).date().year
+    effective_year_to = year_to if year_to is not None else fallback_year
 
     placeholders = ",".join("?" for _ in selected_codes)
     journals = [
@@ -96,12 +103,12 @@ def get_cns_head_to_head(
             WHERE journal_code IN ({placeholders}) AND year >= ? AND year <= ?
             ORDER BY year ASC
             """,
-            [*selected_codes, year_from, year_to],
+            [*selected_codes, year_from, effective_year_to],
         ).fetchall()
     ]
 
     all_years = sorted({r["year"] for r in annual_rows})
-    ytd_year = max((r["year"] for r in annual_rows if r["is_ytd"] == 1), default=2026)
+    ytd_year = max((r["year"] for r in annual_rows if r["is_ytd"] == 1), default=fallback_year)
     # Mature cohorts (excluding brand-new YTD year) for fair 50+/100+ milestone rates
     mature_years = [y for y in all_years if y < ytd_year] or all_years
 
@@ -201,6 +208,8 @@ def get_cns_head_to_head(
         "has_data": status["has_data"],
         "status": status,
         "years": all_years,
+        "available_years": available_years,
+        "ytd_year": ytd_year,
         "mature_years": mature_years,
         "mature_span": mature_span,
         "kpis": {
@@ -476,6 +485,13 @@ def get_cns_top_papers(
             }
         )
 
+    ytd_row = conn.execute("SELECT MAX(year) AS yr FROM cns_annual_metrics WHERE is_ytd = 1").fetchone()
+    ytd_year = (
+        int(ytd_row["yr"])
+        if (ytd_row and ytd_row["yr"] is not None)
+        else (max(years) if years else datetime.now(timezone.utc).date().year)
+    )
+
     pages = max(1, (total + page_size - 1) // page_size) if total else 1
     return {
         "window": win,
@@ -487,6 +503,7 @@ def get_cns_top_papers(
         "pages": pages,
         "fields": fields,
         "years": years,
+        "ytd_year": ytd_year,
         "items": items,
     }
 

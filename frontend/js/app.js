@@ -188,7 +188,7 @@
     cnsRightMode: "collab",
     cnsH2hFilters: {
       yearFrom: "2020",
-      yearTo: "2026",
+      yearTo: "",
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
     trendPreprintsFilters: {
@@ -397,7 +397,8 @@
     if (CNS_VIEWS.has(state.activeView)) {
       const comps = (state.cnsH2hFilters?.competitors || []).join(", ");
       if (state.activeView === "cns-h2h") {
-        return `Cell · Nature · Science · ${state.cnsH2hFilters.yearFrom}–${state.cnsH2hFilters.yearTo} · The Innovation vs ${comps}`;
+        const yEnd = state.cnsH2hFilters.yearTo || state.cnsH2hData?.ytd_year || new Date().getFullYear();
+        return `Cell · Nature · Science · ${state.cnsH2hFilters.yearFrom}–${yEnd} · The Innovation vs ${comps}`;
       }
       if (state.activeView === "trend-preprints") {
         const win = state.trendPreprintsFilters?.window || "30d";
@@ -1612,13 +1613,19 @@
     const fileInput = $("#upload-file-input");
     const dropzone = $("#upload-dropzone");
     const submitBtn = $("#btn-submit-upload");
+    const confirmCheck = $("#upload-confirm-overwrite");
     const nameEl = $("#upload-selected-name");
     const statusEl = $("#upload-status");
     let chosenFile = null;
 
+    const updateSubmitState = () => {
+      submitBtn.disabled = !(chosenFile && confirmCheck.checked);
+    };
+
     const resetModal = () => {
       chosenFile = null;
       fileInput.value = "";
+      confirmCheck.checked = false;
       nameEl.textContent = "";
       submitBtn.disabled = true;
       submitBtn.textContent = t("btnImport");
@@ -1636,9 +1643,11 @@
       }
       chosenFile = file;
       nameEl.textContent = t("selectedFile", file.name, (file.size / 1024 / 1024).toFixed(2));
-      submitBtn.disabled = false;
+      updateSubmitState();
       statusEl.hidden = true;
     };
+
+    confirmCheck.addEventListener("change", updateSubmitState);
 
     $("#btn-open-upload").addEventListener("click", () => {
       resetModal();
@@ -1663,7 +1672,7 @@
     });
 
     submitBtn.addEventListener("click", async () => {
-      if (!chosenFile) return;
+      if (!chosenFile || !confirmCheck.checked) return;
       submitBtn.disabled = true;
       submitBtn.textContent = t("btnImporting");
       statusEl.hidden = true;
@@ -2508,7 +2517,7 @@
       (data.fields || []).map((f) => `<option value="${esc(f)}">${esc(window.I18N.dyn(f))}</option>`).join("");
     fSel.value = curF;
 
-    const ytdYr = data.years?.ytd_year || 2026;
+    const ytdYr = data.years?.ytd_year || new Date().getFullYear();
     const s = data.summary || {};
     const totalTopics = data.total ?? (s.total_topics || 0);
     const curPage = data.page || 1;
@@ -3319,7 +3328,7 @@
   function renderCitByJournalChart(data) {
     const isYtd = state.citJournalMode === "ytd";
     const field = isYtd ? "cites_ytd" : "total_citations";
-    const ytdYr = data.ref_years?.ytd_year || 2026;
+    const ytdYr = data.ref_years?.ytd_year || new Date().getFullYear();
     const rows = [...(data.journals_scorecard || [])].sort((a, b) => (a[field] || 0) - (b[field] || 0));
 
     getChart("chart-cit-by-journal").setOption({
@@ -3404,7 +3413,7 @@
         const uncitedHtml =
           j.uncited_mature_pct !== null
             ? fmtPct(j.uncited_mature_pct)
-            : `<span class="tag">${esc(t("badgeNewJournal", j.launch_year || 2026))}</span>`;
+            : `<span class="tag">${esc(t("badgeNewJournal", j.launch_year || new Date().getFullYear()))}</span>`;
         const intlHtml =
           j.international_reach_pct !== null
             ? `<div class="mini-bar-cell"><span>${fmtPct(j.international_reach_pct)}</span><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${j.international_reach_pct}%;background:#0D9488"></span></span></div>`
@@ -3562,7 +3571,7 @@
     p.set("page_size", String(state.citPaperState.pageSize));
 
     const data = await apiGet(isSpikes ? "/api/citations/spikes" : "/api/citations/top-papers", p);
-    const ytdYr = data.years?.ytd_year || 2026;
+    const ytdYr = data.years?.ytd_year || new Date().getFullYear();
     const isCitingLive = isSpikes && data.mode === "citing_works";
     const isUninitialized = isSpikes && data.mode === "uninitialized";
     const period = data.period || {};
@@ -4766,12 +4775,29 @@
   async function loadCnsH2hPanel() {
     const p = new URLSearchParams({
       year_from: state.cnsH2hFilters.yearFrom,
-      year_to: state.cnsH2hFilters.yearTo,
       competitors: state.cnsH2hFilters.competitors.join(","),
     });
+    if (state.cnsH2hFilters.yearTo) p.set("year_to", state.cnsH2hFilters.yearTo);
     const data = await apiGet("/api/cns/head-to-head", p);
     state.cnsH2hData = data;
     if (data.status) renderCnsSyncStatus(data.status);
+
+    const availYears = data.available_years || data.years || [];
+    if (availYears.length) {
+      const fromSel = $("#cns-year-from");
+      const toSel = $("#cns-year-to");
+      const availStrs = availYears.map(String);
+      if (!availStrs.includes(String(state.cnsH2hFilters.yearFrom))) {
+        state.cnsH2hFilters.yearFrom = availStrs[0];
+      }
+      if (!state.cnsH2hFilters.yearTo || !availStrs.includes(String(state.cnsH2hFilters.yearTo))) {
+        state.cnsH2hFilters.yearTo = availStrs[availStrs.length - 1];
+      }
+      fromSel.innerHTML = availStrs.map((y) => `<option value="${y}">${y}</option>`).join("");
+      toSel.innerHTML = availStrs.map((y) => `<option value="${y}">${y}</option>`).join("");
+      fromSel.value = String(state.cnsH2hFilters.yearFrom);
+      toSel.value = String(state.cnsH2hFilters.yearTo);
+    }
 
     $("#cns-empty-banner").hidden = data.has_data;
     const k = data.kpis;
@@ -4961,6 +4987,15 @@
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
 
+    const curYr = new Date().getFullYear();
+    const meta3y = activeWin === "3y" ? data.window_meta : null;
+    const span3y = meta3y?.period_start && meta3y?.period_end
+      ? `${meta3y.period_start.slice(0, 4)}–${meta3y.period_end.slice(0, 4)}`
+      : `${curYr - 2}–${curYr}`;
+    const btnFr3y = $("#cns-fr-window-toggle [data-window='3y']");
+    if (btnFr3y && meta3y?.period_start && meta3y?.period_end) {
+      btnFr3y.textContent = isZh ? `3 年 (${span3y})` : `3-Year (${span3y})`;
+    }
     const frCfgMap = {
       "3m": {
         title: "cardCnsTopicsTitle3m",
@@ -4997,7 +5032,7 @@
         tableDesc: "cardCnsTopicsTableDesc",
         thRecent: "thCnsRecent",
         thGrowth: "thCnsGrowth",
-        tag: "2024–2026",
+        tag: span3y,
         totalSub: "kpiFrTotalSub",
         fastestSub: "kpiFrFastestSub",
         axis: "axisCnsRecent",
@@ -5618,10 +5653,11 @@
     fSel.value = curF;
 
     const meta = data.window_meta;
+    const ytdYr = data.ytd_year || new Date().getFullYear();
     const spanLabel = meta?.period_start && meta?.period_end
       ? `${meta.period_start} – ${meta.period_end}`
-      : (win === "3y" ? "2024–2026" : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`));
-    $("#th-cns-paper-ytd").textContent = t("thYtdCites", 2026);
+      : (win === "3y" ? `${ytdYr - 2}–${ytdYr}` : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`));
+    $("#th-cns-paper-ytd").textContent = t("thYtdCites", ytdYr);
     $("#cns-paper-count-label").textContent = t("cnsShowingWindow", data.items.length, fmtNum(data.total), spanLabel);
     $("#cns-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
     $("#cns-paper-prev").disabled = data.page <= 1;

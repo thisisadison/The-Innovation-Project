@@ -66,8 +66,19 @@ PREPRINT_SOURCES: list[dict[str, str]] = [
     {"code": "MEDRXIV", "name": "medRxiv", "source_id": "S3005729997"},
     {"code": "CHEMRXIV", "name": "ChemRxiv", "source_id": "S4393918830"},
 ]
-YEARS_RANGE = list(range(2020, 2027))
-YTD_YEAR = 2026
+START_YEAR = 2020
+
+
+def get_current_ytd_year(ref_date: date | None = None) -> int:
+    return (ref_date or datetime.now(timezone.utc).date()).year
+
+
+def get_years_range(ref_date: date | None = None) -> list[int]:
+    return list(range(START_YEAR, get_current_ytd_year(ref_date) + 1))
+
+
+YTD_YEAR = get_current_ytd_year()
+YEARS_RANGE = get_years_range()
 
 _CNS_SYNC_LOCK = threading.Lock()
 _ACTIVE_CNS_RUN_ID: int | None = None
@@ -142,10 +153,18 @@ def _fetch_source_meta(src: dict[str, Any], *, api_key: str | None, email: str |
     }
 
 
-def _fetch_journal_exact_census(src: dict[str, Any], *, api_key: str | None, email: str | None) -> dict[int, dict[str, Any]]:
+def _fetch_journal_exact_census(
+    src: dict[str, Any],
+    *,
+    ref_date: date | None = None,
+    api_key: str | None,
+    email: str | None,
+) -> dict[int, dict[str, Any]]:
     """Fetch 100% exact full-census annual counts (zero sampling!) via OpenAlex group_by."""
     sid = src["source_id"]
-    base_f = f"primary_location.source.id:{sid},publication_year:2020-{YTD_YEAR},{PEER_REVIEWED_FILTER}"
+    ytd_year = get_current_ytd_year(ref_date)
+    years_range = get_years_range(ref_date)
+    base_f = f"primary_location.source.id:{sid},publication_year:{START_YEAR}-{ytd_year},{PEER_REVIEWED_FILTER}"
 
     tot_data = _oa_get(OPENALEX_WORKS_URL, {"filter": base_f, "group_by": "publication_year"}, api_key=api_key, email=email)
     mc_data = _oa_get(
@@ -183,7 +202,7 @@ def _fetch_journal_exact_census(src: dict[str, Any], *, api_key: str | None, ema
     c100_map = _yr_map(c100_data)
 
     out: dict[int, dict[str, Any]] = {}
-    for yr in YEARS_RANGE:
+    for yr in years_range:
         total = tot_map.get(yr, 0)
         mc = mc_map.get(yr, 0)
         oa = oa_map.get(yr, 0)
@@ -219,13 +238,17 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
             "prior_start": prior_start.isoformat(),
             "prior_end": prior_end.isoformat(),
         }
+    y_end = today.year
+    y_start = y_end - 2
+    p_end = y_start - 1
+    p_start = p_end - 2
     specs["3y"] = {
-        "recent_filter": f"publication_year:2024-{YTD_YEAR}",
-        "prior_filter": "publication_year:2021-2023",
-        "period_start": "2024-01-01",
-        "period_end": f"{YTD_YEAR}-12-31",
-        "prior_start": "2021-01-01",
-        "prior_end": "2023-12-31",
+        "recent_filter": f"publication_year:{y_start}-{y_end}",
+        "prior_filter": f"publication_year:{p_start}-{p_end}",
+        "period_start": f"{y_start}-01-01",
+        "period_end": f"{y_end}-12-31",
+        "prior_start": f"{p_start}-01-01",
+        "prior_end": f"{p_end}-12-31",
     }
     return specs
 
@@ -240,10 +263,12 @@ def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
             "period_start": start_dt.isoformat(),
             "period_end": today.isoformat(),
         }
+    y_end = today.year
+    y_start = y_end - 2
     specs["3y"] = {
-        "date_filter": f"publication_year:2024-{YTD_YEAR}",
-        "period_start": "2024-01-01",
-        "period_end": f"{YTD_YEAR}-12-31",
+        "date_filter": f"publication_year:{y_start}-{y_end}",
+        "period_start": f"{y_start}-01-01",
+        "period_end": f"{y_end}-12-31",
     }
     return specs
 
@@ -817,10 +842,12 @@ def _fetch_cns_top_papers_for_source(
     *,
     window: str = "3y",
     date_filter: str | None = None,
+    ref_date: date | None = None,
     api_key: str | None,
     email: str | None,
 ) -> list[dict[str, Any]]:
-    span_filter = date_filter or f"publication_year:2024-{YTD_YEAR}"
+    ytd_year = get_current_ytd_year(ref_date)
+    span_filter = date_filter or f"publication_year:{ytd_year - 2}-{ytd_year}"
     sort_order = "publication_date:desc" if window in {"7d", "30d"} else "cited_by_count:desc"
     data = _oa_get(
         OPENALEX_WORKS_URL,
@@ -842,7 +869,7 @@ def _fetch_cns_top_papers_for_source(
         doi = _clean_doi(w.get("doi"))
         cites_ytd = 0
         for e in w.get("counts_by_year") or []:
-            if e.get("year") == YTD_YEAR:
+            if e.get("year") == ytd_year:
                 cites_ytd = int(e.get("cited_by_count") or 0)
                 break
         pt = w.get("primary_topic") or {}
@@ -889,16 +916,18 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
     global _ACTIVE_CNS_RUN_ID
     try:
         today = datetime.now(timezone.utc).date()
+        ytd_year = get_current_ytd_year(today)
+        years_range = get_years_range(today)
         _update_run_progress(db_path, run_id, "Fetching Cell, Nature, Science & Flagship metadata...", 15)
         with ThreadPoolExecutor(max_workers=4) as pool:
             meta_futs = [pool.submit(_fetch_source_meta, src, api_key=api_key, email=email) for src in BENCHMARK_SOURCES]
             journal_metas = [f.result() for f in meta_futs]
 
-        _update_run_progress(db_path, run_id, "Running exact full-census peer-reviewed counts (2020–2026)...", 40)
+        _update_run_progress(db_path, run_id, f"Running exact full-census peer-reviewed counts ({START_YEAR}–{ytd_year})...", 40)
         annual_counts: dict[str, dict[int, dict[str, Any]]] = {}
         with ThreadPoolExecutor(max_workers=4) as pool:
             cnt_futs = {
-                pool.submit(_fetch_journal_exact_census, src, api_key=api_key, email=email): src["code"]
+                pool.submit(_fetch_journal_exact_census, src, ref_date=today, api_key=api_key, email=email): src["code"]
                 for src in BENCHMARK_SOURCES
             }
             for fut in as_completed(cnt_futs):
@@ -943,7 +972,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "cns", cns_seed, api_key=api_key, email=email, ref_date=today
         )
 
-        _update_run_progress(db_path, run_id, "Pulling CNS papers (7d / 30d / 3m / 6m / 12m / 2024–2026)...", 92)
+        _update_run_progress(db_path, run_id, f"Pulling CNS papers (7d / 30d / 3m / 6m / 12m / {ytd_year - 2}–{ytd_year})...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
@@ -954,6 +983,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                     src,
                     window=win_code,
                     date_filter=spec["date_filter"],
+                    ref_date=today,
                     api_key=api_key,
                     email=email,
                 )
@@ -999,13 +1029,13 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             annual_rows = []
             for src in BENCHMARK_SOURCES:
                 code = src["code"]
-                for yr in YEARS_RANGE:
+                for yr in years_range:
                     cnts = annual_counts.get(code, {}).get(yr, {})
                     annual_rows.append(
                         {
                             "journal_code": code,
                             "year": yr,
-                            "is_ytd": 1 if yr == YTD_YEAR else 0,
+                            "is_ytd": 1 if yr == ytd_year else 0,
                             "peer_reviewed_count": cnts.get("peer_reviewed_count", 0),
                             "multi_country_count": cnts.get("multi_country_count", 0),
                             "multi_country_pct": cnts.get("multi_country_pct", 0.0),
