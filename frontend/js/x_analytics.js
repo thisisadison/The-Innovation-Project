@@ -72,7 +72,9 @@
       xAxisImpressions: "Impressions",
       xAxisEngRate: "Eng. Rate %",
       xAxisFollows: "Followers / Day",
-      xCadenceBucketFmt: (b, d) => (b === "0" ? `0 posts (${d}d)` : `${b} posts/d (${d}d)`),
+      xCadenceBucketFmt: (b) => b,
+      xCadenceTipHeader: (b, d) =>
+        b === "0" ? `0 posts (${d} ${d === 1 ? "day" : "days"})` : `${b} posts/day (${d} ${d === 1 ? "day" : "days"})`,
       xNoOverviewMsg: "Upload an X Analytics Overview CSV for daily & weekday trends",
 
       xCardPostsTitle: "X Post Explorer",
@@ -156,7 +158,8 @@
       xAxisImpressions: "曝光量",
       xAxisEngRate: "互动率 %",
       xAxisFollows: "每日关注变化",
-      xCadenceBucketFmt: (b, d) => (b === "0" ? `0 帖 (${d}天)` : `${b} 帖/天 (${d}天)`),
+      xCadenceBucketFmt: (b) => b,
+      xCadenceTipHeader: (b, d) => (b === "0" ? `0 帖（${d} 天）` : `${b} 帖/天（${d} 天）`),
       xNoOverviewMsg: "请上传 X Analytics Overview CSV 以查看每日趋势与星期分析",
 
       xCardPostsTitle: "X 单帖浏览与互动明细",
@@ -403,7 +406,7 @@
                 ? `${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_per_post)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_per_post)}</strong>${postsMeta}`
                 : "—";
               return [
-                `<div style="font-weight:600;margin-bottom:4px">${esc(first.axisValue)}</div>`,
+                `<div style="font-weight:600;margin-bottom:4px">${esc(t("xCadenceTipHeader", r.bucket, r.days))}</div>`,
                 `<div>${esc(t("xTipDaily"))}: ${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_impressions)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_impressions)}</strong></div>`,
                 `<div>${esc(t("xTipPerPost"))}: ${perPostLine}</div>`,
               ].join("");
@@ -412,7 +415,7 @@
           legend: { bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
           toolbox: K().toolboxSave(`x_posting_cadence_${st.cadenceStat}`),
           graphic: [],
-          grid: { top: 32, left: 56, right: 52, bottom: 64 },
+          grid: { top: 32, left: 56, right: 58, bottom: 64 },
           xAxis: {
             type: "category",
             data: rows.map((r) => t("xCadenceBucketFmt", r.bucket, r.days)),
@@ -421,8 +424,21 @@
             axisLine: { lineStyle: { color: "#D6E2F5" } },
           },
           yAxis: [
-            { type: "value", name: t("xAxisImpressions"), splitLine, axisLabel: { color: "#6C7D99" } },
-            { type: "value", name: perPostName, position: "right", splitLine: { show: false }, axisLabel: { color: "#6C7D99" } },
+            {
+              type: "value",
+              name: t("xAxisImpressions"),
+              nameTextStyle: { align: "left" },
+              splitLine,
+              axisLabel: { color: "#6C7D99" },
+            },
+            {
+              type: "value",
+              name: t("xTipPerPost"),
+              nameTextStyle: { align: "right" },
+              position: "right",
+              splitLine: { show: false },
+              axisLabel: { color: "#6C7D99" },
+            },
           ],
           series: [
             {
