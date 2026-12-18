@@ -89,7 +89,7 @@
     activeSubtab: {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "wechat",
+      promotion: "promo-platforms",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
