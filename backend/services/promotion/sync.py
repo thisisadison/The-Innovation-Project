@@ -31,6 +31,8 @@ ALTMETRIC_MAX_PER_RUN = 3000
 
 _LOCK = threading.Lock()
 _ACTIVE_RUN_ID: int | None = None
+_PROMO_SCHEDULER_STOP = threading.Event()
+_PROMO_SCHEDULER_THREAD: threading.Thread | None = None
 
 
 def is_promo_sync_running() -> bool:
@@ -373,3 +375,87 @@ def start_promotion_sync(
 def data_through_date(today: date | None = None) -> date:
     """Citations are counted up to two weeks ago: OpenAlex is still adding the most recent ones."""
     return (today or datetime.now(timezone.utc).date()) - timedelta(days=14)
+
+
+def _should_run_promotion_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
+    """Return True if an automatic Promotion / Altmetric refresh is due."""
+    if interval_hours <= 0 or not db_path.exists() or is_promo_sync_running():
+        return False
+    from backend.services.citations.sync import is_sync_running
+    from backend.services.cns.sync import is_cns_sync_running
+
+    if is_sync_running() or is_cns_sync_running():
+        return False
+
+    with get_connection(db_path) as conn:
+        has_dois = conn.execute(
+            "SELECT 1 FROM publications WHERE doi IS NOT NULL AND TRIM(doi) != '' LIMIT 1"
+        ).fetchone()
+        if not has_dois:
+            return False
+
+        recent_done = conn.execute(
+            """
+            SELECT 1 FROM promo_sync_runs
+            WHERE status = 'completed'
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < ?
+            LIMIT 1
+            """,
+            (float(interval_hours),),
+        ).fetchone()
+        if recent_done:
+            return False
+
+        recent_failed = conn.execute(
+            """
+            SELECT 1 FROM promo_sync_runs
+            WHERE status = 'failed'
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
+            LIMIT 1
+            """,
+        ).fetchone()
+        if recent_failed:
+            return False
+
+        return True
+
+
+def _promo_scheduler_loop(db_path: Path, interval_hours: float) -> None:
+    # Staggered after Citations (+60s) and CNS (+120s) so SQLite and OpenAlex never collide at boot
+    if _PROMO_SCHEDULER_STOP.wait(180):
+        return
+    while not _PROMO_SCHEDULER_STOP.is_set():
+        try:
+            if _should_run_promotion_sync(db_path, interval_hours=interval_hours):
+                start_promotion_sync(db_path=db_path, background=True)
+        except Exception:
+            pass
+        if _PROMO_SCHEDULER_STOP.wait(900):
+            return
+
+
+def start_promotion_auto_scheduler(db_path: Path, interval_hours: float = 24.0) -> None:
+    """Start a quiet daemon thread that refreshes Promotion & Altmetric data on schedule."""
+    global _PROMO_SCHEDULER_THREAD
+    if _PROMO_SCHEDULER_THREAD and _PROMO_SCHEDULER_THREAD.is_alive():
+        return
+    _PROMO_SCHEDULER_STOP.clear()
+    _PROMO_SCHEDULER_THREAD = threading.Thread(
+        target=_promo_scheduler_loop,
+        args=(Path(db_path), float(interval_hours)),
+        daemon=True,
+        name="auto-promo-sync",
+    )
+    _PROMO_SCHEDULER_THREAD.start()
+
+
+def stop_promotion_auto_scheduler() -> None:
+    """Signal the Promotion background auto-scheduler to exit cleanly."""
+    global _PROMO_SCHEDULER_THREAD
+    _PROMO_SCHEDULER_STOP.set()
+    t = _PROMO_SCHEDULER_THREAD
+    _PROMO_SCHEDULER_THREAD = None
+    if t and t.is_alive():
+        t.join(timeout=2)

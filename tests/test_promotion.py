@@ -639,3 +639,41 @@ def test_export_and_import_promotion_data(promo_db: Path, tmp_path: Path) -> Non
     sqlite3.connect(junk).execute("CREATE TABLE x (a)").connection.commit()
     with pytest.raises(ValueError, match="not a promotion data export"):
         import_promo_data(other, junk)
+
+
+def test_promotion_auto_scheduler_should_run_rules_and_status_eta(promo_db: Path, tmp_path: Path) -> None:
+    empty_db = tmp_path / "empty.db"
+    init_db(empty_db)
+    assert promo_sync._should_run_promotion_sync(empty_db, interval_hours=24.0) is False
+
+    # Seeded promo_db has publications with DOIs and no promo_sync_runs yet
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is True
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=0.0) is False
+
+    with get_connection(promo_db) as conn:
+        # Completed run 2h ago blocks automatic re-run within 24h
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('completed', datetime('now', '-2 hours'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is False
+
+    with get_connection(promo_db) as conn:
+        st = A.get_promotion_status(conn)
+        assert st["auto_sync"]["enabled"] is True
+        assert st["auto_sync"]["interval_hours"] == 24.0
+        assert st["auto_sync"]["next_run_at"] is not None
+
+        # Failed run within 1h holds back automatic retries
+        conn.execute("DELETE FROM promo_sync_runs")
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('failed', datetime('now', '-20 minutes'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is False
+
+    with get_connection(promo_db) as conn:
+        # Old completed run >24h ago allows next scheduled sync
+        conn.execute("DELETE FROM promo_sync_runs")
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('completed', datetime('now', '-25 hours'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is True

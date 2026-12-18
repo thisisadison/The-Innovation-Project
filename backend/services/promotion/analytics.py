@@ -22,7 +22,7 @@ import sqlite3
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.config import get_settings
@@ -338,6 +338,15 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
     running = is_promo_sync_running()
     if latest and latest["status"] == "running" and not running:
         latest = {**latest, "status": "interrupted"}
+    enabled = bool(settings.auto_sync_promo and settings.auto_sync_promo_interval_hours > 0)
+    interval_hours = float(settings.auto_sync_promo_interval_hours)
+    next_run_at: str | None = None
+    if enabled and latest and latest.get("status") == "completed" and latest.get("finished_at"):
+        try:
+            fin_dt = datetime.strptime(str(latest["finished_at"])[:19], "%Y-%m-%d %H:%M:%S")
+            next_run_at = (fin_dt + timedelta(hours=interval_hours)).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            next_run_at = None
     return {
         "is_running": running,
         "latest_run": latest,
@@ -346,6 +355,11 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
             "openalex": True,
             "crossref": True,
             "altmetric": bool(settings.altmetric_api_key),
+        },
+        "auto_sync": {
+            "enabled": enabled,
+            "interval_hours": interval_hours,
+            "next_run_at": next_run_at,
         },
         "data_through": data_through_date().isoformat(),
     }
