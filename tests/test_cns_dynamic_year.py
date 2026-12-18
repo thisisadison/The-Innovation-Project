@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.deps import get_db_path
@@ -14,6 +15,7 @@ from backend.services.cns.analytics import get_cns_head_to_head, get_cns_top_pap
 from backend.services.cns.sync import (
     _build_frontier_window_specs,
     _build_paper_window_specs,
+    _oa_get,
     get_current_ytd_year,
     get_years_range,
 )
@@ -133,3 +135,21 @@ def test_head_to_head_and_top_papers_accept_2027(tmp_path: Path) -> None:
         r_top = client.get("/api/cns/top-papers", params={"window": "3y", "year": 2027})
         assert r_top.status_code == 200
         assert r_top.json()["total"] == 1
+
+
+def test_oa_get_raises_on_persistent_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+    import time as time_mod
+
+    class Dummy429:
+        status_code = 429
+        headers: dict[str, str] = {}
+
+        def raise_for_status(self) -> None:
+            raise RuntimeError("429")
+
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: Dummy429())
+    monkeypatch.setattr(time_mod, "sleep", lambda *_a, **_kw: None)
+
+    with pytest.raises(RuntimeError, match="OpenAlex HTTP 429"):
+        _oa_get("https://api.openalex.org/works", {"filter": "test"}, api_key=None, email=None)

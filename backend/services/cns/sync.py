@@ -106,21 +106,26 @@ def _oa_get(
     headers = {"User-Agent": f"TheInnovationDashboard/1.0 (mailto:{email or 'editorial@the-innovation.org'})"}
 
     last_exc: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             resp = requests.get(url, params=req_params, headers=headers, timeout=timeout)
             if resp.status_code == 200:
                 return resp.json()
             if resp.status_code in (429, 500, 502, 503, 504):
-                time.sleep(1.2 * (attempt + 1))
+                last_exc = RuntimeError(f"OpenAlex HTTP {resp.status_code}")
+                retry_after = resp.headers.get("Retry-After")
+                delay = min(12.0, 1.5 * (2**attempt))
+                if retry_after and str(retry_after).strip().isdigit():
+                    delay = min(15.0, float(retry_after))
+                time.sleep(delay)
                 continue
             resp.raise_for_status()
         except Exception as exc:
             last_exc = exc
-            time.sleep(0.8 * (attempt + 1))
+            time.sleep(min(10.0, 1.0 * (2**attempt)))
     if last_exc:
         raise last_exc
-    return {}
+    raise RuntimeError("OpenAlex request failed after retries")
 
 
 def _update_run_progress(db_path: Path | str, run_id: int, step_label: str, pct: int) -> None:
@@ -465,7 +470,7 @@ def _fetch_preprint_hot_topics(
         }
 
     res_map: dict[str, dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = {pool.submit(_oa_get, OPENALEX_WORKS_URL, p, api_key=api_key, email=email): k for k, p in queries.items()}
         for fut in as_completed(futs):
             res_map[futs[fut]] = fut.result()
@@ -663,7 +668,7 @@ def _fetch_cns_topics(
     }
 
     res_map: dict[str, dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = {pool.submit(_oa_get, u, p, api_key=api_key, email=email): k for k, (u, p) in queries.items()}
         for fut in as_completed(futs):
             res_map[futs[fut]] = fut.result()
@@ -810,7 +815,7 @@ def _fetch_topic_monthly_trends(
         return ym, cnt_map, tot_cnt
 
     month_results: dict[str, tuple[dict[str, int], int]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = [pool.submit(_fetch_month, ym, start_iso, end_iso) for ym, start_iso, end_iso in months]
         for fut in as_completed(futs):
             ym, cnt_map, tot_cnt = fut.result()
@@ -919,13 +924,13 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
         ytd_year = get_current_ytd_year(today)
         years_range = get_years_range(today)
         _update_run_progress(db_path, run_id, "Fetching Cell, Nature, Science & Flagship metadata...", 15)
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             meta_futs = [pool.submit(_fetch_source_meta, src, api_key=api_key, email=email) for src in BENCHMARK_SOURCES]
             journal_metas = [f.result() for f in meta_futs]
 
         _update_run_progress(db_path, run_id, f"Running exact full-census peer-reviewed counts ({START_YEAR}–{ytd_year})...", 40)
         annual_counts: dict[str, dict[int, dict[str, Any]]] = {}
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             cnt_futs = {
                 pool.submit(_fetch_journal_exact_census, src, ref_date=today, api_key=api_key, email=email): src["code"]
                 for src in BENCHMARK_SOURCES
@@ -976,7 +981,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             p_futs = [
                 pool.submit(
                     _fetch_cns_top_papers_for_source,
