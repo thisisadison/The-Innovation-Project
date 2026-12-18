@@ -169,7 +169,8 @@ checks that its references exist. It needs `requirements-ai.txt` and the models 
    example "Methods"): without it fewer AI passages are caught.
 2. Click **Check for AI**. A paper usually takes 5 to 20 seconds; the first one after a start takes longer. References
    are looked up afterwards and can take a few minutes.
-3. Read the passages listed under "Passages to check".
+3. Read the passages listed under "Passages to check". Each flagged passage lists up to 3 writing patterns behind its score,
+   such as ", ...ing" clauses or varied vocabulary. They explain the score; they never change it.
 
 **A result is a reason to look closer, never proof. Don't reject a paper on the score alone.** Human papers are
 sometimes flagged and light AI editing is often missed; the test results are in the
@@ -183,10 +184,13 @@ only** (licence of part of the training data).
 - Scoring runs on this PC. Manuscript text isn't sent to any outside service.
 - Reference entries (authors, title, DOI) are sent to Crossref, OpenAlex and Semantic Scholar to check that they exist.
   To stop that, put `AI_CITATION_LOOKUPS=0` in `.env` and restart.
-- Uploaded files and results stay in the `data` folder; the page has no delete button. With `AI_RETENTION_DAYS=30` in
-  `.env`, files and text older than 30 days are deleted when the next manuscript is uploaded; scores are kept.
+- Uploaded files and results stay in the `data` folder until you delete them: tick manuscripts in the list and click
+  **Delete**, or use **Delete** on a report. This removes the result and the stored file and cannot be undone. With
+  `AI_RETENTION_DAYS=30` in `.env`, files and text older than 30 days are deleted when the next manuscript is uploaded;
+  scores are kept.
 
-After an update, older results are marked **Outdated**; click **Re-run** to check them with the current version.
+After an update, older results are marked **Outdated**: tick them in the list and click **Re-run** to check them with the
+current version. If the dashboard is stopped while a paper is being checked, it finishes that paper when it starts again.
 
 **If something goes wrong**
 

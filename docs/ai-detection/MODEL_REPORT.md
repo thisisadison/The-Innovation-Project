@@ -10,6 +10,9 @@ Current version, December 2026. Setup on a new PC: [README](../../README.md#setu
 - **False flags.** 1.0% of 199 human arXiv papers and 3.7% of 696 human biomedical papers.
 - **Against GPTZero,** on 39 ChatGPT and Claude passages: about level. We caught 29, GPTZero 27; both got the exact type right
   on 22.
+- **Newer models.** v2 is still the live detector. A December 2026 "v3" update for Claude Sonnet caught 5 points more Sonnet
+  text but 15 points less AI-polished text, so it was rejected. Writing-habit rules were tested as part of the score and not
+  adopted. See [Future AI models](#future-ai-models).
 - **Use.** A reason to look closer, never proof. Non-commercial use only.
 
 ## What we built
@@ -22,7 +25,7 @@ Current version, December 2026. Setup on a new PC: [README](../../README.md#setu
 | 4. Type model, `ai-type-sci-v1-modernbert` | Labels flagged passages AI-written, AI-polished or unclear. It cannot flag a passage itself |
 | 5. Reference check | Looks each reference up in CrossRef, OpenAlex and Semantic Scholar. It never changes the AI result |
 | 6. Reasons | Lists up to 3 writing patterns behind each flagged passage, chosen from 7 the detector was shown to react to. They explain about a third of the score; 72% of flagged AI passages get one. They never change the result |
-| 7. Dashboard tab | Upload one file or a batch, results list, report with passages to check, English and Chinese |
+| 7. Dashboard tab | Upload one file or a batch, results list (tick manuscripts to re-run or delete them), report with passages to check, English and Chinese |
 
 **From passages to a paper.** A section's score is the average of its passages, weighted by length. The paper takes the band of
 its highest section.
@@ -31,7 +34,8 @@ its highest section.
 the section's Moderate cut-off), 80 or more likely AI (80 is its Elevated cut-off). It is not a probability.
 
 **Stylometry is not part of the score.** Sentence length, vocabulary and similar measures are calculated and saved, but the score
-comes from the detector alone. Adding them moved passage AUROC only from 0.977 to 0.980 in the calibration run.
+comes from the detector alone. Adding them moved passage AUROC only from 0.977 to 0.980 in the calibration run. Writing-habit
+rules were tested the same way and not adopted either (see [Future AI models](#future-ai-models)).
 
 ## What we used
 
@@ -148,8 +152,15 @@ Beyond the AI check, our system also scores by section, checks references, and k
 
 ## Future AI models
 
-The team asked whether rules or features of AI writing could keep catching models that come out later. We tested this by
-taking v1, which never saw today's models, and treating GPT-5/6, Claude 5.5, Gemini 3, Grok and DeepSeek as "future" models.
+The live detector is still **v2**. In December 2026 we tested two ways of keeping up with new AI models: giving writing-habit
+rules a weight in the score, and a quick "v3" update of the detector. Neither was adopted. This section gives the results and
+the reasons, and what to do next.
+
+### Rules about AI writing: why they get no weight in the score
+
+The team asked whether rules about AI writing habits could keep catching models that come out later, if they were given a
+weight in the score next to the detector. To imitate the future we took v1, which never saw today's models, and treated
+GPT-5/6, Claude 5.5, Gemini 3, Grok and DeepSeek as "future" models.
 
 **Rules on their own are weak.** Share of AI text caught when 5% of human passages are wrongly flagged:
 
@@ -162,43 +173,113 @@ taking v1, which never saw today's models, and treating GPT-5/6, Claude 5.5, Gem
 - Variety of AI models improved the rules more than amount of data: 300 passages from 17 models beat 300 from one model (44%
   against 30% caught), while 7,112 passages instead of 250 added only 7 points.
 
-**Rules added to the score: tested, not adopted.** On v1 they raised the share of Claude and Gemini 3 text caught by 4.9
-points (95% interval 2.8-6.8). On v2, which has already learned these habits, they gave almost nothing and cost elsewhere at
-the dashboard's cut-offs: GPT-6 90% -> 85%, Claude Sonnet 73% -> 72%, and one more human paper flagged in each test set. They
-stay as the reasons shown on flagged passages. (`scripts/ai_detection/fit_style.py`)
+**Rules weighted into the score: tested against pass marks fixed beforehand.** The rules used the 13 writing patterns
+measured for the reasons (the 7 shown and 6 left out), 5 more rates (hedging, "-ly" adverbs, hyphenated words, contrast words,
+"rather than / not only") and the frequencies of 300 common words and punctuation marks. Their weight was chosen on GPT-5/6 and
+DeepSeek and confirmed on Claude and Gemini.
+
+| Pass mark | Result |
+|---|---|
+| 1. On a detector that has not seen the new models (v1): at least 3 points more Claude and Gemini 3 text caught | **Passed:** +4.9 points (95% interval 2.8-6.8) |
+| 2. On the live detector (v2): at most 1 point lost on models it knows | **Failed:** GPT-6 90% -> 85% caught at the dashboard's cut-offs |
+| 3. No more human papers wrongly flagged | **Failed:** one more in each test set |
+
+Claude Sonnet, which neither detector had seen, went from 73% to 72% caught on v2.
+
+**Why not:**
+- v2 was trained on text from many recent models, so it has already learned these habits. The rules add something only to a
+  detector that lacks them, and to v2 they mostly add noise.
+- The cost lands where it hurts: fewer known models caught and more human papers flagged.
+- The rules lean partly on vocabulary clues that are already fading, so their value would shrink further over time.
+- The same holds for the stylometry measures: adding them moved passage AUROC only from 0.977 to 0.980, so they are saved
+  but not scored.
+
+The rules stay in the dashboard as the **reasons** shown on flagged passages, which explain a score but never change it. The
+reasons have weights of their own, which decide which reasons are shown and in what order. Those are in use, fitted with text
+from older and newer models counting equally. To repeat the rules test on a later detector, run
+`scripts/ai_detection/fit_style.py`.
 
 **Reasons on newer models.** Words that AI tools overused and linking words have almost vanished from newer models' text (no
 measurable difference from human papers for Claude), so expect them mostly on text from older or open models. ", ...ing"
-clauses and "this/these + noun" are fading; varied vocabulary, long words and lists of three hold. The reason weights are
-fitted with text from older and newer models counting equally; on test passages this changed which reasons are shown very
-little, because a reason only appears when the passage really shows the pattern. For Claude the seven patterns explain only a
-small part of the detector's score, so its passages get a reason less often (66%, against 72% overall).
+clauses and "this/these + noun" are fading; varied vocabulary, long words and lists of three hold. Weighting older and newer
+models equally changed which reasons are shown very little, because a reason only appears when the passage really shows the
+pattern. For Claude the seven patterns explain only a small part of the detector's score, so its passages get a reason less
+often (66%, against 72% overall).
 
-**Checking a new model** (`scripts/ai_detection/model_watch.py check`): give it 50 or more passages by the model. It reports
-the share caught at the dashboard's cut-offs, the hardest known models, and the writing patterns the new model shows. Below
-80% it says "update needed". Claude Sonnet: 73% of 373 passages (68-77%), update needed.
+### v3 trial: a quick update for Claude Sonnet (not adopted)
 
-**Quick update: tested on Claude Sonnet, not adopted.** `model_watch.py update` teaches a copy of the detector a new model
-from a few hundred passages, in about 15 minutes of training, and never changes the current one. With 448 Sonnet passages,
-on passages kept apart, Sonnet rose from 72% to 82% caught with the known models unchanged (90%). On the full test sets with
-its own cut-offs it was not good enough to replace v2:
+`scripts/ai_detection/model_watch.py check` first showed that v2 catches only 73% of Claude Sonnet passages (373 passages,
+68-77%), under the 80% mark, so it reported "update needed". `model_watch.py update` then taught a copy of v2 to recognise
+Sonnet from 448 passages in about 15 minutes of training. The current detector is never changed by this.
 
-| | v2 | Updated copy |
+On the passages kept apart for the update, Sonnet rose from 72% to 82% caught with the known models unchanged (90%), one
+passage short of the +10 point mark. The candidate then got its own cut-offs and was compared with v2 on the full test sets
+(17 December 2026). "Caught" and "flagged" mean Moderate or higher.
+
+**Human text wrongly flagged** (lower is better)
+
+| | v2 | v3 trial |
 |---|---|---|
-| Claude Sonnet caught (373) | 73% | 78% |
-| AI-polished biomedical passages caught (638) | 83% | 68% |
-| Human abstracts translated by AI, flagged (1,744) | 29% | 22% |
-| Human biomedical papers flagged (696) | 26 | 29 |
+| Human biomedical papers, Moderate or higher (696) | 26 | **29** |
+| Human biomedical papers, Elevated (696) | 11 | 8 |
+| Whole human arXiv papers, Moderate or higher (200) | 2 | 2 |
+| Whole human arXiv papers, Elevated (200) | 0 | **1** |
+| Papers by authors from non-English-speaking countries (353) | 11 | 13 |
+| Human abstracts translated by AI (1,744) | 29.3% | 22.0% |
 
-Teaching it that human text translated by AI is human cost detection of AI-reworded and AI-polished text, because the two
-read alike. Catching AI-polished text matters more, so updates no longer do this: translated text is only measured, and it
-stays a known source of false flags.
+**AI text caught** (higher is better)
 
-**What to do when a major model comes out** (or every three months):
-1. Collect 200-300 passages by it, ideally from a public dataset, and run `model_watch.py check`.
-2. If it says "update needed", run `update`. Passages from several new models at once work better than many from one.
-3. A candidate replaces the detector only if, on the full test sets with its own cut-offs, it catches the new model
-   clearly better without flagging more human papers or missing more of the known models.
+| | v2 | v3 trial |
+|---|---|---|
+| Claude Sonnet, which v2 never saw (373) | 73.2% | **78.3%** (+5.1, 95% interval 2.4-8.0) |
+| Claude Opus 5.5 (91) | 59.3% | 63.7% |
+| GPT-5 (849) | 87.8% | 91.5% |
+| DeepSeek Flash (566) | 83.9% | 86.4% |
+| Claude Haiku 5.5 (1,100) | 91.8% | 93.1% |
+| GPT-6 (1,089) | 89.7% | 88.4% |
+| Gemini (1,540) | 93.7% | 92.7% |
+| Grok (73) | 94.5% | 91.8% |
+| **AI-polished biomedical passages, AI_Polish (638)** | **83.4%** | **68.3%** (-15.0, 95% interval -18.0 to -12.2) |
+| Human abstracts with AI edits, APT-Eval (2,639) | 31.3% | 30.2% |
+| All arXiv AI text (14,397) | 91.3% | 91.1% |
+| All biomedical AI text (6,635) | 63.6% | 62.0% |
+| ChatGPT and Claude app passages (39) | 28 | 29 |
+
+These come from one comparison run in which each detector used its own cut-offs, so a few v2 figures differ slightly from the
+Results section above (for example Opus 5.5, which was measured there on a different set of passages).
+
+**Why it was rejected:**
+- Above all, it missed far more AI-polished text: 15 points less. Catching AI-polished text matters more to us than anything
+  the trial gained.
+- The gain on Sonnet was about half of what the update aimed for: +5 points, not +10.
+- It wrongly flagged 3 more human biomedical papers, 2 more by authors from non-English-speaking countries, and its first
+  Elevated human arXiv paper.
+
+**Why AI-polished text dropped.** The update also taught the detector that human text translated by AI is human. Translated
+and AI-polished text read alike, so it learned to forgive both: false flags on translations fell (29% -> 22%), but polished
+text slipped through. **Decision:** updates no longer train on AI-translated text as human. It is only measured, and it stays a
+known source of false flags (see "Known limits").
+
+The two trial detectors (`ai-detector-sci-v3-modernbert` and `-v3a-`) exist only on the development laptop and were not
+released.
+
+### What a real v3 needs
+
+A full retraining, not a quick update:
+- Passages from several new models at once: Claude Sonnet (699 available), Claude Opus 5.5 and whatever else is new. Variety
+  helps more than volume.
+- No AI-translated text labelled as human.
+- About 80 minutes of training on the development laptop's graphics card, plus a few hours of testing and setting cut-offs.
+- It replaces v2 only if it beats v2 on the same tests as above: the new models caught clearly better, no more human papers
+  flagged, and no loss on AI-polished text or the known models.
+
+### When a major model comes out (or every three months)
+
+1. Collect 200-300 passages by it, ideally from a public dataset, and run `model_watch.py check`. It reports the share caught at
+   the dashboard's cut-offs, the hardest known models, and the writing patterns the new model shows.
+2. If it says "update needed", plan a retraining as above. Passages from several new models at once work better than many from
+   one.
+3. A candidate replaces the detector only if it passes the comparison above.
 
 ## Known limits
 
@@ -209,8 +290,8 @@ stays a known source of false flags.
 - Text under 150 words is less reliable, and only English is scored. Scanned PDFs need OCR first.
 - Very old AI text (GPT-3, 2020-22) is mostly missed: 14% caught.
 - Outside biomedicine, AI text was tested as abstracts and paragraphs, not as whole AI-written papers.
-- AI models keep changing. Check each major new model (see "Future AI models"); a quick update did not yet give a better
-  detector, so a full retraining with several new models may be needed.
+- AI models keep changing. A quick update did not give a better detector, so the next step is a full retraining with several
+  new models (see "Future AI models").
 
 ## Licence
 
