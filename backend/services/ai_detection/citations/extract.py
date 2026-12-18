@@ -15,7 +15,10 @@ import unicodedata
 from dataclasses import dataclass, field
 
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s\"<>{}]+", re.IGNORECASE)
-ARXIV_RE = re.compile(r"arxiv[:\s]*(?:abs/)?(\d{4}\.\d{4,5})(?:v\d+)?", re.IGNORECASE)
+# "arXiv:2303.08774", and links: "arxiv.org/abs/2303.08774", ".../pdf/2303.08774v2", which PDFs often break with spaces
+ARXIV_RE = re.compile(
+    r"arxiv(?:\s?\.\s?org\s?/\s?(?:abs|pdf)\s?/\s?|[:\s]*(?:abs/)?)(\d{4}\.\d{4,5})(?:v\d+)?", re.IGNORECASE
+)
 YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?:[a-z])?(?!\d)")
 _BRACKET_NUM_RE = re.compile(r"\[\d{1,3}\]\s*")
 _DOTTED_NUM_RE = re.compile(r"(?:^|(?<=[.\s]))(\d{1,3})\.\s+(?=[A-ZÀ-ɏ])")

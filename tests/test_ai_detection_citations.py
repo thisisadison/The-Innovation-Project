@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 
 from backend.db.database import init_db
-from backend.services.ai_detection.citations.checker import check_references, summarise
+from backend.services.ai_detection.citations.checker import check_reference, check_references, summarise
 from backend.services.ai_detection.citations.extract import (
     doi_candidates, fix_spacing_diacritics, merge_entries, parse_reference, split_references,
 )
 from backend.services.ai_detection.citations.grobid import parse_tei
-from backend.services.ai_detection.citations.lookup import LookupCache, LookupFailed, RateLimiter, Work
+from backend.services.ai_detection.citations.lookup import Clients, LookupCache, LookupFailed, RateLimiter, Work
 from backend.services.ai_detection.citations.matcher import MISMATCH, UNVERIFIED, VERIFIED, judge_doi_record
 from backend.services.ai_detection.pipeline import analyze_document
 from backend.services.ai_detection.settings import load_settings
@@ -110,6 +110,33 @@ def test_spacing_diacritics_and_appendix_text_are_handled() -> None:
         "needed to craft it, and agents are rewarded for the value they produce over time. " * 3,
     ])
     assert len(refs) == 1
+
+
+@pytest.mark.parametrize("cited", [
+    "arXiv:2303.08774", "arXiv preprint arXiv:2303.08774v2", "arxiv abs/2303.08774",
+    "URL https://arxiv.org/abs/2303.08774.", "https://arxiv.org/pdf/2303.08774v2", "https://arxiv. org/abs/ 2303.08774",
+])
+def test_arxiv_ids_in_every_citation_style(cited: str) -> None:
+    ref = parse_reference(0, f"OpenAI, Achiam, J., and Zoph, B. Gpt-4 technical report, 2024. {cited}")
+    assert ref.arxiv_id == "2303.08774"
+    assert ref.years == [2024]  # the id's digits are not read as a year
+
+
+def test_arxiv_link_is_looked_up_by_its_id() -> None:
+    ref = parse_reference(0, "Team, G., Anil, R., and Vinyals, O. Gemini: A family of highly capable multimodal models, "
+                             "2024. URL https://arxiv.org/abs/2312.11805.")
+    asked: list[str] = []
+    work = Work(source="openalex", doi="10.48550/arxiv.2312.11805", title="Gemini: A family of highly capable multimodal models",
+                year=2023, authors=["Team", "Anil", "Vinyals"], type="posted-content")
+
+    class OpenAlex:
+        def by_doi(self, doi):
+            asked.append(doi)
+            return work
+
+    out = check_reference(ref, Clients(crossref=None, openalex=OpenAlex(), semanticscholar=None, doiorg=None))
+    assert asked == ["10.48550/arxiv.2312.11805"]
+    assert out["status"] == "verified"
 
 
 def test_book_and_non_english_hints() -> None:
