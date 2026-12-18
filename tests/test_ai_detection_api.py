@@ -140,6 +140,26 @@ def test_retention_purges_old_text(env: tuple[TestClient, Path, Path]) -> None:
     assert detail["overall_score"] is not None  # scores are kept
 
 
+def test_retention_keeps_a_file_a_newer_upload_shares(env: tuple[TestClient, Path, Path]) -> None:
+    from backend.db.database import get_connection
+    from backend.services.ai_detection import repository as repo
+
+    client, db_path, _ = env
+    data = (FIXTURES / "ai_style.txt").read_bytes()
+    old, new = (client.post("/api/ai-detection/analyses", files={"file": (n, data, "text/plain")}).json()["id"]
+                for n in ("first.txt", "again.txt"))  # identical bytes: one stored file
+    with get_connection(db_path) as conn:
+        conn.execute("UPDATE aid_analyses SET created_at = datetime('now', '-40 days') WHERE id = ?", (old,))
+
+    assert repo.purge_text_older_than(30, db_path) == []  # the newer analysis still uses the file
+    assert client.get(f"/api/ai-detection/analyses/{old}").json()["text_purged"] is True
+    assert client.post(f"/api/ai-detection/analyses/{new}/rerun").status_code == 202
+
+    with get_connection(db_path) as conn:
+        conn.execute("UPDATE aid_analyses SET created_at = datetime('now', '-40 days') WHERE id = ?", (new,))
+    assert len(repo.purge_text_older_than(30, db_path)) == 1  # freed once the last user of it is purged
+
+
 def test_queue_orders_by_band_before_raw_score(env: tuple[TestClient, Path, Path]) -> None:
     # Thresholds differ by section type, so a Low paper can have a higher raw score than a Moderate one.
     import sqlite3
@@ -164,3 +184,56 @@ def test_models_health_reports_packaged_baseline(env: tuple[TestClient, Path, Pa
 
     assert health["baseline_version"] == packaged_baseline().version
     assert health["calibrated"] is False
+
+
+def test_delete_removes_result_children_and_file(env: tuple[TestClient, Path, Path]) -> None:
+    from backend.db.database import get_connection
+
+    client, db_path, tmp_path = env
+    data = (FIXTURES / "ai_style.txt").read_bytes()
+    aid = client.post("/api/ai-detection/analyses", files={"file": ("paper.txt", data, "text/plain")},
+                      data={"batch": "Week 1"}).json()["id"]
+    stored = list((tmp_path / "ai_store" / "uploads").iterdir())
+    assert len(stored) == 1
+
+    assert client.delete(f"/api/ai-detection/analyses/{aid}").status_code == 204
+    assert client.get(f"/api/ai-detection/analyses/{aid}").status_code == 404
+    assert client.get("/api/ai-detection/analyses").json()["total"] == 0
+    assert client.get("/api/ai-detection/batches").json() == []
+    with get_connection(db_path) as conn:
+        for table in ("aid_sections", "aid_chunks", "aid_citations"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE analysis_id = ?", (aid,)).fetchone()[0] == 0
+    assert not stored[0].exists()
+    assert client.delete(f"/api/ai-detection/analyses/{aid}").status_code == 404
+
+
+def test_delete_keeps_a_file_another_analysis_shares(env: tuple[TestClient, Path, Path]) -> None:
+    client, _, tmp_path = env
+    data = (FIXTURES / "ai_style.txt").read_bytes()
+    first, second = (
+        client.post("/api/ai-detection/analyses", files={"file": (name, data, "text/plain")}).json()["id"]
+        for name in ("a.txt", "b.txt")
+    )
+    (stored,) = (tmp_path / "ai_store" / "uploads").iterdir()  # identical uploads share one stored file
+
+    assert client.delete(f"/api/ai-detection/analyses/{first}").status_code == 204
+    assert stored.exists()
+    assert client.post(f"/api/ai-detection/analyses/{second}/rerun").status_code == 202  # still has its file
+    assert client.delete(f"/api/ai-detection/analyses/{second}").status_code == 204
+    assert not stored.exists()
+
+
+def test_delete_refuses_a_running_analysis_but_not_a_queued_one(env: tuple[TestClient, Path, Path]) -> None:
+    from backend.services.ai_detection import repository as repo
+
+    client, db_path, _ = env
+    data = (FIXTURES / "ai_style.txt").read_bytes()
+    ids = [client.post("/api/ai-detection/analyses", files={"file": (n, data, "text/plain")}).json()["id"]
+           for n in ("a.txt", "b.txt")]
+    repo.set_status(ids[0], repo.STATUS_RUNNING, db_path=db_path)
+    repo.set_status(ids[1], repo.STATUS_QUEUED, db_path=db_path)
+
+    resp = client.delete(f"/api/ai-detection/analyses/{ids[0]}")
+    assert resp.status_code == 409
+    assert client.get(f"/api/ai-detection/analyses/{ids[0]}").status_code == 200
+    assert client.delete(f"/api/ai-detection/analyses/{ids[1]}").status_code == 204

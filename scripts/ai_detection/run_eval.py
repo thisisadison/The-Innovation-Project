@@ -45,6 +45,10 @@ SYSTEMS: dict[str, tuple[str, dict]] = {
                                    "encoder_ai_label": ""}),
     "binoculars": ("binoculars", {}),  # uses the active profile's pair (AI_PROFILE / AI_BINOCULARS_*)
 }
+# Candidates from model_watch.py: models/ai-detector-sci-v3-modernbert is "sci-v3".
+for _folder in (Path(__file__).resolve().parents[2] / "models").glob("ai-detector-sci-*-modernbert"):
+    SYSTEMS.setdefault(_folder.name.removeprefix("ai-detector-").removesuffix("-modernbert"),
+                       ("encoder", {"encoder_model": _folder.name, "encoder_ai_label": ""}))
 FUSE_DEFAULT = "stylometry,fakespot,binoculars"
 
 

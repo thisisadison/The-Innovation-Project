@@ -181,7 +181,7 @@ def test_database_from_before_these_columns_is_upgraded(env) -> None:  # noqa: F
         conn.execute("DROP INDEX idx_aid_analyses_batch")
         for table, columns in (("aid_analyses", ("batch", "verdict", "verdict_type", "flagged_chunks", "scored_chunks",
                                                  "flagged_share", "label_shares_json")),
-                               ("aid_chunks", ("label", "ai_type", "type_score", "ai_score")),
+                               ("aid_chunks", ("label", "ai_type", "type_score", "ai_score", "reasons_json")),
                                ("aid_sections", ("ai_score",))):
             for column in columns:
                 conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
@@ -243,3 +243,32 @@ def test_slow_references_do_not_hold_up_the_next_paper(env, monkeypatch: pytest.
         assert started.wait(5) and [repo.get_analysis_row(i, db_path)["status"] for i in ids] == ["done"] * 3
     finally:
         release.set()
+
+
+def test_analyses_cut_off_by_a_restart_resume_at_startup(env, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from backend.config import get_settings
+    from backend.main import create_app
+    from backend.services.ai_detection import jobs
+    from backend.services.ai_detection import repository as repo
+
+    _, db_path, tmp_path = env
+    path = tmp_path / "p.txt"
+    path.write_bytes((FIXTURES / "human_style.txt").read_bytes())
+    stuck = repo.create_analysis(source_type="text", sha256="x", file_path=str(path), filename="p.txt", db_path=db_path)
+    repo.set_status(stuck, repo.STATUS_RUNNING, db_path=db_path)  # the server stopped halfway through
+    monkeypatch.setenv("DATABASE_PATH", str(db_path))  # the startup code reads the settings, not the test's overrides
+    get_settings.cache_clear()
+    jobs._default_queue = None  # a fresh process
+    try:
+        with TestClient(create_app()):  # runs the startup code
+            deadline = time.time() + 15
+            while time.time() < deadline and repo.get_analysis_row(stuck, db_path)["status"] != "done":
+                time.sleep(0.05)
+        assert repo.get_analysis_row(stuck, db_path)["status"] == "done"
+    finally:
+        jobs._default_queue = None
+        get_settings.cache_clear()

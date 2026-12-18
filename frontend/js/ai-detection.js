@@ -23,7 +23,7 @@
       aidHealthError: "Detection engine unavailable",
       aidDetectorOff: "unavailable",
       aidQueueTitle: "Checked Manuscripts",
-      aidQueueDesc: "Most likely AI first. Click a row to open its report.",
+      aidQueueDesc: "Most likely AI first. Click a row to open its report, or tick rows to re-run or delete them.",
       aidFilterAll: "All",
       aidFilterElevated: "Likely AI",
       aidFilterModerate: "Possibly AI",
@@ -43,6 +43,16 @@
       aidStatusFailed: "Failed",
       aidStatusDone: "Done",
       aidBack: "← Back to all manuscripts",
+      aidDelete: "Delete",
+      aidDeleteNamed: (name) => `Delete ${name}`,
+      aidDeleteConfirm: (name) => `Delete "${name}"? Its result and the uploaded file will be removed. This cannot be undone.`,
+      aidDeleteConfirmMany: (n) => `Delete ${n} manuscripts? Their results and uploaded files will be removed. This cannot be undone.`,
+      aidSelectAll: "Select all on this page",
+      aidSelectRow: (name) => `Select ${name}`,
+      aidSelected: (n) => `${n} selected`,
+      aidClearSelection: "Clear",
+      aidBulkDeleted: (ok, skipped) => `Deleted ${ok}.${skipped ? ` ${skipped} not deleted: being analysed right now, or already gone.` : ""}`,
+      aidBulkRerun: (ok, skipped) => `Re-running ${ok}.${skipped ? ` ${skipped} skipped: already in the queue, or the file is no longer stored.` : ""}`,
       aidCaveat: "\"Likely\" is not proof. Read the flagged passages before acting, and never reject on this result alone.",
       aidHeatmapTitle: "Scores by section",
       aidHeatmapDesc: "Average AI score of each section. Click a section to jump to it.",
@@ -111,6 +121,12 @@
       aidMetaLine: (words, scored) => `${words} words, ${scored} of them scored`,
       aidFlagsTitle: "Passages to check",
       aidFlagsDesc: "Highest AI score first. Click one to jump to it.",
+      aidWhyNote: "The reasons are writing patterns the detector reacts to. They explain only part of the score, and people write this way too.",
+      aidWhyNone: "No single pattern stands out; flagged on overall style.",
+      aidWhyCount: (n, usual) => `${n} here, ${usual < 0.5 ? "rare" : `about ${Math.round(usual)}`} in human papers`,
+      aidWhyLetters: (v, usual) => `${v.toFixed(1)} letters on average, ${usual.toFixed(1)} in human papers`,
+      aidWhyVaried: (v, usual) => `${Math.round(v * 50)} of every 50 words differ, ${Math.round(usual * 50)} in human papers`,
+      aidWhy: { ai_words: "Words AI tools overuse", ing_clause: "Clauses added with \", ...ing\"", triads: "Lists of three", this_noun: "\"This\" or \"these\" plus a noun", long_words: "Long words", varied_words: "Little word repetition", linking: "Linking words" },
       aidFlagsNone: "No passage was flagged.",
       aidLegendPossible: "Possibly AI",
       aidLegendLikely: "Likely AI",
@@ -144,7 +160,7 @@
       aidHealthError: "检测引擎不可用",
       aidDetectorOff: "不可用",
       aidQueueTitle: "已检测稿件",
-      aidQueueDesc: "最可能为 AI 的稿件排在最前。点击任一行查看报告。",
+      aidQueueDesc: "最可能为 AI 的稿件排在最前。点击任一行查看报告，或勾选稿件后重新检测或删除。",
       aidFilterAll: "全部",
       aidFilterElevated: "很可能为 AI",
       aidFilterModerate: "可能为 AI",
@@ -164,6 +180,16 @@
       aidStatusFailed: "失败",
       aidStatusDone: "完成",
       aidBack: "← 返回全部稿件",
+      aidDelete: "删除",
+      aidDeleteNamed: (name) => `删除 ${name}`,
+      aidDeleteConfirm: (name) => `确定删除「${name}」吗？检测结果和上传的文件都将被删除，此操作不可撤销。`,
+      aidDeleteConfirmMany: (n) => `确定删除这 ${n} 篇稿件吗？检测结果和上传的文件都将被删除，此操作不可撤销。`,
+      aidSelectAll: "全选本页",
+      aidSelectRow: (name) => `选择 ${name}`,
+      aidSelected: (n) => `已选 ${n} 篇`,
+      aidClearSelection: "取消选择",
+      aidBulkDeleted: (ok, skipped) => `已删除 ${ok} 篇。${skipped ? `${skipped} 篇未删除：正在分析或已不存在。` : ""}`,
+      aidBulkRerun: (ok, skipped) => `已重新提交 ${ok} 篇。${skipped ? `${skipped} 篇已跳过：已在队列中或原文件已不再保存。` : ""}`,
       aidCaveat: "“很可能”并非证据。请先阅读被标记的段落，切勿仅凭此结果拒稿。",
       aidHeatmapTitle: "各章节得分",
       aidHeatmapDesc: "各章节的平均 AI 得分。点击章节可跳转至正文。",
@@ -232,6 +258,12 @@
       aidMetaLine: (words, scored) => `共 ${words} 词，其中 ${scored} 词已评分`,
       aidFlagsTitle: "需核查的段落",
       aidFlagsDesc: "按 AI 得分从高到低排列。点击可跳转至该段落。",
+      aidWhyNote: "所列原因是检测器会作出反应的写作特征，只能解释部分得分，人工写作中也会出现。",
+      aidWhyNone: "没有特别突出的单一特征，根据整体文风标记。",
+      aidWhyCount: (n, usual) => `此处 ${n} 次，人工论文中${usual < 0.5 ? "少见" : `约 ${Math.round(usual)} 次`}`,
+      aidWhyLetters: (v, usual) => `平均 ${v.toFixed(1)} 个字母，人工论文为 ${usual.toFixed(1)} 个`,
+      aidWhyVaried: (v, usual) => `每 50 个词中有 ${Math.round(v * 50)} 个不重复，人工论文为 ${Math.round(usual * 50)} 个`,
+      aidWhy: { ai_words: "AI 工具偏爱的词语", ing_clause: "以“, ...ing”附加的从句", triads: "三项并列", this_noun: "“this / these”加名词", long_words: "长单词较多", varied_words: "用词重复少", linking: "连接词" },
       aidFlagsNone: "没有段落被标记。",
       aidLegendPossible: "可能为 AI",
       aidLegendLikely: "很可能为 AI",
@@ -302,6 +334,9 @@
     refFilter: "",
     detail: null,
     timer: null,
+    selected: new Set(), // ticked analysis ids on the current page
+    rows: new Map(), // id -> analysis, for the rows on screen
+    bulkBusy: false,
   };
 
   const sectionName = (s) => t(SECTION_KEYS[s.section_type] || "secBody");
@@ -400,6 +435,13 @@
   }
 
   const rerunButton = (id) => `<button type="button" class="btn btn-secondary btn-sm" data-rerun="${id}">${esc(t("aidRerun"))}</button>`;
+  const manuscriptName = (a) => a.title || a.filename || t("aidPastedText");
+  // Running analyses cannot be deleted (the server refuses): the button appears once the check has finished.
+  const deleteButton = (a) =>
+    a.status === "running"
+      ? ""
+      : `<button type="button" class="btn btn-danger-ghost btn-sm" data-delete="${a.id}" data-name="${esc(manuscriptName(a))}"
+          aria-label="${esc(t("aidDeleteNamed", manuscriptName(a)))}">${esc(t("aidDelete"))}</button>`;
 
   function refsText(a) {
     const cc = a.citation_counts || {};
@@ -418,7 +460,7 @@
     try {
       data = await api(`/analyses?${params}`);
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7" class="aid-empty">${esc(t("aidHealthError"))}: ${esc(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="aid-empty">${esc(t("aidHealthError"))}: ${esc(err.message)}</td></tr>`;
       return;
     }
     const pages = Math.max(1, Math.ceil(data.total / st.pageSize));
@@ -426,6 +468,9 @@
       st.page = pages;
       return loadQueue();
     }
+    // Ticks apply to the rows on screen: a new page or filter, or a row that started running, drops them.
+    st.rows = new Map(data.items.map((a) => [a.id, a]));
+    st.selected = new Set([...st.selected].filter((id) => st.rows.has(id) && selectable(st.rows.get(id))));
     tbody.innerHTML = data.items.length
       ? data.items
           .map((a) => {
@@ -435,20 +480,24 @@
               : statusChip(a.status);
             const old = done && a.outdated ? `<span class="aid-outdated" data-tip="${esc(t("aidOutdatedTip"))}">${esc(t("aidOutdated"))}</span>` : "";
             const problems = done && (a.citation_counts || {}).mismatch;
-            return `<tr class="clickable" data-id="${a.id}">
-              <td><button type="button" class="aid-file">${esc(a.title || a.filename || t("aidPastedText"))}</button>
+            const ticked = st.selected.has(a.id);
+            return `<tr class="clickable${ticked ? " row-selected" : ""}" data-id="${a.id}">
+              <td class="aid-check"><input type="checkbox" data-select="${a.id}" ${ticked ? "checked" : ""}
+                ${selectable(a) ? "" : "disabled"} aria-label="${esc(t("aidSelectRow", manuscriptName(a)))}" /></td>
+              <td><button type="button" class="aid-file">${esc(manuscriptName(a))}</button>
                 ${a.batch && !st.batch ? `<div class="aid-muted aid-small">${esc(a.batch)}</div>` : ""}</td>
-              <td><div class="aid-result">${result}${old}${old || a.status === "failed" ? rerunButton(a.id) : ""}</div></td>
+              <td><div class="aid-result">${result}${old}</div></td>
               <td class="num">${done && a.scored_chunks ? esc(t("aidFlaggedOf", a.flagged_chunks, a.scored_chunks)) : "—"}</td>
               <td>${done ? `<span class="${problems ? `aid-chip ${a.citation_flag ? "chip-rose" : "chip-amber"}` : "aid-muted"}">${esc(refsText(a))}</span>` : "—"}</td>
               <td class="aid-muted">${esc(fmtDate(a.updated_at || a.created_at))}</td>
             </tr>`;
           })
           .join("")
-      : `<tr><td colspan="5" class="aid-empty">${esc(t(st.filter || st.batch ? "aidQueueEmptyFilter" : "aidQueueEmpty"))}</td></tr>`;
+      : `<tr><td colspan="6" class="aid-empty">${esc(t(st.filter || st.batch ? "aidQueueEmptyFilter" : "aidQueueEmpty"))}</td></tr>`;
     $("#aid-page-info").textContent = t("aidPageInfo", st.page, pages, fmtNum(data.total));
     $("#aid-prev").disabled = st.page <= 1;
     $("#aid-next").disabled = st.page >= pages;
+    renderBulk();
     // Keep the queue live while anything is still being analysed.
     if (data.items.some((a) => a.status === "queued" || a.status === "running" || a.refs_pending)) {
       schedule(() => Promise.all([loadQueue(), loadBatches()]), 3000);
@@ -456,6 +505,73 @@
   }
 
   const rerun = (id) => api(`/analyses/${id}/rerun`, { method: "POST" });
+  const selectable = (a) => a.status !== "running"; // a running check can be neither re-run nor deleted
+
+  function renderBulk(message = null) {
+    if (message !== null) $("#aid-bulk-msg").textContent = message;
+    const n = st.selected.size;
+    const msg = $("#aid-bulk-msg").textContent;
+    $("#aid-bulk").hidden = !n && !msg;
+    $("#aid-bulk-count").textContent = n ? t("aidSelected", n) : "";
+    ["#aid-bulk-rerun", "#aid-bulk-delete", "#aid-bulk-clear"].forEach((sel) => {
+      $(sel).hidden = !n;
+      $(sel).disabled = st.bulkBusy;
+    });
+    const boxes = $$("#aid-queue-table tbody [data-select]:not(:disabled)");
+    const all = $("#aid-select-all");
+    all.setAttribute("aria-label", t("aidSelectAll"));
+    all.disabled = !boxes.length;
+    all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
+    all.indeterminate = !all.checked && boxes.some((b) => b.checked);
+  }
+
+  function tick(id, on) {
+    if (on) st.selected.add(id);
+    else st.selected.delete(id);
+    const box = $(`#aid-queue-table tbody [data-select="${id}"]`);
+    if (box) {
+      box.checked = on;
+      box.closest("tr").classList.toggle("row-selected", on);
+    }
+  }
+
+  // One request per manuscript, so one the server refuses (e.g. it just started running) does not stop the rest.
+  async function bulk(action) {
+    const ids = [...st.selected];
+    if (!ids.length || st.bulkBusy) return;
+    if (action === "delete") {
+      const ask = ids.length === 1 ? t("aidDeleteConfirm", manuscriptName(st.rows.get(ids[0]))) : t("aidDeleteConfirmMany", ids.length);
+      if (!window.confirm(ask)) return;
+    }
+    st.bulkBusy = true;
+    renderBulk("");
+    let ok = 0;
+    for (const id of ids) {
+      try {
+        await (action === "delete" ? api(`/analyses/${id}`, { method: "DELETE" }) : rerun(id));
+        ok += 1;
+      } catch (_err) {
+        /* counted as skipped below */
+      }
+    }
+    st.bulkBusy = false;
+    st.selected.clear();
+    renderBulk(t(action === "delete" ? "aidBulkDeleted" : "aidBulkRerun", ok, ids.length - ok));
+    await Promise.all([loadBatches(), loadQueue()]);
+  }
+
+  // Asks first; true once the manuscript is gone. Errors are left to the caller to show.
+  async function deleteAnalysis(btn) {
+    if (!window.confirm(t("aidDeleteConfirm", btn.dataset.name))) return false;
+    btn.disabled = true;
+    try {
+      await api(`/analyses/${btn.dataset.delete}`, { method: "DELETE" });
+      return true;
+    } catch (err) {
+      btn.disabled = false;
+      throw err;
+    }
+  }
 
   function setMessage(text, isError = false) {
     const msg = $("#aid-form-msg");
@@ -561,6 +677,7 @@
     stopTimer();
     st.openId = id;
     st.refFilter = "";
+    $("#aid-detail-actions").innerHTML = "";
     $("#aid-home").hidden = true;
     $("#aid-detail").hidden = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -577,6 +694,7 @@
       return;
     }
     if (st.openId !== id) return;
+    $("#aid-detail-actions").innerHTML = deleteButton(a);
     if (a.status === "queued" || a.status === "running") {
       root.innerHTML = `
         <div class="card card-elevated aid-progress">
@@ -641,6 +759,19 @@
     </div>`;
   }
 
+  // Why a passage was flagged. Nothing for results from before reasons existed (reasons: null).
+  function renderReasons(c, s) {
+    if (!c.reasons) return "";
+    if (!c.reasons.length) return `<p class="aid-why aid-muted">${esc(t("aidWhyNone"))}</p>`;
+    return `<ul class="aid-why">${c.reasons
+      .map((r) => {
+        const fact = t({ long_words: "aidWhyLetters", varied_words: "aidWhyVaried" }[r.key] || "aidWhyCount", r.value, r.usual);
+        const phrases = s.text ? [...new Set(r.spans.map(([from, to]) => s.text.slice(from, to).replace(/\s+/g, " ")))].slice(0, 3) : [];
+        return `<li><strong>${esc(t("aidWhy")[r.key] || r.key)}</strong>: ${esc(fact)}${phrases.length ? `<q>${phrases.map(esc).join("</q><q>")}</q>` : ""}</li>`;
+      })
+      .join("")}</ul>`;
+  }
+
   function renderFlags(a) {
     const flags = a.sections
       .flatMap((s) => (s.chunks || []).filter((c) => c.band && c.band !== "low").map((c) => ({ c, s })))
@@ -651,9 +782,9 @@
         ({ c, s }) => `<li><button type="button" data-target="aid-chunk-${c.id}">
           <span class="aid-flag-score ${c.band}">${c.ai_score ?? "—"}</span>
           <span><strong>${esc(labelText(c))}</strong><span class="aid-muted aid-small">${esc(s.heading || sectionName(s))} · ${esc(t("aidWords", fmtNum(c.word_count)))}</span></span>
-        </button></li>`,
+        </button>${renderReasons(c, s)}</li>`,
       )
-      .join("")}</ol>`;
+      .join("")}</ol>${flags.some(({ c }) => c.reasons?.length) ? `<p class="aid-note">${esc(t("aidWhyNote"))}</p>` : ""}`;
   }
 
   function renderDetail(a) {
@@ -869,12 +1000,13 @@
       loadQueue();
     });
     $("#aid-queue-table tbody").addEventListener("click", (e) => {
-      const again = e.target.closest("[data-rerun]");
-      if (again) {
-        again.disabled = true;
-        rerun(again.dataset.rerun)
-          .catch((err) => setMessage(err.message, true))
-          .finally(loadQueue);
+      const cell = e.target.closest(".aid-check");
+      if (cell) {
+        // the whole cell toggles, not just the small box; never opens the report
+        const box = cell.querySelector("[data-select]");
+        if (box && e.target !== box && !box.disabled) tick(Number(box.dataset.select), !box.checked);
+        else if (box && e.target === box) tick(Number(box.dataset.select), box.checked);
+        renderBulk("");
         return;
       }
       const row = e.target.closest("tr[data-id]");
@@ -896,9 +1028,32 @@
       const jump = e.target.closest("[data-target]");
       if (jump) jumpTo(jump.dataset.target);
     });
+    $("#aid-select-all").addEventListener("change", (e) => {
+      $$("#aid-queue-table tbody [data-select]:not(:disabled)").forEach((b) => tick(Number(b.dataset.select), e.target.checked));
+      renderBulk("");
+    });
+    $("#aid-bulk-rerun").addEventListener("click", () => bulk("rerun"));
+    $("#aid-bulk-delete").addEventListener("click", () => bulk("delete"));
+    $("#aid-bulk-clear").addEventListener("click", () => {
+      [...st.selected].forEach((id) => tick(id, false));
+      renderBulk("");
+    });
     $("#aid-back").addEventListener("click", () => {
       stopTimer();
       showHome();
+    });
+    $("#aid-detail-actions").addEventListener("click", async (e) => {
+      const del = e.target.closest("[data-delete]");
+      if (!del) return;
+      $("#aid-detail-actions .aid-form-msg")?.remove();
+      try {
+        if (!(await deleteAnalysis(del))) return;
+        stopTimer();
+        await showHome();
+      } catch (err) {
+        await translateDynamic([err.message]);
+        del.insertAdjacentHTML("beforebegin", `<span class="aid-form-msg error">${esc(dyn(err.message))}</span>`);
+      }
     });
   }
 

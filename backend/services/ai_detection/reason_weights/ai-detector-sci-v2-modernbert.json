@@ -1,0 +1,375 @@
+{
+ "encoder": "ai-detector-sci-v2-modernbert",
+ "weights": {
+  "ai_words": 0.9363,
+  "linking": 0.2573,
+  "ing_clause": 1.4295,
+  "triads": 0.5937,
+  "this_noun": 0.9595,
+  "long_words": 1.0429,
+  "varied_words": 0.6625
+ },
+ "usual": {
+  "abstract": {
+   "ai_words": {
+    "mean": 1.8274,
+    "sd": 4.8127,
+    "edge": 7.4074
+   },
+   "linking": {
+    "mean": 1.6159,
+    "sd": 3.3158,
+    "edge": 6.993
+   },
+   "ing_clause": {
+    "mean": 2.2727,
+    "sd": 3.6132,
+    "edge": 7.0423
+   },
+   "triads": {
+    "mean": 1.6701,
+    "sd": 3.2916,
+    "edge": 5.8824
+   },
+   "this_noun": {
+    "mean": 6.1313,
+    "sd": 7.1944,
+    "edge": 14.8148
+   },
+   "long_words": {
+    "mean": 5.8177,
+    "sd": 0.4108,
+    "edge": 6.3259
+   },
+   "varied_words": {
+    "mean": 0.7922,
+    "sd": 0.0495,
+    "edge": 0.85
+   }
+  },
+  "body": {
+   "ai_words": {
+    "mean": 0.6703,
+    "sd": 2.1852,
+    "edge": 2.9674
+   },
+   "linking": {
+    "mean": 1.4071,
+    "sd": 3.2334,
+    "edge": 6.2112
+   },
+   "ing_clause": {
+    "mean": 1.48,
+    "sd": 3.6001,
+    "edge": 6.3694
+   },
+   "triads": {
+    "mean": 1.1409,
+    "sd": 2.6192,
+    "edge": 4.2373
+   },
+   "this_noun": {
+    "mean": 6.2735,
+    "sd": 7.1895,
+    "edge": 15.7729
+   },
+   "long_words": {
+    "mean": 5.4186,
+    "sd": 0.4398,
+    "edge": 5.9681
+   },
+   "varied_words": {
+    "mean": 0.7642,
+    "sd": 0.0683,
+    "edge": 0.8441
+   }
+  },
+  "conclusion": {
+   "ai_words": {
+    "mean": 1.5482,
+    "sd": 4.1006,
+    "edge": 6.3694
+   },
+   "linking": {
+    "mean": 3.418,
+    "sd": 5.4618,
+    "edge": 10.929
+   },
+   "ing_clause": {
+    "mean": 2.5516,
+    "sd": 4.7453,
+    "edge": 9.009
+   },
+   "triads": {
+    "mean": 1.4539,
+    "sd": 3.5608,
+    "edge": 6.2893
+   },
+   "this_noun": {
+    "mean": 6.0574,
+    "sd": 7.4708,
+    "edge": 16.3934
+   },
+   "long_words": {
+    "mean": 5.6568,
+    "sd": 0.3856,
+    "edge": 6.1481
+   },
+   "varied_words": {
+    "mean": 0.7922,
+    "sd": 0.0504,
+    "edge": 0.8506
+   }
+  },
+  "discussion": {
+   "ai_words": {
+    "mean": 1.0027,
+    "sd": 2.4217,
+    "edge": 3.6364
+   },
+   "linking": {
+    "mean": 2.9744,
+    "sd": 3.6431,
+    "edge": 7.8329
+   },
+   "ing_clause": {
+    "mean": 2.5948,
+    "sd": 3.5535,
+    "edge": 7.4627
+   },
+   "triads": {
+    "mean": 1.1262,
+    "sd": 2.4605,
+    "edge": 4.0486
+   },
+   "this_noun": {
+    "mean": 7.5303,
+    "sd": 6.417,
+    "edge": 14.7059
+   },
+   "long_words": {
+    "mean": 5.5284,
+    "sd": 0.3638,
+    "edge": 5.9866
+   },
+   "varied_words": {
+    "mean": 0.7956,
+    "sd": 0.0397,
+    "edge": 0.8428
+   }
+  },
+  "introduction": {
+   "ai_words": {
+    "mean": 1.1358,
+    "sd": 2.8465,
+    "edge": 3.9683
+   },
+   "linking": {
+    "mean": 2.2839,
+    "sd": 3.1749,
+    "edge": 6.4935
+   },
+   "ing_clause": {
+    "mean": 2.5115,
+    "sd": 3.5096,
+    "edge": 7.4906
+   },
+   "triads": {
+    "mean": 2.0608,
+    "sd": 3.4795,
+    "edge": 6.8027
+   },
+   "this_noun": {
+    "mean": 6.6379,
+    "sd": 5.7892,
+    "edge": 13.986
+   },
+   "long_words": {
+    "mean": 5.6845,
+    "sd": 0.3628,
+    "edge": 6.141
+   },
+   "varied_words": {
+    "mean": 0.8009,
+    "sd": 0.0402,
+    "edge": 0.8483
+   }
+  },
+  "methods": {
+   "ai_words": {
+    "mean": 0.2635,
+    "sd": 1.3032,
+    "edge": 0.0
+   },
+   "linking": {
+    "mean": 1.1679,
+    "sd": 2.4017,
+    "edge": 3.5842
+   },
+   "ing_clause": {
+    "mean": 1.1263,
+    "sd": 2.4834,
+    "edge": 3.5088
+   },
+   "triads": {
+    "mean": 0.9394,
+    "sd": 2.271,
+    "edge": 3.3557
+   },
+   "this_noun": {
+    "mean": 5.7398,
+    "sd": 5.8707,
+    "edge": 12.987
+   },
+   "long_words": {
+    "mean": 5.2926,
+    "sd": 0.4036,
+    "edge": 5.7662
+   },
+   "varied_words": {
+    "mean": 0.773,
+    "sd": 0.0496,
+    "edge": 0.8263
+   }
+  },
+  "results": {
+   "ai_words": {
+    "mean": 0.7058,
+    "sd": 2.0415,
+    "edge": 3.1447
+   },
+   "linking": {
+    "mean": 1.9856,
+    "sd": 3.0243,
+    "edge": 6.079
+   },
+   "ing_clause": {
+    "mean": 1.8046,
+    "sd": 3.0289,
+    "edge": 5.8824
+   },
+   "triads": {
+    "mean": 0.7989,
+    "sd": 2.1554,
+    "edge": 3.2154
+   },
+   "this_noun": {
+    "mean": 6.7553,
+    "sd": 5.7634,
+    "edge": 13.6986
+   },
+   "long_words": {
+    "mean": 5.2451,
+    "sd": 0.4212,
+    "edge": 5.7668
+   },
+   "varied_words": {
+    "mean": 0.749,
+    "sd": 0.0549,
+    "edge": 0.8123
+   }
+  }
+ },
+ "test": {
+  "r2": 0.366,
+  "ai_covered": 0.721,
+  "ai_covered_older": 0.724,
+  "ai_covered_newer": 0.713,
+  "ai_covered_claude": 0.656,
+  "human_covered": 0.395,
+  "translated_covered": 0.48,
+  "human_not_flagged_would_have": 0.251
+ },
+ "reaction": {
+  "ai_words": {
+   "n": 966,
+   "fall": 0.401,
+   "ci": [
+    0.297,
+    0.502
+   ],
+   "kept": true
+  },
+  "linking": {
+   "n": 474,
+   "fall": 0.286,
+   "ci": [
+    0.119,
+    0.439
+   ],
+   "kept": true
+  },
+  "ing_clause": {
+   "n": 1242,
+   "fall": 0.569,
+   "ci": [
+    0.463,
+    0.674
+   ],
+   "kept": true
+  },
+  "triads": {
+   "n": 547,
+   "fall": 0.372,
+   "ci": [
+    0.232,
+    0.517
+   ],
+   "kept": true
+  },
+  "this_noun": {
+   "n": 568,
+   "fall": 0.349,
+   "ci": [
+    0.209,
+    0.487
+   ],
+   "kept": true
+  },
+  "em_dash": {
+   "n": 210,
+   "fall": 0.103,
+   "ci": [
+    -0.095,
+    0.311
+   ],
+   "kept": false
+  },
+  "long_words": {
+   "n": 1068,
+   "fall": 0.457,
+   "ci": [
+    0.359,
+    0.56
+   ],
+   "kept": true
+  },
+  "varied_words": {
+   "n": 1118,
+   "fall": 0.312,
+   "ci": [
+    0.205,
+    0.426
+   ],
+   "kept": true
+  },
+  "even_sentences": {
+   "n": 752,
+   "fall": 0.12,
+   "ci": [
+    -0.009,
+    0.266
+   ],
+   "kept": false
+  },
+  "few_passives": {
+   "n": 164,
+   "fall": 0.035,
+   "ci": [
+    -0.177,
+    0.242
+   ],
+   "kept": false
+  }
+ }
+}

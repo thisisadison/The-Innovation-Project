@@ -37,6 +37,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_db(settings.db_path)
     _auto_seed_default_workbook()
+    ai_detection.resume_interrupted(settings.db_path)
     if settings.auto_sync_daily and not os.environ.get("PYTEST_CURRENT_TEST"):
         start_daily_citation_scheduler(settings.db_path)
     if settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0 and not os.environ.get("PYTEST_CURRENT_TEST"):

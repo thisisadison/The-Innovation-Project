@@ -1760,10 +1760,18 @@
                   </div>
                 </div>
               </div>
+              <div class="aid-bulk" id="aid-bulk" hidden>
+                <span class="aid-bulk-count" id="aid-bulk-count"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="aid-bulk-rerun" data-i18n="aidRerun">Re-run</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="aid-bulk-delete" data-i18n="aidDelete">Delete</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="aid-bulk-clear" data-i18n="aidClearSelection">Clear</button>
+                <span class="aid-form-msg" id="aid-bulk-msg" role="status"></span>
+              </div>
               <div class="table-wrap">
                 <table class="data-table" id="aid-queue-table">
                   <thead>
                     <tr>
+                      <th class="aid-check"><input type="checkbox" id="aid-select-all" /></th>
                       <th data-i18n="thAidManuscript">Manuscript</th>
                       <th data-i18n="thAidResult">Result</th>
                       <th class="num" data-i18n="thAidFlagged">Flagged passages</th>
@@ -1785,6 +1793,7 @@
           <div id="aid-detail" hidden>
             <div class="aid-back-row">
               <button type="button" class="btn btn-secondary btn-sm btn-pill" id="aid-back" data-i18n="aidBack">← Back</button>
+              <div class="aid-detail-actions" id="aid-detail-actions"></div>
             </div>
             <div id="aid-detail-body"></div>
           </div>

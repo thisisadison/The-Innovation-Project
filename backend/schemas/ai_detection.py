@@ -37,6 +37,14 @@ class FromDownloadsResponse(BaseModel):
     skipped: list[dict[str, str]]
 
 
+class Reason(BaseModel):
+    key: str = Field(description="Writing pattern, e.g. 'ing_clause' (services/ai_detection/reasons.py)")
+    value: float = Field(description="Times it occurs in the passage; "
+                                     "'long_words': letters per word; 'varied_words': share of different words in 50")
+    usual: float = Field(description="The same for human papers: a passage of this length in this section type")
+    spans: list[tuple[int, int]] = Field(default=[], description="Where it occurs: offsets into the section's `text`")
+
+
 class ChunkResult(BaseModel):
     id: int
     position: int
@@ -53,6 +61,9 @@ class ChunkResult(BaseModel):
     ai_type: Literal["written", "polished"] | None = Field(
         default=None, description="Flagged passages only: AI-written or human text polished by AI (null = unsure)")
     type_score: float | None = Field(default=None, description="0 = polished, 1 = written")
+    reasons: list[Reason] | None = Field(
+        default=None, description="Flagged passages only: up to 3 patterns the detector reacts to, strongest first. "
+                                  "Empty = no named pattern stands out, null = not available")
     detector_scores: dict[str, float | None] = {}
     features: dict[str, Any] = {}
 

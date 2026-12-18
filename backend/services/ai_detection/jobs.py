@@ -75,6 +75,10 @@ class ThreadJobQueue(JobQueue):
             finally:
                 jobs.task_done()
 
+    def resume(self, db_path: Path | str) -> None:
+        """Pick up analyses a restart interrupted (still queued or running), and reference checks left unfinished."""
+        self._ensure_workers(str(db_path))
+
     def submit(self, analysis_id: int, db_path: Path | str) -> None:
         db = str(db_path)
         already_recovered = db in self._recovered

@@ -126,7 +126,8 @@ def init_ai_detection_tables(conn: sqlite3.Connection) -> None:
         ("pending_refs_json", "TEXT"),  # references still to be looked up; NULL once checked
     ):
         _ensure_column(conn, "aid_analyses", column, decl)
-    for column, decl in (("label", "TEXT"), ("ai_type", "TEXT"), ("type_score", "REAL"), ("ai_score", "INTEGER")):
+    for column, decl in (("label", "TEXT"), ("ai_type", "TEXT"), ("type_score", "REAL"), ("ai_score", "INTEGER"),
+                         ("reasons_json", "TEXT")):  # NULL = no reasons available, [] = no pattern stands out
         _ensure_column(conn, "aid_chunks", column, decl)
     _ensure_column(conn, "aid_sections", "ai_score", "INTEGER")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_aid_analyses_batch ON aid_analyses(batch)")
@@ -226,8 +227,8 @@ def save_results(
                 """
                 INSERT INTO aid_chunks (analysis_id, section_id, position, start_char, end_char, word_count, scored,
                                         fused_score, band, detector_scores_json, features_json, label, ai_type,
-                                        type_score, ai_score)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        type_score, ai_score, reasons_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -235,6 +236,7 @@ def save_results(
                         int(ch["scored"]), ch.get("fused_score"), ch.get("band"),
                         json.dumps(ch.get("detector_scores", {})), json.dumps(ch.get("features", {})),
                         ch.get("label"), ch.get("ai_type"), ch.get("type_score"), ch.get("ai_score"),
+                        json.dumps(ch["reasons"]) if ch.get("reasons") is not None else None,
                     )
                     for ch in sec.get("chunks", [])
                 ],
@@ -353,7 +355,7 @@ def get_analysis_detail(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH)
         for s in conn.execute("SELECT * FROM aid_sections WHERE analysis_id = ? ORDER BY position", (analysis_id,)):
             sec = _decode(s, "detector_scores_json", "warnings_json")
             sec["chunks"] = [
-                _decode(c, "detector_scores_json", "features_json")
+                _decode(c, "detector_scores_json", "features_json", "reasons_json")
                 for c in conn.execute("SELECT * FROM aid_chunks WHERE section_id = ? ORDER BY position", (s["id"],))
             ]
             sections.append(sec)
@@ -427,6 +429,25 @@ def list_batches(db_path: Path | str = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
+def delete_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH) -> tuple[str, str | None]:
+    """Delete an analysis with its sections, passages and references, unless it is running right now.
+
+    Returns (outcome, file path to delete): outcome is "deleted", "missing" or "running". Uploads are stored by
+    content, so one file can back several analyses: its path is returned only when no other analysis still uses it."""
+    with get_connection(db_path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT status, file_path FROM aid_analyses WHERE id = ?", (analysis_id,)).fetchone()
+        if row is None:
+            return "missing", None
+        if row["status"] == STATUS_RUNNING:
+            return "running", None
+        conn.execute("DELETE FROM aid_analyses WHERE id = ?", (analysis_id,))  # children go by ON DELETE CASCADE
+        path = row["file_path"]
+        if path and conn.execute("SELECT 1 FROM aid_analyses WHERE file_path = ? LIMIT 1", (path,)).fetchone():
+            path = None
+        return "deleted", path
+
+
 def purge_text_older_than(days: int, db_path: Path | str = DEFAULT_DB_PATH) -> list[str]:
     """Drop stored manuscript text (keep scores) for analyses older than ``days``. Returns file paths to delete."""
     with get_connection(db_path) as conn:
@@ -442,7 +463,12 @@ def purge_text_older_than(days: int, db_path: Path | str = DEFAULT_DB_PATH) -> l
             conn.execute(
                 f"UPDATE aid_analyses SET text_purged = 1, file_path = NULL, pending_refs_json = NULL WHERE id IN ({marks})", ids
             )
-        return [r["file_path"] for r in rows if r["file_path"]]
+        # Uploads are stored by content: a newer analysis of the same file still needs it (to re-run, or if queued).
+        paths = {r["file_path"] for r in rows if r["file_path"]}
+        return sorted(
+            p for p in paths
+            if not conn.execute("SELECT 1 FROM aid_analyses WHERE file_path = ? LIMIT 1", (p,)).fetchone()
+        )
 
 
 # ---------------------------------------------------------------------------------------------------------------

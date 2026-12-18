@@ -55,6 +55,7 @@ VARIANTS = {
     "encoder+stylometry": ["encoder.p_ai"] + STYLO,
     "encoder+stylometry+binoculars": ["encoder.p_ai"] + STYLO + ["binoculars.binoculars"],
     "encoder+binoculars": ["encoder.p_ai", "binoculars.binoculars"],
+    "encoder+rules": ["encoder.p_ai", "rules.logit"],  # writing-habit rules at the fixed weight chosen by fit_style.py
 }
 MIN_SECTIONS = 150
 TARGETS = {"moderate": 0.05, "elevated": 0.01}
@@ -66,7 +67,8 @@ EVAL_DIR = PROJECT_ROOT / "data" / "ai_detection" / "eval"
 def load(dev: Path, cache_dir: Path, encoder: str = "fakespot") -> list[dict]:
     rows = [json.loads(line) for line in dev.read_text(encoding="utf-8").splitlines() if line.strip()]
     caches = {}
-    for system, prefix in (("stylometry", "stylometry"), (encoder, "encoder"), ("binoculars", "binoculars")):
+    for system, prefix in (("stylometry", "stylometry"), (encoder, "encoder"), ("binoculars", "binoculars"),
+                           ("rules", "rules")):
         path = cache_dir / f"{system}.jsonl"
         caches[prefix] = {}
         if path.exists():
@@ -93,6 +95,20 @@ def load(dev: Path, cache_dir: Path, encoder: str = "fakespot") -> list[dict]:
 
 def has(r: dict, names: list[str]) -> bool:
     return all(r["raw"].get(n) is not None for n in names)
+
+
+def fit_fusion(rows: list[dict], feats: list[str], l2: float) -> fusion.FusionModel:
+    """As fusion.fit, but the rules keep their fixed weight: the generators here are ones the encoder knows, so a free
+    fit would give the rules almost nothing, and their purpose is the models it does not know."""
+    raws, labels = [r["raw"] for r in rows], [r["label"] for r in rows]
+    if "rules.logit" not in feats:
+        return fusion.fit(raws, labels, feats, l2=l2)
+    w = json.loads((EVAL_DIR / "style" / "weight.json").read_text(encoding="utf-8"))["weight"]
+    both = [{"sum": x[0] + w * x[1]} for x in (fusion.feature_vector(r, feats) for r in raws)]
+    m = fusion.fit(both, labels, ["sum"], l2=l2)
+    c = m.coef[0] / m.sds[0]
+    return fusion.FusionModel(features=list(feats), means=[0.0, 0.0], sds=[1.0, 1.0], coef=[c, w * c],
+                              intercept=m.intercept - c * m.means[0])
 
 
 # ------------------------------------------------------------------------------------------------------ statistics
@@ -216,6 +232,8 @@ def main() -> None:
     ap.add_argument("--l2", type=float, default=1.0)
     ap.add_argument("--version", default=f"pmc-{date.today():%Y%m%d}")
     ap.add_argument("--no-write", action="store_true", help="Only report; do not save a baseline")
+    ap.add_argument("--out-dir", type=Path, default=PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines",
+                    help="The dashboard uses the newest file in the default folder: keep a candidate's baseline elsewhere")
     ap.add_argument("--install", action="store_true", help="Write the baseline into aid_baselines (active)")
     ap.add_argument("--db", type=Path, default=None)
     args = ap.parse_args()
@@ -238,7 +256,7 @@ def main() -> None:
         if len(fr) < 50 or len({r["label"] for r in fr}) < 2:
             print(f"  {name:<32} not enough scored rows ({len(fr)})")
             continue
-        m = fusion.fit([r["raw"] for r in fr], [r["label"] for r in fr], feats, l2=args.l2)
+        m = fit_fusion(fr, feats, args.l2)
         full = [r for r in test_rows if has(r, feats)]
         a_full = auroc([r["label"] for r in full], [m.predict(r["raw"]) for r in full])
         a_bino = auroc([r["label"] for r in bino_test], [m.predict(r["raw"]) for r in bino_test]) if bino_test else None
@@ -251,7 +269,7 @@ def main() -> None:
     feats = VARIANTS[args.variant]
     usable = [r for r in rows if has(r, feats)]
     fr = [r for r in usable if r["split"] == "fit"]
-    model = fusion.fit([r["raw"] for r in fr], [r["label"] for r in fr], feats, l2=args.l2)
+    model = fit_fusion(fr, feats, args.l2)
     scores = {r["id"]: model.predict(r["raw"]) for r in usable}
     report["coef"] = dict(zip(feats, model.coef))
     print(f"\n== chosen: {args.variant}; coefficients (standardised): "
@@ -364,7 +382,7 @@ def main() -> None:
                    and r["source"] in ("ai_polish", "ai_ga", "gen")})
     for g in gens:
         fr_g = [r for r in fr if r["generator"] != g]
-        m_g = fusion.fit([r["raw"] for r in fr_g], [r["label"] for r in fr_g], feats, l2=args.l2)
+        m_g = fit_fusion(fr_g, feats, args.l2)
         sc_g = {r["id"]: m_g.predict(r["raw"]) for r in usable}
         th_g, _ = calibrate([s for s in section_scores(sec_rows, m_g) if s["split"] in cal_splits])
         held = [r for r in ai_test if r["generator"] == g]
@@ -402,6 +420,8 @@ def main() -> None:
             det_versions["binoculars"] = build_detector("binoculars").version
         elif det == "stylometry":
             det_versions["stylometry"] = "stylometry-v1"
+        elif det == "rules":
+            det_versions["rules"] = json.loads((EVAL_DIR / "style" / "style_rules.json").read_text(encoding="utf-8"))["version"]
     det_versions["input"] = SCORING_INPUT_VERSION  # scores came from run_eval.py, which scores scoring_view(text)
     model.detectors = det_versions
     model.version = args.version
@@ -429,7 +449,7 @@ def main() -> None:
     if args.no_write:
         print("\n(--no-write: baseline not saved)")
         return
-    out_json = PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / f"{args.version}.json"
+    out_json = args.out_dir / f"{args.version}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps({"version": args.version, "rows": baseline_rows}, indent=1), encoding="utf-8")
     rep_path = EVAL_DIR / args.dev.stem / f"calibration_{args.version}.json"
