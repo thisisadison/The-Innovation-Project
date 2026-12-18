@@ -650,7 +650,7 @@
 
   async function apiGet(path, params) {
     const qs = params ? `?${params.toString()}` : "";
-    const resp = await fetch(`${path}${qs}`);
+    const resp = await fetch(`${path}${qs}`, { cache: "no-store" });
     if (!resp.ok) {
       const txt = await resp.text();
       throw new Error(`API ${path} failed (${resp.status}): ${txt}`);
@@ -1838,7 +1838,7 @@
 
   async function renderActiveView() {
     const v = state.activeView;
-    if (!state.dirtyViews.has(v)) {
+    if (v !== "weekly-brief" && !state.dirtyViews.has(v)) {
       setTimeout(() => Object.values(state.charts).forEach((c) => c && c.resize()), 30);
       return;
     }
@@ -4578,14 +4578,21 @@
       $("#table-wechat-queue")?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    // Weekly Brief PDF export
-    $("#btn-export-weekly-pdf").addEventListener("click", () => {
+    // Weekly Brief PDF export — always re-fetch latest DB state before printing
+    $("#btn-export-weekly-pdf").addEventListener("click", async () => {
+      const btn = $("#btn-export-weekly-pdf");
+      btn.disabled = true;
       const prevTitle = document.title;
-      document.title = state.weeklyBrief.weekCode
-        ? `The_Innovation_Weekly_Brief_${state.weeklyBrief.weekCode}`
-        : "The_Innovation_Weekly_Brief";
-      window.print();
-      document.title = prevTitle;
+      try {
+        await loadWeeklyBriefPanel();
+        document.title = state.weeklyBrief.weekCode
+          ? `The_Innovation_Weekly_Brief_${state.weeklyBrief.weekCode}`
+          : "The_Innovation_Weekly_Brief";
+        window.print();
+      } finally {
+        document.title = prevTitle;
+        btn.disabled = false;
+      }
     });
 
     // Cell / Nature / Science Frontiers filters
