@@ -36,6 +36,9 @@ def delete_files(paths: list[str], storage_dir: Path) -> int:
     for p in paths:
         path = Path(p).resolve()
         if root in path.parents and path.is_file():
-            path.unlink()
+            try:
+                path.unlink()
+            except OSError:  # e.g. still open by an analysis on Windows; the record is gone, the file is orphaned
+                continue
             removed += 1
     return removed

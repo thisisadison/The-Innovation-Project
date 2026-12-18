@@ -91,8 +91,10 @@ English text is scored.
 - Scoring runs on this PC. Manuscript text is not sent to any outside service.
 - Reference entries (authors, title, DOI) are sent to CrossRef, OpenAlex and Semantic Scholar to check that they exist. To
   stop that, put `AI_CITATION_LOOKUPS=0` in a file called `.env` in the project folder and restart.
-- Uploaded files and results stay in the `data` folder; the page has no delete button. With `AI_RETENTION_DAYS=30` in `.env`,
-  files and text older than 30 days are deleted when the next manuscript is uploaded; scores are kept.
+- Uploaded files and results stay in the `data` folder until you delete them: tick manuscripts in the list and press
+  **Delete**, or use **Delete** on a report. This removes the result and the stored file, and cannot be undone. With
+  `AI_RETENTION_DAYS=30` in `.env`, files and text older than 30 days are deleted when the next manuscript is uploaded;
+  scores are kept.
 - The models are for **non-commercial use only**.
 
 ## Update

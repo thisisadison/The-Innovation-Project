@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 
 from backend.api.deps import get_db_path
 from backend.config import Settings, get_settings
@@ -213,6 +213,24 @@ def rerun_analysis(
     jobs.submit(analysis_id, db_path)
     row = repo.get_analysis_row(analysis_id, db_path)
     return AnalysisCreated(id=analysis_id, status=row["status"] if row else "queued")
+
+
+@router.delete("/analyses/{analysis_id}", status_code=204)
+def delete_analysis(
+    analysis_id: int,
+    settings: AIDetectionSettings = Depends(get_ai_settings),
+    db_path: Path = Depends(get_db_path),
+) -> Response:
+    """Delete a manuscript: its result, its stored text and (unless another analysis uses the same file) the upload."""
+    # A queued analysis can go: the worker skips analyses that no longer exist.
+    outcome, orphan = repo.delete_analysis(analysis_id, db_path)
+    if outcome == "missing":
+        raise HTTPException(404, f"Analysis {analysis_id} not found")
+    if outcome == "running":
+        raise HTTPException(409, "This manuscript is being analysed right now: delete it once it has finished.")
+    if orphan:
+        storage.delete_files([orphan], settings.storage_dir)
+    return Response(status_code=204)
 
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisDetail)
