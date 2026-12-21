@@ -897,8 +897,16 @@
     // Sidebar top-level pillar navigation
     $$(".nav-item[data-pillar]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const list = btn.hasAttribute("aria-controls") ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+        // Clicking the page you are already on opens or closes its list of sub-tabs, without changing the view
+        if (list && state.activePillar === btn.dataset.pillar) {
+          const open = list.hidden;
+          list.hidden = !open;
+          btn.setAttribute("aria-expanded", String(open));
+          return;
+        }
         switchPillar(btn.dataset.pillar);
-        if (!btn.hasAttribute("aria-controls")) $("#sidebar").classList.remove("open");
+        if (!list) $("#sidebar").classList.remove("open");
       });
     });
 
