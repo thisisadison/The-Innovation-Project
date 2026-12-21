@@ -341,6 +341,21 @@
     });
 
     historyBody?.addEventListener("click", async (e) => {
+      const delBtn = e.target.closest(".eth-row-delete");
+      if (delBtn) {
+        e.stopPropagation();
+        const delId = Number(delBtn.dataset.deleteId);
+        if (!delId || !window.confirm(t("ethDeleteConfirm"))) return;
+        delBtn.disabled = true;
+        try {
+          await apiJson(`${API}/checks/${delId}`, { method: "DELETE" });
+          await refreshHomeData();
+        } catch (err) {
+          showFormMsg(t("ethErrorPrefix", err.message || String(err)), true);
+          delBtn.disabled = false;
+        }
+        return;
+      }
       const tr = e.target.closest("tr[data-check-id]");
       if (!tr) return;
       const id = Number(tr.dataset.checkId);
@@ -471,7 +486,7 @@
     const tbody = $("#eth-history-table tbody");
     if (!tbody) return;
     if (!state.history.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:26px;">${esc(t("ethHistoryEmpty"))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">${esc(t("ethHistoryEmpty"))}</td></tr>`;
       return;
     }
     tbody.innerHTML = state.history
@@ -493,6 +508,7 @@
             </td>
             <td><span class="eth-pill eth-pill-${esc(row.readiness)}">${esc(readinessLabel(row.readiness))}</span></td>
             <td style="color:var(--text-muted);font-size:12px;white-space:nowrap;">${esc(fmtDate(row.created_at))}</td>
+            <td><button type="button" class="btn btn-danger-ghost btn-xs eth-row-delete" data-delete-id="${row.id}" aria-label="${esc(t("ethDelete"))}">${esc(t("ethDelete"))}</button></td>
           </tr>
         `
       )

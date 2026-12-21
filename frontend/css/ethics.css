@@ -258,6 +258,13 @@
   cursor: pointer;
 }
 
+#eth-history-table td:last-child,
+#eth-history-table th:last-child {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
+}
+
 .eth-row-counts {
   display: inline-flex;
   align-items: center;
