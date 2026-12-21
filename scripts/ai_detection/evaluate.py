@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import math
 import random
 import re
@@ -36,10 +37,14 @@ from backend.services.ai_detection.settings import load_settings  # noqa: E402
 from backend.services.ai_detection.textutils import normalize_whitespace, scoring_view, sentences, word_count  # noqa: E402
 
 AI = PROJECT_ROOT / "data" / "ai_detection"
-OUT = AI / "eval" / "full"
-BASELINE = PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / "pmc-20261216.json"
-DETECTOR = "ai-detector-sci-v2-modernbert"
-LIVE_RULE = PAPER_RULES.get(DETECTOR) if load_settings().paper_rule else None
+OUT = AI / "eval" / os.getenv("AI_EVAL_OUT", "full")
+# The live detector, or a candidate: AI_EVAL_DETECTOR=<folder in models/> AI_EVAL_BASELINE=<its cut-offs, a .json file>
+DETECTOR = os.getenv("AI_EVAL_DETECTOR", "ai-detector-sci-v2-modernbert")
+SYSTEM = DETECTOR.removeprefix("ai-detector-").removesuffix("-modernbert")  # its name in run_eval.py
+BASELINE = Path(os.getenv("AI_EVAL_BASELINE") or
+                PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / "pmc-20261216.json")
+RULE = PAPER_RULES.get(DETECTOR) or next(iter(PAPER_RULES.values()))  # a candidate starts from the rule in use
+LIVE_RULE = RULE if load_settings().paper_rule else None
 LEVELS = ("moderate", "elevated")
 ARXIV_SETS = ("slop", "snapjudge", "hape", "llmtrace")
 WRITTEN_TASKS, POLISHED_TASKS = ("generate", "continue"), ("polish", "humanise")
@@ -61,7 +66,7 @@ def fused(p_ai: float) -> float:
     return round(MODEL.predict({"encoder.p_ai": p_ai}), 4)
 
 
-def scored(devset: str, system: str = "sci-v2", splits: tuple[str, ...] = ("test",)) -> list[dict]:
+def scored(devset: str, system: str = SYSTEM, splits: tuple[str, ...] = ("test",)) -> list[dict]:
     cache = {r["id"]: r for r in read(AI / "eval" / devset / f"{system}.jsonl")}
     rows = []
     for r in read(AI / "devsets" / f"{devset}.jsonl"):
@@ -182,7 +187,7 @@ def arxiv_papers() -> dict[str, list[dict]]:
     """The passages of the 199 human arXiv papers that could be scored, from their PDFs (eval_arxiv_papers.py)."""
     papers = {p["id"]: [{"sec": i, "type": s["type"], "w": c[0], "s": c[1]} for i, s in enumerate(p["sections"])
                         for c in s["chunks"] if c[1] is not None]
-              for p in json.loads((AI / "arxiv_papers" / "chunks_v2.json").read_text(encoding="utf-8"))}
+              for p in json.loads((AI / "arxiv_papers" / f"chunks_{SYSTEM.removeprefix('sci-')}.json").read_text(encoding="utf-8"))}
     return {p: c for p, c in papers.items() if c}
 
 
@@ -225,7 +230,7 @@ def stats() -> None:
 
     print("\n== 2. Against simpler detectors, same passages (biomedical: PMC vs 8 open models + AI_Polish)")
     res["alternatives"] = {}
-    for system in ("sci-v2", "sci-v1", "stylometry"):
+    for system in (SYSTEM, "sci-v1", "stylometry"):
         rows = scored("eval_v3", system)
         d = res["alternatives"][system] = ranking([r for r in rows if r["source"] == "pmc"],
                                                   [r for r in rows if r["source"] in ("gen", "ai_polish")], n_boot=100)
@@ -407,7 +412,7 @@ def mixed(papers: dict[str, list[dict]], evl: list[dict], arx: list[dict],
 def paper_rule() -> None:
     """The live paper rule against the highest section band, used before it and with AI_PAPER_RULE=0. The pass marks were written down on 21 December
     2026 before the rule was run on any of these papers; the rule itself was set on the calibration papers only."""
-    rule, pmc = PAPER_RULES[DETECTOR], scored("pmc_sections_v2")
+    rule, pmc = RULE, scored("pmc_sections_v2")
     papers = paper_view(pmc)
     res: dict = {"rule": rule.version, "human": {}, "mixed": {}}
     print(f"human papers{'':<34}{'before':>16}{'now':>16}")

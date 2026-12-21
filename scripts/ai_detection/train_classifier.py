@@ -5,6 +5,7 @@
     .venv-train/Scripts/python -u scripts/ai_detection/train_classifier.py --base answerdotai/ModernBERT-base \
         --out models/ai-detector-sci-v1-modernbert
     # add --resume to continue a stopped run from its last checkpoint
+    # ModernBERT-large on an 8 GB card: --optim adamw8bit --grad-checkpointing --batch 4 --accum 8 --lr 1e-5
 
 Data: data/ai_detection/train/v1/{train,val}.jsonl from build_train_set.py (run its shortcut probe first).
 
@@ -107,6 +108,9 @@ def main() -> None:
     ap.add_argument("--val-limit", type=int, default=6000)
     ap.add_argument("--labels", default="human,ai", help="Names of classes 0 and 1")
     ap.add_argument("--select", choices=["tpr_1pct", "auroc"], default="tpr_1pct", help="Validation figure to keep the best step by")
+    ap.add_argument("--row-weights", action="store_true", help='Use each row\'s "weight" (build_train_set_v3.py) in the loss')
+    ap.add_argument("--optim", choices=["adamw", "adamw8bit"], default="adamw", help="adamw8bit needs a quarter of the memory")
+    ap.add_argument("--grad-checkpointing", action="store_true", help="Less memory, about a third slower")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--device", default="cuda")
@@ -124,7 +128,9 @@ def main() -> None:
     val = random.Random(0).sample(val, min(args.val_limit, len(val)))
     val_text = [view(r["text"], None) for r in val]
     n_pos = sum(r["label"] for r in train)
-    weight = torch.tensor([len(train) / (2 * (len(train) - n_pos)), len(train) / (2 * n_pos)], device=dev)
+    row_w = [float(r.get("weight", 1.0)) if args.row_weights else 1.0 for r in train]
+    w_pos, w_all = sum(w for w, r in zip(row_w, train) if r["label"]), sum(row_w)  # both classes count the same in total
+    weight = torch.tensor([w_all / (2 * (w_all - w_pos)), w_all / (2 * w_pos)], device=dev)
     print(f"train {len(train)} ({n_pos} {pos})  val {len(val)}  base {args.base}", flush=True)
 
     ckpt = args.out / "checkpoint"
@@ -135,7 +141,14 @@ def main() -> None:
         dtype=torch.float32,  # DeBERTa's checkpoint is fp16; training on fp16 weights is unstable
         use_kernels=False,  # hub kernels call Hugging Face at every eval()/train(): a network drop kills the run
     ).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
+    if args.grad_checkpointing:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    if args.optim == "adamw8bit":
+        import bitsandbytes
+
+        opt = bitsandbytes.optim.AdamW8bit(model.parameters(), lr=args.lr, weight_decay=0.01)
+    else:
+        opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     steps_per_epoch = len(train) // (args.batch * args.accum)
     total = int(steps_per_epoch * args.epochs)
     if args.max_steps:
@@ -191,7 +204,8 @@ def main() -> None:
             y = torch.tensor([r["label"] for r in batch], device=dev)
             with torch.autocast(dev.split(":")[0], dtype=torch.bfloat16):
                 logits = model(**enc).logits.float()
-            loss = torch.nn.functional.cross_entropy(logits, y, weight=weight) / args.accum
+            w = weight[y] * torch.tensor([row_w[i] for i in idx], device=dev)
+            loss = (torch.nn.functional.cross_entropy(logits, y, reduction="none") * w).sum() / w.sum() / args.accum
             loss.backward()
             loss_sum, n_loss = loss_sum + loss.item() * args.accum, n_loss + 1
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -202,7 +216,8 @@ def main() -> None:
         if state["step"] % 50 == 0:
             el = time.time() - t0
             print(f"  step {state['step']}/{total}  loss {loss_sum / n_loss:.4f}  "
-                  f"{el / 60:.0f} min  ~{(total - state['step']) * el / (state['step'] - start) / 3600:.1f} h left", flush=True)
+                  f"{el / 60:.0f} min  ~{(total - state['step']) * el / (state['step'] - start) / 3600:.1f} h left"
+                  + (f"  peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GB" if dev.startswith("cuda") else ""), flush=True)
             loss_sum, n_loss = 0.0, 0
         if state["step"] % args.eval_every == 0 or state["step"] == total:
             m = evaluate()
@@ -219,7 +234,8 @@ def main() -> None:
     card = [f"# {args.out.name}", "", f"Base: {args.base}. Fine-tuned to tell {neg} from {pos} text in scientific manuscripts.",
             f"Labels: 0 = {neg}, 1 = {pos}. Input: scoring_view() text (input-v2), up to {args.max_len} tokens.", "",
             f"Training rows: {len(train)} ({n_pos} {pos}); validation rows: {len(val)}.",
-            f"Settings: epochs {args.epochs}, lr {args.lr}, effective batch {args.batch * args.accum}, seed {args.seed}.",
+            f"Settings: epochs {args.epochs}, lr {args.lr}, effective batch {args.batch * args.accum}, seed {args.seed}, "
+            f"{args.optim}{', row weights' if args.row_weights else ''}. Data: {args.data.name}.",
             "", "## Best validation step", "", "```", json.dumps(best, indent=1), "```"]
     (args.out / "README.md").write_text("\n".join(card) + "\n", encoding="utf-8")
     print("done; best", {k: v for k, v in best.items() if not k.startswith("tpr_1pct:")}, flush=True)
