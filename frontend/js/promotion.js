@@ -25,6 +25,7 @@
       promoBtnSyncing: "Refreshing...",
       promoSyncDone: (dt) => `Promotion data refreshed ${dt}`,
       promoNextSync: (dt) => ` · Next auto-sync ${dt}`,
+      promoSyncDueSoon: " · Auto-sync due soon",
       promoNeverSynced: "Promotion data not refreshed yet",
       promoSyncRunning: (detail, done, total) => (total ? `${detail} (${done} / ${total})` : detail),
       promoSyncTip:
@@ -148,6 +149,7 @@
       promoBtnSyncing: "正在刷新...",
       promoSyncDone: (dt) => `推广数据刷新于 ${dt}`,
       promoNextSync: (dt) => ` · 下次自动同步 ${dt}`,
+      promoSyncDueSoon: " · 即将自动同步",
       promoNeverSynced: "推广数据尚未刷新",
       promoSyncRunning: (detail, done, total) => (total ? `${detail}（${done} / ${total}）` : detail),
       promoSyncTip:
@@ -304,7 +306,14 @@
     lbl.textContent = t("promoBtnSync");
     if (run.finished_at) {
       dot.className = "live-dot";
-      const nextEta = status.auto_sync?.enabled && status.auto_sync?.next_run_at ? t("promoNextSync", formatUtc(status.auto_sync.next_run_at)) : "";
+      let nextEta = "";
+      if (status.auto_sync?.enabled) {
+        nextEta = status.auto_sync.next_run_at
+          ? t("promoNextSync", formatUtc(status.auto_sync.next_run_at))
+          : status.auto_sync.due_soon
+            ? t("promoSyncDueSoon")
+            : "";
+      }
       text.textContent = `${t("promoSyncDone", formatUtc(run.finished_at))}${nextEta}`;
     } else {
       dot.className = "live-dot idle";

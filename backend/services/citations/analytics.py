@@ -190,27 +190,22 @@ def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
     enabled = bool(settings.auto_sync_daily)
     auto_sync: dict[str, Any] = {"enabled": enabled, "next_sync_at": None, "due_soon": False}
     if enabled and cache["catalog_dois"] > 0:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        today_utc = now_utc.date().isoformat()
-        has_today_snap = (
-            conn.execute("SELECT 1 FROM citation_snapshots WHERE snapshot_date = ? LIMIT 1", (today_utc,)).fetchone()
-            is not None
-        )
+        from backend.services.schedule import compute_next_daily_sync, parse_daily_hhmm
+
+        hour, minute = parse_daily_hhmm(settings.auto_sync_time)
         completed = conn.execute(
             "SELECT finished_at FROM citation_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
         ).fetchone()
-        earliest_day = (
-            datetime.combine(now_utc.date() + timedelta(days=1), datetime.min.time()) if has_today_snap else now_utc
-        )
-        earliest_cd = now_utc
         fin_dt = parse_utc_timestamp(completed["finished_at"]) if completed else None
-        if fin_dt is not None:
-            earliest_cd = fin_dt + timedelta(hours=20)
-        next_dt = max(earliest_day, earliest_cd)
-        if next_dt <= now_utc:
-            auto_sync["due_soon"] = True
-        else:
-            auto_sync["next_sync_at"] = next_dt.strftime("%Y-%m-%d %H:%M:%S")
+        next_sync_at, due_soon = compute_next_daily_sync(
+            fin_dt,
+            hour=hour,
+            minute=minute,
+            offset_minutes=0,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
+        auto_sync["next_sync_at"] = next_sync_at
+        auto_sync["due_soon"] = due_soon
 
     return {
         "is_running": running,

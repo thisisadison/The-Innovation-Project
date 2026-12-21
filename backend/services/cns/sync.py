@@ -1224,28 +1224,18 @@ def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True
 
 
 def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
-    """Return True if an automatic CNS + Global Science sync is due."""
+    """Return True if an automatic CNS + Global Science sync is due for today's fixed slot."""
     if interval_hours <= 0 or not db_path.exists() or is_cns_sync_running():
         return False
     from backend.services.citations.sync import is_sync_running
+    from backend.services.schedule import is_daily_slot_due, parse_daily_hhmm, parse_sqlite_utc
 
     if is_sync_running():
         return False
 
+    settings = get_settings()
+    hour, minute = parse_daily_hhmm(settings.auto_sync_time)
     with get_connection(db_path) as conn:
-        recent_done = conn.execute(
-            """
-            SELECT 1 FROM cns_sync_runs
-            WHERE status = 'completed'
-              AND finished_at IS NOT NULL
-              AND (julianday('now') - julianday(finished_at)) * 24.0 < ?
-            LIMIT 1
-            """,
-            (float(interval_hours),),
-        ).fetchone()
-        if recent_done:
-            return False
-
         recent_failed = conn.execute(
             """
             SELECT 1 FROM cns_sync_runs
@@ -1258,12 +1248,26 @@ def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
         if recent_failed:
             return False
 
-        return True
+        completed = conn.execute(
+            """
+            SELECT finished_at FROM cns_sync_runs
+            WHERE status = 'completed' AND finished_at IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        last_completed = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        return is_daily_slot_due(
+            last_completed,
+            hour=hour,
+            minute=minute,
+            offset_minutes=5,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
 
 
 def _cns_scheduler_loop(db_path: Path, interval_hours: float) -> None:
-    # Staggered 60s after the daily citation scheduler so OpenAlex / SQLite never collide at boot
-    if _CNS_SCHEDULER_STOP.wait(120):
+    # Staggered after Citations (+60s) so OpenAlex / SQLite never collide at boot
+    if _CNS_SCHEDULER_STOP.wait(90):
         return
     while not _CNS_SCHEDULER_STOP.is_set():
         try:
@@ -1271,7 +1275,7 @@ def _cns_scheduler_loop(db_path: Path, interval_hours: float) -> None:
                 start_cns_sync(db_path=db_path, background=True)
         except Exception:
             pass
-        if _CNS_SCHEDULER_STOP.wait(900):
+        if _CNS_SCHEDULER_STOP.wait(60):
             return
 
 

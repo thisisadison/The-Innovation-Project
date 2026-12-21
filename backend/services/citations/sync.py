@@ -807,29 +807,42 @@ def start_citation_sync(db_path: Path | str | None = None, *, background: bool =
 def _should_run_daily_sync(db_path: Path) -> bool:
     if not db_path.exists() or is_sync_running():
         return False
-    today_utc = datetime.now(timezone.utc).date().isoformat()
+    from backend.services.schedule import is_daily_slot_due, parse_daily_hhmm, parse_sqlite_utc
+
+    settings = get_settings()
+    hour, minute = parse_daily_hhmm(settings.auto_sync_time)
     with get_connection(db_path) as conn:
         has_dois = conn.execute(
             "SELECT 1 FROM publications WHERE doi IS NOT NULL AND doi != '' LIMIT 1"
         ).fetchone()
         if not has_dois:
             return False
-        has_today_snap = conn.execute(
-            "SELECT 1 FROM citation_snapshots WHERE snapshot_date = ? LIMIT 1",
-            (today_utc,),
-        ).fetchone()
-        if has_today_snap:
-            return False
-        recent_run = conn.execute(
+        recent_failed = conn.execute(
             """
             SELECT 1 FROM citation_sync_runs
-            WHERE status IN ('running', 'completed')
+            WHERE status = 'failed'
               AND finished_at IS NOT NULL
-              AND (julianday('now') - julianday(finished_at)) * 24.0 < 20.0
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
             LIMIT 1
             """
         ).fetchone()
-        return recent_run is None
+        if recent_failed:
+            return False
+        completed = conn.execute(
+            """
+            SELECT finished_at FROM citation_sync_runs
+            WHERE status = 'completed' AND finished_at IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        last_completed = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        return is_daily_slot_due(
+            last_completed,
+            hour=hour,
+            minute=minute,
+            offset_minutes=0,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
 
 
 def _daily_scheduler_loop(db_path: Path) -> None:
@@ -841,7 +854,7 @@ def _daily_scheduler_loop(db_path: Path) -> None:
                 start_citation_sync(db_path=db_path, background=True)
         except Exception:
             pass
-        if _SCHEDULER_STOP.wait(900):
+        if _SCHEDULER_STOP.wait(60):
             return
 
 

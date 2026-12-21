@@ -341,12 +341,22 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
     enabled = bool(settings.auto_sync_promo and settings.auto_sync_promo_interval_hours > 0)
     interval_hours = float(settings.auto_sync_promo_interval_hours)
     next_run_at: str | None = None
-    if enabled and latest and latest.get("status") == "completed" and latest.get("finished_at"):
-        try:
-            fin_dt = datetime.strptime(str(latest["finished_at"])[:19], "%Y-%m-%d %H:%M:%S")
-            next_run_at = (fin_dt + timedelta(hours=interval_hours)).strftime("%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            next_run_at = None
+    due_soon = False
+    if enabled:
+        from backend.services.schedule import compute_next_daily_sync, parse_daily_hhmm, parse_sqlite_utc
+
+        hour, minute = parse_daily_hhmm(settings.auto_sync_time)
+        completed = conn.execute(
+            "SELECT finished_at FROM promo_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        fin_dt = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        next_run_at, due_soon = compute_next_daily_sync(
+            fin_dt,
+            hour=hour,
+            minute=minute,
+            offset_minutes=10,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
     return {
         "is_running": running,
         "latest_run": latest,
@@ -360,6 +370,7 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
             "enabled": enabled,
             "interval_hours": interval_hours,
             "next_run_at": next_run_at,
+            "due_soon": due_soon,
         },
         "data_through": data_through_date().isoformat(),
     }
