@@ -326,7 +326,7 @@
 
             <!-- Sub-tabs for Promotion -->
             <div class="pillar-subtabs" id="subtabs-promotion" role="tablist" hidden>
-              <button class="subtab-pill-btn active" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Platforms</button>
+              <button class="subtab-pill-btn active" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Radar &amp; Platforms</button>
               <button class="subtab-pill-btn" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
               <button class="subtab-pill-btn" data-subtab="promo-x" data-i18n="subtabPromoX">X (Twitter)</button>
             </div>
@@ -942,12 +942,6 @@
                     <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                     <button type="button" class="seg-btn" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
                   </div>
-                  <div class="segmented" id="cit-spike-age-toggle" role="group" aria-label="Paper Age">
-                    <button type="button" class="seg-btn active" data-age="all" data-i18n="segSpikeAgeAll">All Papers</button>
-                    <button type="button" class="seg-btn" data-age="24m" data-i18n="segSpikeAge24m">IF Window (24m)</button>
-                    <button type="button" class="seg-btn" data-age="12m" data-i18n="segSpikeAge12m">Last 12m</button>
-                    <button type="button" class="seg-btn" data-age="6m" data-i18n="segSpikeAge6m">Last 6m</button>
-                  </div>
                 </div>
                 <div class="explorer-meta" id="cit-paper-count-label">—</div>
               </div>
@@ -1093,11 +1087,72 @@
         </section>
 
         <!-- ==================== PILLAR 3: PROMOTION (js/promotion.js) ==================== -->
-        <!-- VIEW 9A: PROMOTION -> PLATFORMS -->
+        <!-- VIEW 9A: PROMOTION -> RADAR & PLATFORMS -->
         <section class="tab-panel" id="panel-promo-platforms">
           <div class="promo-sync-strip" data-promo-sync></div>
 
           <div class="promo-empty-banner" id="promo-platforms-empty" hidden></div>
+
+          <div class="kpi-grid kpi-grid-4" id="promo-radar-kpis"></div>
+
+          <!-- Live Mentions Feed (Altmetric Explorer /mentions) -->
+          <div class="card card-elevated" id="card-promo-mentions">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="radarMentionsTitle">Live Mentions Feed</h2>
+                <p class="card-desc" data-i18n="radarMentionsDesc">Timestamped News, X, Blog, Policy &amp; Patent mentions of your papers from Altmetric Explorer</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented segmented-sm" id="promo-mentions-days" role="group" aria-label="Mention Window">
+                  <button type="button" class="seg-btn" data-days="1" data-i18n="radarWin24h">24h</button>
+                  <button type="button" class="seg-btn active" data-days="7" data-i18n="radarWin7d">7d</button>
+                  <button type="button" class="seg-btn" data-days="30" data-i18n="radarWin30d">30d</button>
+                </div>
+                <div class="segmented segmented-sm" id="promo-mentions-cat" role="group" aria-label="Mention Category">
+                  <button type="button" class="seg-btn active" data-cat="all" data-i18n="radarCatAll">All</button>
+                  <button type="button" class="seg-btn" data-cat="news" data-i18n="radarCatNews">News</button>
+                  <button type="button" class="seg-btn" data-cat="x" data-i18n="radarCatX">X</button>
+                  <button type="button" class="seg-btn" data-cat="social" data-i18n="radarCatSocial">Blogs &amp; Social</button>
+                  <button type="button" class="seg-btn" data-cat="policy_patent" data-i18n="radarCatPolicy">Policy &amp; Patents</button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-radar" data-i18n="radarBtnRefresh">Refresh Radar</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-promo-mentions">
+                <thead>
+                  <tr>
+                    <th data-i18n="radarThSource">Source &amp; Time</th>
+                    <th data-i18n="radarThMention">Mention</th>
+                    <th data-i18n="radarThPaper">Your Paper</th>
+                    <th data-i18n="thPromoWechat">WeChat</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <button type="button" class="btn btn-ghost btn-sm" id="radar-mentions-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="radar-mentions-page-info">—</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="radar-mentions-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+
+          <!-- Breaking Science Headlines -> Catalog Repost Matcher -->
+          <div class="card card-elevated" id="card-promo-headlines">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="radarHeadlinesTitle">Breaking Science Headlines → Your Catalog</h2>
+                <p class="card-desc" data-i18n="radarHeadlinesDesc">Recent stories from Nature, Science News, ScienceDaily, Phys.org, MedicalXpress &amp; MIT Tech Review matched to existing Innovation papers</p>
+              </div>
+              <div class="card-controls">
+                <select id="promo-headlines-source" class="inline-select" aria-label="Media source">
+                  <option value="all" data-i18n="radarAllSources">All Sources</option>
+                </select>
+              </div>
+            </div>
+            <div id="promo-headlines-list"></div>
+          </div>
 
           <div class="card card-elevated">
             <div class="card-header">

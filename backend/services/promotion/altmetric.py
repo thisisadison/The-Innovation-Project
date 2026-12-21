@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import time
 from datetime import datetime, timezone
+from html import unescape
 from typing import Any, Callable
 
 import requests
@@ -24,6 +26,7 @@ DETAILS_URL = "https://api.altmetric.com/v1/doi/{doi}"
 REQUEST_GAP_SECONDS = 1.0
 
 EXPLORER_URL = "https://www.altmetric.com/explorer/api/research_outputs"
+EXPLORER_MENTIONS_URL = "https://www.altmetric.com/explorer/api/research_outputs/mentions"
 EXPLORER_PAGE_SIZE = 100
 EXPLORER_GAP_SECONDS = 0.5
 # Altmetric's journal record for The Innovation; the sister journals all share the 10.59717 DOI prefix
@@ -182,10 +185,10 @@ def parse_explorer_output(item: dict[str, Any]) -> tuple[list[str], dict[str, An
     }
 
 
-def _explorer_get(session: requests.Session, params: dict[str, Any]) -> dict[str, Any]:
+def _explorer_get(session: requests.Session, params: dict[str, Any], *, url: str = EXPLORER_URL) -> dict[str, Any]:
     for attempt in range(3):
         try:
-            resp = session.get(EXPLORER_URL, params=params, timeout=60)
+            resp = session.get(url, params=params, timeout=60)
         except requests.RequestException:
             if attempt == 2:
                 raise
@@ -238,3 +241,144 @@ def fetch_explorer_outputs(
             if page <= pages:
                 time.sleep(EXPLORER_GAP_SECONDS)
     return found
+
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _clean_text(raw: str | None, max_len: int = 260) -> str | None:
+    if not raw:
+        return None
+    txt = re.sub(r"\s+", " ", unescape(_HTML_TAG_RE.sub(" ", str(raw)))).strip()
+    if not txt:
+        return None
+    if len(txt) > max_len:
+        return txt[: max_len - 1].rstrip() + "…"
+    return txt
+
+
+def mention_category(post_type: str | None) -> str:
+    pt = (post_type or "").strip().lower()
+    if pt == "msm":
+        return "news"
+    if pt == "tweet":
+        return "x"
+    if pt in ("blog", "rdt", "fbwall", "bluesky", "video", "linkedin", "weibo", "podcast", "qna", "pinterest"):
+        return "social"
+    if pt in ("policy", "guideline", "patent", "wikipedia", "peer_review", "rh"):
+        return "policy_patent"
+    return "other"
+
+
+def _normalize_posted_on(raw: str | None) -> str:
+    if not raw:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    s = str(raw).strip().replace(" UTC", "").replace("Z", "")
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s[:19], fmt).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+    return s[:19]
+
+
+def parse_explorer_mention(
+    item: dict[str, Any],
+    *,
+    profiles: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
+    mention_id = str(item.get("id") or "").strip()
+    if not mention_id:
+        return None
+    attrs = item.get("attributes") or {}
+    post_type = str(attrs.get("post-type") or "other").strip().lower()
+    url = (attrs.get("url") or "").strip() or None
+    ext_id = str(attrs.get("external-id") or "").strip()
+    if not url and ext_id.startswith("twitter."):
+        tweet_id = ext_id.split(".", 1)[1].strip()
+        if tweet_id.isdigit():
+            url = f"https://x.com/i/web/status/{tweet_id}"
+
+    rels = item.get("relationships") or {}
+    ro_list = rels.get("research-outputs") or []
+    altmetric_id: int | None = None
+    if isinstance(ro_list, list) and ro_list:
+        ro_data = (ro_list[0] or {}).get("data") or {}
+        raw_id = ro_data.get("id")
+        if raw_id is not None and str(raw_id).isdigit():
+            altmetric_id = int(raw_id)
+
+    author_name: str | None = None
+    author_data = (rels.get("author") or {}).get("data") or {}
+    author_id = str(author_data.get("id") or "")
+    if author_id and profiles and author_id in profiles:
+        author_name = profiles[author_id]
+    elif attrs.get("author") and isinstance(attrs.get("author"), dict):
+        author_name = _clean_text(attrs["author"].get("name") or attrs["author"].get("tweeter_id"), max_len=120)
+
+    sentiment: str | None = None
+    sa = attrs.get("sentiment-analysis")
+    if isinstance(sa, list) and sa and isinstance(sa[0], dict):
+        s_val = str(sa[0].get("sentiment") or "").strip()
+        if s_val:
+            sentiment = s_val
+
+    return {
+        "mention_id": mention_id,
+        "altmetric_id": altmetric_id,
+        "post_type": post_type,
+        "category": mention_category(post_type),
+        "posted_on": _normalize_posted_on(attrs.get("posted-on")),
+        "title": _clean_text(attrs.get("title"), max_len=240),
+        "summary": _clean_text(attrs.get("summary") or attrs.get("content"), max_len=280),
+        "url": url,
+        "author_name": author_name,
+        "sentiment": sentiment,
+    }
+
+
+def _extract_profiles(included: list[dict[str, Any]] | None) -> dict[str, str]:
+    profiles: dict[str, str] = {}
+    for inc in included or []:
+        if not isinstance(inc, dict):
+            continue
+        inc_id = str(inc.get("id") or "")
+        attrs = inc.get("attributes") or {}
+        name = _clean_text(attrs.get("name") or attrs.get("handle") or attrs.get("display-name"), max_len=120)
+        if inc_id and name:
+            profiles[inc_id] = name
+    return profiles
+
+
+def fetch_explorer_mentions(
+    api_key: str,
+    secret: str,
+    session: requests.Session | None = None,
+    *,
+    timeframe: str = "1m",
+    max_pages_per_query: int = 6,
+    queries: tuple[dict[str, Any], ...] = EXPLORER_QUERIES,
+) -> list[dict[str, Any]]:
+    """Fetch recent timestamped mentions from Altmetric Explorer across Flagship + Sisters."""
+    session = session or requests.Session()
+    seen: dict[str, dict[str, Any]] = {}
+    for query in queries:
+        filters = {"scope": "all", "timeframe": timeframe, **query}
+        page = 1
+        pages = 1
+        while page <= pages and page <= max_pages_per_query:
+            body = _explorer_get(
+                session,
+                _explorer_params(api_key, secret, filters, page),
+                url=EXPLORER_MENTIONS_URL,
+            )
+            pages = int(((body.get("meta") or {}).get("response") or {}).get("total-pages") or 0)
+            profiles = _extract_profiles(body.get("included"))
+            for item in body.get("data") or []:
+                parsed = parse_explorer_mention(item, profiles=profiles)
+                if parsed and parsed["mention_id"] not in seen:
+                    seen[parsed["mention_id"]] = parsed
+            page += 1
+            if page <= pages and page <= max_pages_per_query:
+                time.sleep(EXPLORER_GAP_SECONDS)
+    return sorted(seen.values(), key=lambda m: m["posted_on"], reverse=True)

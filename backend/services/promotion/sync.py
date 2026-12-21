@@ -22,7 +22,7 @@ from backend.services.promotion import altmetric as altmetric_src
 from backend.services.promotion import openalex as openalex_src
 from backend.services.promotion.crossref import fetch_crossref_dates
 
-ALL_STAGES = ("crossref", "openalex", "altmetric")
+ALL_STAGES = ("crossref", "openalex", "altmetric", "radar")
 # A paper's citations only count within its first year online; after that year plus six months for OpenAlex to
 # index late citing works, its numbers are final and refreshes skip it
 CITATIONS_SETTLE_DAYS = 365 + 183
@@ -329,6 +329,18 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
                 _stage_altmetric(run, settings.altmetric_api_key, settings.altmetric_api_secret)
             except Exception as exc:
                 run.stage("altmetric", "failed", str(exc)[:300])
+        if "radar" in stages:
+            try:
+                from backend.services.promotion.radar import sync_radar_data
+
+                run.stage("radar", "running", "Refreshing live mentions & science media headlines")
+                res = sync_radar_data(db_path=db_path)
+                msg = f"{res['mentions_saved']} live mentions, {res['headlines_saved']} media headlines"
+                if res.get("feed_errors"):
+                    msg += f" ({len(res['feed_errors'])} feed errors)"
+                run.stage("radar", "done", msg, count=res["mentions_saved"] + res["headlines_saved"])
+            except Exception as exc:
+                run.stage("radar", "failed", str(exc)[:300])
     except Exception as exc:
         status = "failed"
         with get_connection(db_path) as conn:
