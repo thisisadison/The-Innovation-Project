@@ -80,6 +80,8 @@
       aidProgressRunning: "Reading sections and scoring passages. This usually takes a few seconds.",
       aidFailedTitle: "The analysis could not be completed",
       aidLoadError: "Could not load this analysis.",
+      aidLoading: "Loading...",
+      aidRetrying: "Trying again every few seconds.",
       aidTextUnused: "Files are selected, so pasted text is not used. Remove them to check text instead.",
       aidFileRemove: "Remove",
       aidFileRejected: "Not checked",
@@ -217,6 +219,8 @@
       aidProgressRunning: "正在识别章节并为段落评分，通常只需数秒。",
       aidFailedTitle: "分析未能完成",
       aidLoadError: "无法加载该分析。",
+      aidLoading: "加载中…",
+      aidRetrying: "每隔几秒会自动重试。",
       aidTextUnused: "已选择文件，粘贴的文本不会被检测。如需检测文本，请先移除文件。",
       aidFileRemove: "移除",
       aidFileRejected: "未检测",
@@ -315,7 +319,7 @@
   };
   const FILTERS = {
     elevated: { band: "elevated" }, moderate: { band: "moderate" }, check: { verdict: "human_check" },
-    human: { verdict: "human" }, citation: { citation_flag: "true" },
+    human: { verdict: "human" }, citation: { reference_problems: "true" },
   };
   const STATUS_KEYS = { queued: "aidStatusQueued", running: "aidStatusRunning", failed: "aidStatusFailed", done: "aidStatusDone" };
   const REF_KEYS = { verified: "aidRefVerified", unverified: "aidRefUnverified", mismatch: "aidRefMismatch", unchecked: "aidRefUnchecked" };
@@ -329,6 +333,7 @@
     batch: "",
     filter: "",
     page: 1,
+    queueRequest: 0, // number of the latest list request: older answers are ignored
     pageSize: 12,
     openId: null,
     refFilter: "",
@@ -339,6 +344,7 @@
     bulkBusy: false,
   };
 
+  const RETRY_MS = 5000; // after a lost connection
   const MIN_SCORED_WORDS = 50; // shorter passages are never scored
   const unscoredText = (s) => t(!UNSCORED_TYPES.has(s.section_type) && s.word_count < MIN_SCORED_WORDS ? "aidTooShort" : "aidNotScored");
   const sectionName = (s) => t(SECTION_KEYS[s.section_type] || "secBody");
@@ -356,14 +362,50 @@
   const statusChip = (s) =>
     `<span class="aid-chip ${s === "failed" ? "chip-rose" : "aid-chip-muted"}">${s === "running" || s === "queued" ? '<span class="aid-spin"></span>' : ""}${esc(t(STATUS_KEYS[s] || "aidStatusQueued"))}</span>`;
   const isActive = () => Boolean($("#panel-ai-detection")?.classList.contains("active"));
-  const dyn = (text) => window.I18N.dyn(text);
+
+  // Server messages with fixed wording. Translated here, not by the online translator, so the references of a
+  // manuscript are not sent to it.
+  const SERVER_ZH = [
+    [/; lookup failed: (.+)$/, "；检索失败：$1"],
+    [/ \(books, proceedings and non-English sources are often not indexed\)/, "（图书、会议论文集和非英文文献常未被收录）"],
+    [/^(DOI|arXiv:\S+) resolves to the cited work \((.+)\)$/, "$1 指向所引文献（$2）"],
+    [/^(DOI|arXiv:\S+) resolves to a different work: /, "$1 指向另一篇文献："],
+    [/^(DOI|arXiv:\S+) resolves, but the reference only partly matches its record/, "$1 有效，但该条参考文献与其记录仅部分相符"],
+    [/^Found by title \((.+)\)$/, "按标题找到（$1）"],
+    [/^This title exists, but by different authors and year \((.+)\)$/, "该标题存在，但作者和年份不同（$1）"],
+    [/^Not found in /, "未在以下数据库中找到："],
+    [/^Could not check the DOI/, "无法核查该 DOI"],
+    [/^DOI is registered \(not indexed by (.+)\); found by title \((.+)\)$/, "DOI 已注册（$1 未收录）；按标题找到（$2）"],
+    [/^DOI is registered at doi\.org but not indexed by /, "DOI 已在 doi.org 注册，但以下数据库未收录："],
+    [/^DOI (\S+) is not registered; the cited work is (.+) \(probably a typo in the DOI\)$/, "DOI $1 未注册；所引文献的 DOI 为 $2（可能是 DOI 笔误）"],
+    [/^DOI (\S+) is not registered; the cited work's real DOI is different$/, "DOI $1 未注册，与所引文献的真实 DOI 不同"],
+    [/^DOI (\S+) is not registered; the cited work's real DOI is (.+)$/, "DOI $1 未注册；所引文献的真实 DOI 为 $2"],
+    [/^DOI (\S+) is not registered at doi\.org and the title was not found/, "DOI $1 未在 doi.org 注册，且未找到该标题"],
+    [/^DOI (\S+) is not registered at doi\.org/, "DOI $1 未在 doi.org 注册"],
+    [/^Not checked: over the limit of (\d+) references$/, "未检查：超出 $1 条参考文献的上限"],
+    [/^Not checked: citation lookups are switched off on this server$/, "未检查：本服务器已关闭参考文献检索"],
+    [/^Not checked: the citation check failed for this analysis.*$/, "未检查：本次参考文献核查失败（见提示）；重新检测即可重试"],
+    [/^This PDF is password-protected\..*$/, "该 PDF 有密码保护。请另存为无密码的副本后重新上传。"],
+    [/^This PDF is damaged.*$/, "该 PDF 已损坏，无法打开。请重新导出后上传新文件。"],
+    [/^The stored file is no longer available.*$/, "原文件已不再保存，请重新上传稿件。"],
+    [/^Something went wrong during this check\..*$/, "本次检测出错。请重新检测；如再次失败，详情见服务器日志。"],
+    [/^This manuscript is already being analysed\.$/, "该稿件正在检测中。"],
+  ];
+  const fixedZh = (text) => SERVER_ZH.reduce((out, [pattern, zh]) => out.replace(pattern, zh), text);
+  function dyn(text) {
+    if (!text || window.I18N.lang === "en") return text || "";
+    const fixed = fixedZh(text);
+    return fixed === text ? window.I18N.dyn(text) : fixed;
+  }
 
   async function api(path, opts) {
     const resp = await fetch(`${API}${path}`, opts);
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       const detail = body && body.detail;
-      throw new Error(typeof detail === "string" ? detail : detail ? JSON.stringify(detail) : resp.statusText);
+      const err = new Error(typeof detail === "string" ? detail : detail ? JSON.stringify(detail) : resp.statusText);
+      err.status = resp.status;
+      throw err;
     }
     return body;
   }
@@ -385,9 +427,10 @@
 
   // Server-side warnings are English; in Chinese mode run them through the dashboard's cached translator.
   async function translateDynamic(texts) {
-    if (window.I18N.lang === "en" || !texts.length) return;
+    const unknown = texts.filter((text) => fixedZh(text) === text);
+    if (window.I18N.lang === "en" || !unknown.length) return;
     try {
-      await window.I18N.translateTexts(texts);
+      await window.I18N.translateTexts(unknown);
     } catch (_err) {
       /* keep English */
     }
@@ -400,8 +443,10 @@
     $("#aid-home").hidden = false;
     $("#aid-detail").hidden = true;
     renderFiles();
-    await Promise.all([loadHealth(), loadBatches(), loadQueue()]);
+    await refreshHome();
   }
+
+  const refreshHome = () => Promise.all([loadHealth(), loadBatches(), loadQueue()]);
 
   async function loadHealth() {
     const el = $("#aid-health");
@@ -423,11 +468,11 @@
 
   async function loadBatches() {
     const sel = $("#aid-batch-filter");
-    let batches = [];
+    let batches;
     try {
       batches = await api("/batches");
     } catch (_err) {
-      /* the list still works without the batch filter */
+      return; // the list still works without the batch filter
     }
     if (st.batch && !batches.some((b) => b.name === st.batch)) st.batch = "";
     sel.hidden = !batches.length;
@@ -456,6 +501,9 @@
   }
 
   async function loadQueue() {
+    st.queueRequest += 1;
+    const request = st.queueRequest;
+    const superseded = () => st.openId || request !== st.queueRequest; // a newer filter, page or an open report
     const params = new URLSearchParams({ page: String(st.page), page_size: String(st.pageSize) });
     Object.entries(FILTERS[st.filter] || {}).forEach(([k, v]) => params.set(k, v));
     if (st.batch) params.set("batch", st.batch);
@@ -464,9 +512,12 @@
     try {
       data = await api(`/analyses?${params}`);
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="6" class="aid-empty">${esc(t("aidHealthError"))}: ${esc(err.message)}</td></tr>`;
+      if (superseded()) return;
+      tbody.innerHTML = `<tr><td colspan="6" class="aid-empty">${esc(t("aidHealthError"))}: ${esc(err.message)}. ${esc(t("aidRetrying"))}</td></tr>`;
+      schedule(refreshHome, RETRY_MS);
       return;
     }
+    if (superseded()) return;
     const pages = Math.max(1, Math.ceil(data.total / st.pageSize));
     if (st.page > pages) {
       st.page = pages;
@@ -653,7 +704,7 @@
       } else if (files.length) {
         const ids = await sendFiles(files, "");
         setMessage("");
-        if (ids.length) await openAnalysis(ids[0]);
+        if (ids.length) await openNew(ids[0]);
       } else {
         setMessage(t("aidUploading", 1, 1));
         const fd = new FormData();
@@ -661,7 +712,7 @@
         const created = await api("/analyses", { method: "POST", body: fd });
         $("#aid-text").value = "";
         setMessage("");
-        await openAnalysis(created.id);
+        await openNew(created.id);
       }
     } catch (err) {
       setMessage(err.message, true);
@@ -673,18 +724,54 @@
   function setFilter(filter) {
     st.filter = filter;
     st.page = 1;
-    $$("#aid-queue-filter .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === filter));
+    $$("#aid-queue-filter .seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.filter === filter);
+      b.setAttribute("aria-pressed", String(b.dataset.filter === filter));
+    });
+  }
+
+  // Back must lead to a list that includes the new manuscript.
+  function openNew(id) {
+    st.batch = "";
+    setFilter("");
+    return openAnalysis(id);
   }
 
   // ==================== DETAIL: one analysis ====================
   async function openAnalysis(id) {
     stopTimer();
     st.openId = id;
+    st.detail = null;
     st.refFilter = "";
     $("#aid-detail-actions").innerHTML = "";
+    $("#aid-detail-body").innerHTML = `<div class="card card-elevated aid-empty" role="status"><span class="aid-spin"></span> ${esc(t("aidLoading"))}</div>`;
     $("#aid-home").hidden = true;
     $("#aid-detail").hidden = false;
+    $("#aid-back").focus({ preventScroll: true }); // the clicked row is gone
     window.scrollTo({ top: 0, behavior: "smooth" });
+    await showDetail(id);
+  }
+
+  // Outdated and failed results have their Re-run button next to the message that asks for it.
+  function renderActions(a) {
+    const again = a.status === "done" && !a.outdated && !a.text_purged;
+    $("#aid-detail-actions").innerHTML = (again ? rerunButton(a.id) : "") + deleteButton(a);
+  }
+
+  async function rerunOpen(btn) {
+    const id = Number(btn.dataset.rerun);
+    btn.parentElement.querySelector(".aid-form-msg")?.remove();
+    btn.disabled = true;
+    try {
+      await rerun(id);
+    } catch (err) {
+      await translateDynamic([err.message]);
+      btn.insertAdjacentHTML("afterend", `<span class="aid-form-msg error">${esc(dyn(err.message))}</span>`);
+      btn.disabled = false;
+      return;
+    }
+    if (st.openId !== id) return;
+    st.detail = null;
     await showDetail(id);
   }
 
@@ -694,11 +781,14 @@
     try {
       a = await api(`/analyses/${id}`);
     } catch (err) {
-      root.innerHTML = `<div class="card card-elevated"><div class="aid-banner rose">${esc(t("aidLoadError"))} ${esc(err.message)}</div></div>`;
+      if (st.openId !== id) return;
+      const refused = err.status >= 400 && err.status < 500; // e.g. deleted meanwhile: asking again will not help
+      root.innerHTML = `<div class="card card-elevated"><div class="aid-banner rose">${esc(t("aidLoadError"))} ${esc(err.message)}${refused ? "" : `. ${esc(t("aidRetrying"))}`}</div></div>`;
+      if (!refused) schedule(() => showDetail(id), RETRY_MS);
       return;
     }
     if (st.openId !== id) return;
-    $("#aid-detail-actions").innerHTML = deleteButton(a);
+    renderActions(a);
     if (a.status === "queued" || a.status === "running") {
       root.innerHTML = `
         <div class="card card-elevated aid-progress">
@@ -713,6 +803,7 @@
     }
     if (a.status === "failed") {
       await translateDynamic([a.error_message || ""]);
+      if (st.openId !== id) return;
       root.innerHTML = `
         <div class="card card-elevated">
           <div class="card-header"><div><h2 class="card-title">${esc(a.filename || t("aidPastedText"))}</h2></div>${statusChip("failed")}</div>
@@ -908,10 +999,11 @@
       ${
         cites.length
           ? `<div class="segmented" id="aid-ref-filter" role="group">
-        ${["", "mismatch", "unverified", "verified"]
+        ${["", "mismatch", "unverified", "verified", "unchecked"]
           .map((f) => {
             const n = f ? cites.filter((c) => c.status === f).length : cites.length;
-            return `<button type="button" class="seg-btn ${st.refFilter === f ? "active" : ""}" data-ref="${f}">${esc(f ? t(REF_KEYS[f]) : t("aidFilterAll"))} · ${n}</button>`;
+            if (f === "unchecked" && (!n || a.refs_pending)) return "";
+            return `<button type="button" class="seg-btn ${st.refFilter === f ? "active" : ""}" aria-pressed="${st.refFilter === f}" data-ref="${f}">${esc(f ? t(REF_KEYS[f]) : t("aidFilterAll"))} · ${n}</button>`;
           })
           .join("")}</div>`
           : ""
@@ -932,7 +1024,7 @@
               <td class="num aid-muted">${c.position + 1}</td>
               <td><span class="aid-chip ${c.status === "mismatch" ? "chip-rose" : c.status === "verified" ? "chip-blue" : "aid-chip-muted"}">${esc(t(REF_KEYS[c.status]))}</span></td>
               <td class="aid-doi">${c.doi ? `<a href="https://doi.org/${encodeURI(c.doi)}" target="_blank" rel="noopener">${esc(c.doi)}</a>` : "—"}</td>
-              <td>${esc(c.raw_text)}${c.reason ? `<div class="aid-ref-reason">${esc(c.reason)}</div>` : c.status === "unchecked" ? `<div class="aid-ref-reason">${esc(t("aidRefUncheckedOld"))}</div>` : ""}${c.status !== "verified" ? record(c.matched) : ""}</td>
+              <td>${esc(c.raw_text)}${c.reason ? `<div class="aid-ref-reason">${esc(dyn(c.reason))}</div>` : c.status === "unchecked" ? `<div class="aid-ref-reason">${esc(t("aidRefUncheckedOld"))}</div>` : ""}${c.status !== "verified" ? record(c.matched) : ""}</td>
             </tr>`,
           )
           .join("")}</tbody>
@@ -946,6 +1038,7 @@
         st.refFilter = b.dataset.ref;
         $("#aid-refs-card").innerHTML = renderReferences(st.detail);
         bindRefFilter();
+        $("#aid-ref-filter .active")?.focus();
       }),
     );
   }
@@ -954,6 +1047,7 @@
   function bindOnce() {
     if (st.bound) return;
     st.bound = true;
+    setFilter(st.filter);
 
     $("#aid-file").addEventListener("change", (e) => {
       addFiles(e.target.files);
@@ -1016,17 +1110,10 @@
       const row = e.target.closest("tr[data-id]");
       if (row) openAnalysis(Number(row.dataset.id));
     });
-    $("#aid-detail-body").addEventListener("click", async (e) => {
+    $("#aid-detail").addEventListener("click", (e) => {
       const again = e.target.closest("[data-rerun]");
       if (again) {
-        again.disabled = true;
-        try {
-          await rerun(again.dataset.rerun);
-          st.detail = null;
-          await showDetail(Number(again.dataset.rerun));
-        } catch (err) {
-          again.insertAdjacentHTML("afterend", `<span class="aid-form-msg error">${esc(err.message)}</span>`);
-        }
+        rerunOpen(again);
         return;
       }
       const jump = e.target.closest("[data-target]");
@@ -1042,9 +1129,11 @@
       [...st.selected].forEach((id) => tick(id, false));
       renderBulk("");
     });
-    $("#aid-back").addEventListener("click", () => {
+    $("#aid-back").addEventListener("click", async () => {
+      const id = st.openId;
       stopTimer();
-      showHome();
+      await showHome();
+      $(`#aid-queue-table tr[data-id="${id}"] .aid-file`)?.focus();
     });
     $("#aid-detail-actions").addEventListener("click", async (e) => {
       const del = e.target.closest("[data-delete]");
@@ -1070,6 +1159,7 @@
       if (a && a.id === st.openId) {
         await translateDynamic([...(a.warnings || []), ...a.sections.flatMap((s) => s.warnings || [])]);
         if (st.detail !== a) return; // the user went back meanwhile
+        renderActions(a);
         renderDetail(a);
         if (a.refs_pending) schedule(() => refreshReferences(a.id), 3000);
       } else await showDetail(st.openId);
