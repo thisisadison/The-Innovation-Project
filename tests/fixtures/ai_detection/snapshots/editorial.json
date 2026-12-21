@@ -16,7 +16,8 @@
  "baseline_version": "pmc-20261216",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "ai-detector-sci-v2-modernbert"
+  "encoder": "ai-detector-sci-v2-modernbert",
+  "paper_rule": "paper-rule-v1"
  },
  "sections": [
   {

@@ -85,3 +85,35 @@ def bootstrap_ci(
 
 def max_band(bands: list[str | None]) -> str | None:
     return max(bands, key=lambda b: _BAND_ORDER[b], default=None)
+
+
+@dataclass(frozen=True)
+class PaperRule:
+    """When a whole paper counts as Moderate. A section's score is an average, which hides a few AI passages in a long
+    section, and lets one borderline section flag a paper in which no passage stands out."""
+
+    version: str
+    min_elevated: int  # this many Elevated passages ...
+    min_share: float  # ... holding this share of the scored words flag the paper, whatever the section averages say
+    min_passages: int = 5  # shorter texts keep the highest section band: the rule was set on whole papers
+
+
+# Per detector: set on the 681 calibration papers (33 flagged, 4.8%), tested on papers not used for it
+# (scripts/ai_detection/evaluate.py paper). A detector without an entry uses the highest section band.
+PAPER_RULES: dict[str, PaperRule] = {
+    "ai-detector-sci-v2-modernbert": PaperRule("paper-rule-v1", min_elevated=2, min_share=0.08),
+}
+
+
+def paper_band(section_bands: list[str | None], passages: list[tuple[str | None, int]], rule: PaperRule | None) -> str | None:
+    """The paper's band from its section bands and its scored passages (band, words). Elevated is always the highest
+    section band; the rule only decides between Low and Moderate."""
+    band = max_band(section_bands)
+    passages = [(b, w) for b, w in passages if b]
+    if rule is None or band in (None, BAND_ELEVATED) or len(passages) < rule.min_passages:
+        return band
+    elevated = [w for b, w in passages if b == BAND_ELEVATED]
+    if band == BAND_MODERATE and elevated:
+        return BAND_MODERATE
+    share = sum(elevated) / max(1, sum(w for _, w in passages))
+    return BAND_MODERATE if len(elevated) >= rule.min_elevated and share >= rule.min_share else BAND_LOW

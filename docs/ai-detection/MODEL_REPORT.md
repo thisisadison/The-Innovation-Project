@@ -1,13 +1,14 @@
 # AI Detection: what we built and how well it works
 
 Current version, December 2026. Setup on a new PC: [README](../../README.md#setup-once).
+Full evaluation, with part-AI papers, messy text and what a flag means: [EVALUATION.md](EVALUATION.md).
 
 ## Summary
 
 - **What it does.** Paste text or upload papers (PDF, LaTeX, text). It says whether the text is likely human, AI-polished or
   AI-written, gives every passage a score, lists the passages to check, and checks that the references exist.
 - **How.** Two ModernBERT models that we fine-tuned on research text. They run on an ordinary PC without a graphics card.
-- **False flags.** 1.0% of 199 human arXiv papers and 3.7% of 696 human biomedical papers.
+- **False flags.** 0.5% of 199 human arXiv papers and 4.0% of 696 human biomedical papers.
 - **Against GPTZero,** on 39 ChatGPT and Claude passages: about level. We caught 29, GPTZero 27; both got the exact type right
   on 22.
 - **Newer models.** v2 is still the live detector. A December 2026 "v3" update for Claude Sonnet caught 5 points more Sonnet
@@ -27,8 +28,15 @@ Current version, December 2026. Setup on a new PC: [README](../../README.md#setu
 | 6. Reasons | Lists up to 3 writing patterns behind each flagged passage, chosen from 7 the detector was shown to react to. They explain about a third of the score; 72% of flagged AI passages get one. They never change the result |
 | 7. Dashboard tab | Upload one file or a batch, results list (tick manuscripts to re-run or delete them), report with passages to check, English and Chinese |
 
-**From passages to a paper.** A section's score is the average of its passages, weighted by length. The paper takes the band of
-its highest section.
+**From passages to a paper.** A section's score is the average of its passages, weighted by length. A paper is:
+- **Elevated** if a section average is Elevated;
+- **Moderate** if a section average is Moderate and at least one passage is Elevated, or if at least two passages are Elevated and
+  hold 8% or more of the text;
+- **Low** otherwise. The headline then asks for a check only if a passage is Elevated.
+
+Texts under 5 passages simply take the band of their highest section. This "paper rule" has been in use since 21 December 2026.
+Before that, every paper took the band of its highest section (`AI_PAPER_RULE=0` in `.env` brings that back). What it gains and costs:
+[EVALUATION.md](EVALUATION.md#10-paper-rule).
 
 **The score on the page** runs from 0 to 100 and means the same in every section: under 50 likely human, 50-79 possibly AI (50 is
 the section's Moderate cut-off), 80 or more likely AI (80 is its Elevated cut-off). It is not a probability.
@@ -77,9 +85,9 @@ All on text not used for training. "Flagged" means Moderate or higher.
 
 | Human text | Flagged | Elevated |
 |---|---|---|
-| Biomedical papers (PubMed Central), 696 | 3.7% | 1.6% |
-| Whole arXiv papers from 7 fields, uploaded as PDFs, 199 | 1.0% (95% interval 0.3-3.6%) | 0 |
-| Biomedical PDFs run through the full system, 37 | 2 papers | 1 paper |
+| Biomedical papers (PubMed Central), 696 | 4.0% | 1.6% |
+| Whole arXiv papers from 7 fields, uploaded as PDFs, 199 | 0.5% (95% interval 0.1-2.8%) | 0 |
+| Biomedical PDFs run through the full system, 37 | 1 paper | 1 paper |
 | Maths-heavy arXiv paragraphs, 3,200 | 1.8% | 0.5% |
 | Abstracts translated to another language and back by AI, 1,744 | **29%** | 20% |
 
@@ -245,7 +253,7 @@ passage short of the +10 point mark. The candidate then got its own cut-offs and
 | All biomedical AI text (6,635) | 63.6% | 62.0% |
 | ChatGPT and Claude app passages (39) | 28 | 29 |
 
-These come from one comparison run in which each detector used its own cut-offs, so a few v2 figures differ slightly from the
+These figures are from before the paper rule. They come from one comparison run in which each detector used its own cut-offs, so a few v2 figures differ slightly from the
 Results section above (for example Opus 5.5, which was measured there on a different set of passages).
 
 **Why it was rejected:**
@@ -286,7 +294,7 @@ A full retraining, not a quick update:
 - Light AI editing is mostly missed, and newer Claude models are the hardest to catch.
 - Human text translated by AI is flagged often (29% of abstracts). Authors who translate their own paper this way can be flagged.
 - One short passage can flag a whole paper. `PMC8842433`, a human paper, is flagged because of one 200-word passage.
-- A short AI stretch inside a long section may not raise the paper's result, so always read the list of passages to check.
+- A single AI passage in a paper mostly does not raise the paper's result, so always read the list of passages to check.
 - Text under 150 words is less reliable, and only English is scored. Scanned PDFs need OCR first.
 - Very old AI text (GPT-3, 2020-22) is mostly missed: 14% caught.
 - Outside biomedicine, AI text was tested as abstracts and paragraphs, not as whole AI-written papers.

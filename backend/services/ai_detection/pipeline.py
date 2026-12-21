@@ -25,10 +25,12 @@ from backend.services.ai_detection.reasons import explain, load_weights
 from backend.services.ai_detection.scoring.aggregate import (
     BAND_ELEVATED,
     BAND_LOW,
+    PAPER_RULES,
+    PaperRule,
     Thresholds,
     bootstrap_ci,
     fuse,
-    max_band,
+    paper_band,
     weighted_mean,
 )
 from backend.services.ai_detection.scoring.fusion import FusionModel
@@ -47,6 +49,7 @@ log = logging.getLogger(__name__)
 
 SHORT_SECTION_WORDS = 150
 AI_TYPE_KEY = "ai_type"  # the second model's entry in detector_versions
+PAPER_RULE_KEY = "paper_rule"  # the paper rule's entry, when it is switched on
 
 
 @dataclass
@@ -88,6 +91,11 @@ class Baseline:
         if "moderate" in t and "elevated" in t:
             return Thresholds(float(t["moderate"]), float(t["elevated"]), calibrated=True)
         return Thresholds(settings.default_moderate, settings.default_elevated, calibrated=False)
+
+
+def paper_rule(settings: AIDetectionSettings, encoder_version: str | None, calibrated: bool) -> PaperRule | None:
+    """The rule for whole papers, if it is switched on and was set for this detector and its calibrated cut-offs."""
+    return PAPER_RULES.get(encoder_version or "") if settings.paper_rule and calibrated else None
 
 
 @dataclass
@@ -278,12 +286,16 @@ def analyze_document(
         warnings.append(f"{non_english} section(s) not scored because they do not appear to be in English; "
                         "the detectors are trained on English text only.")
     type_version = _label_passages(out_sections, settings, warnings)
-    _explain_passages(out_sections, next((d.version for d in available if d.name == "encoder"), None))
+    encoder_version = next((d.version for d in available if d.name == "encoder"), None)
+    _explain_passages(out_sections, encoder_version)
     scored_sections = [s for s in out_sections if s["scored"]]
     scored_words_total = int(sum(all_weights))
     if not scored_sections:
         warnings.append("Nothing in this document could be scored.")
-    overall_band = max_band([s["band"] for s in scored_sections])
+    rule = paper_rule(settings, encoder_version, bool(baseline.rows) and baseline.usable)
+    all_chunks = [c for s in out_sections for c in s["chunks"]]
+    overall_band = paper_band([s["band"] for s in scored_sections],
+                              [(c.get("band"), c["word_count"]) for c in all_chunks], rule)
     summary = {
         "parser": doc.parser,
         "word_count": total_words,
@@ -298,13 +310,13 @@ def analyze_document(
         "profile": settings.profile,
         "detector_versions": {
             d.name: (d.version if d.availability()[0] else f"unavailable: {d.availability()[1]}") for d in detectors
-        } | ({AI_TYPE_KEY: type_version} if type_version else {}),
+        } | ({AI_TYPE_KEY: type_version} if type_version else {}) | ({PAPER_RULE_KEY: rule.version} if rule else {}),
         "baseline_version": baseline.version if baseline.usable else None,
         "calibrated": bool(baseline.rows) and baseline.usable,
         "fusion": model.version if model is not None else "weighted-mean (provisional)",
         "elevated_band": BAND_ELEVATED,
         "warnings": warnings,
-    } | text_verdict(overall_band, [c for s in out_sections for c in s["chunks"]])
+    } | text_verdict(overall_band, all_chunks, check_elevated_only=rule is not None)
     return AnalysisOutput(summary=summary, sections=out_sections, citations=citations, pending_references=pending)
 
 
@@ -400,6 +412,8 @@ def engine_state(settings: AIDetectionSettings, db_path: Path | str = DEFAULT_DB
     classifier = get_type_classifier(settings)
     if isinstance(classifier, AiTypeClassifier):
         versions[AI_TYPE_KEY] = classifier.version
+    if rule := paper_rule(settings, versions.get("encoder"), bool(baseline.rows) and fits):
+        versions[PAPER_RULE_KEY] = rule.version
     return {
         "versions": versions,
         "installed_baseline": baseline.version if baseline.rows else None,
@@ -414,6 +428,7 @@ def is_outdated(analysis: dict[str, Any], state: dict[str, Any]) -> bool:
         return False
     used = analysis.get("detector_versions") or {}
     return (analysis.get("baseline_version") != state["baseline_version"]
+            or used.get(PAPER_RULE_KEY) != state["versions"].get(PAPER_RULE_KEY)  # also when it is switched off again
             or any(used.get(name) != version for name, version in state["versions"].items()))
 
 

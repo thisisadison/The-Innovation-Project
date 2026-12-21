@@ -11,12 +11,13 @@
   "md5": "dab5fb20b996d250d3d8be71dc0f1c45",
   "licence": "PMC Open Access subset; PDF not stored in the repo"
  },
- "overall_band": "moderate",
+ "overall_band": "low",
  "reference_count": 22,
  "baseline_version": "pmc-20261216",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "ai-detector-sci-v2-modernbert"
+  "encoder": "ai-detector-sci-v2-modernbert",
+  "paper_rule": "paper-rule-v1"
  },
  "sections": [
   {

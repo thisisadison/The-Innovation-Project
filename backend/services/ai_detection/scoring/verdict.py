@@ -40,8 +40,10 @@ def passage_label(band: str | None, ai_type: str | None) -> str | None:
     return {"written": AI_WRITTEN, "polished": AI_POLISHED}.get(ai_type or "", AI_UNCLEAR)
 
 
-def text_verdict(overall_band: str | None, chunks: list[dict[str, Any]]) -> dict[str, Any]:
-    """Headline, counts and word shares from the scored passages (each with ``band``, ``word_count``, ``ai_type``)."""
+def text_verdict(overall_band: str | None, chunks: list[dict[str, Any]], *, check_elevated_only: bool = False) -> dict[str, Any]:
+    """Headline, counts and word shares from the scored passages (each with ``band``, ``word_count``, ``ai_type``).
+    ``check_elevated_only`` (with the paper rule): the headline of a Low paper asks for a check only if a passage is
+    Elevated, because one in five human papers has a Moderate one. The passages stay marked in the text."""
     scored = [c for c in chunks if c.get("band")]
     flagged = [c for c in scored if c["band"] != BAND_LOW]
     total = sum(c["word_count"] for c in scored)
@@ -63,7 +65,8 @@ def text_verdict(overall_band: str | None, chunks: list[dict[str, Any]]) -> dict
     out["label_shares"] = {k: round(v / total, 4) for k, v in words.items()}
 
     if overall_band == BAND_LOW:
-        out["verdict"] = V_HUMAN_CHECK if flagged else V_HUMAN
+        check = [c for c in flagged if c["band"] == BAND_ELEVATED] if check_elevated_only else flagged
+        out["verdict"] = V_HUMAN_CHECK if check else V_HUMAN
         return out
     whole = out["flagged_share"] >= WHOLE_TEXT_SHARE
     if overall_band == BAND_ELEVATED:
