@@ -1,0 +1,260 @@
+# AI Detection: full evaluation of the live detector
+
+21 December 2026. Detector `ai-detector-sci-v2-modernbert`, cut-offs `pmc-20261216`, paper rule `paper-rule-v1`. What the system is and how it was built:
+[MODEL_REPORT.md](MODEL_REPORT.md).
+
+## Verdict
+
+**Good enough to decide which manuscripts deserve a closer look. Not good enough to decide anything about an author.**
+
+| Question | Answer | Grade |
+|---|---|---|
+| Can it tell AI from human text? | Yes. AUROC 0.984-0.999 on eight comparisons (0.5 is guessing, 1 is perfect) | Strong |
+| Does it leave human papers alone? | 4.0% of biomedical and 0.5% of arXiv papers are flagged | Good |
+| Does it catch papers with a lot of AI text? | One whole AI section: 90-99% of papers flagged. A quarter of the passages: 95-100% | Strong |
+| Does it catch a little AI text in a paper? | A tenth of the passages: 60-76%. One passage: only 24-32%, though the passage itself is highlighted 89-99% of the time | **Weak** |
+| Does it catch the newest models? | Claude Opus 5.5 59%, Claude Sonnet 73%, most others 84-99% | **Uneven** |
+| Does it cope with messy text? | Yes for PDF noise, reordering, lower case. Mixed human and AI sentences defeat it | Mixed |
+| Is it fair? | No significant difference by field, country or paper length, but the groups are small | Not settled |
+| Is the test itself sound? | Almost no training text in the tests, and scores repeat | Good |
+
+**Three things matter for use:**
+
+1. **A highlighted passage on its own is weak evidence.** 21% of human biomedical papers get the result "Low" but still show at least
+   one highlighted passage. The headline therefore asks for a check only when a passage is Elevated, which
+   is the case for 6% of human papers.
+2. **One AI passage in a paper is mostly missed by the paper result.** The passage list still shows it.
+3. **Sentence-by-sentence mixing hides AI text.** With a quarter of the sentences human, detection falls from 95% to 75%; with half, to 38%.
+
+This evaluation led to a new way of judging whole papers, the paper rule (section 10). All figures below are for the system with that
+rule, unless they say "before".
+
+## How it was tested
+
+"Flagged" means Moderate or higher at the live cut-offs. Brackets are 95% intervals. For passages they are calculated by resampling
+whole papers, because passages from one paper are not independent. Nothing was trained for this evaluation, and the
+paper rule was set on other papers.
+
+Run it again with `scripts/ai_detection/evaluate.py` (five parts, each about a minute or less).
+
+## 1. Telling AI from human text
+
+The last two columns set the cut-off so that 1% or 0.1% of the human passages in that row are flagged.
+
+| Test set | Human + AI passages | AUROC | Caught at 1% | Caught at 0.1% |
+|---|---|---|---|---|
+| Biomedical, written or polished by 8 open models | 3,655 + 1,994 | 0.988 (0.984-0.991) | 92% | 79% |
+| Biomedical against AI_Polish | 3,655 + 638 | 0.984 (0.976-0.989) | 88% | 65% |
+| arXiv abstracts, written | 2,747 + 2,919 | 0.999 (0.999-1.000) | 99.6% | 94% |
+| arXiv abstracts, polished | 2,747 + 2,379 | 0.992 (0.990-0.993) | 88% | 58% |
+| arXiv paragraphs, written | 3,200 + 6,029 | 0.985 (0.982-0.986) | 85% | 61% |
+| arXiv paragraphs, polished | 3,200 + 676 | 0.989 (0.986-0.992) | 80% | 35% |
+| HAP-E (source never trained on) | 1,227 + 1,200 | 0.999 (0.999-1.000) | 99% | 96% |
+| LLMTrace abstracts | 1,276 + 1,567 | 0.999 (0.998-0.999) | 98% | 96% |
+
+On the same biomedical passages, writing-style measures alone reach AUROC 0.751 and catch 18% at 1%, against 0.987 and 91% for the
+detector. The older v1 detector does as well as v2 there (0.988 and 91%), so v2 brought no gain on that biomedical set.
+
+## 2. Human text flagged
+
+| Human text | Flagged |
+|---|---|
+| Whole biomedical papers | 28 of 696 = 4.0% (2.8-5.8%) |
+| - of which Elevated | 11 of 696 = 1.6% (0.9-2.8%) |
+| - result Low, but at least one passage highlighted | **144 of 696 = 20.7%** (17.8-23.9%) |
+| - result Low, and the headline asks for a check | 42 of 696 = 6.0% |
+| Whole arXiv papers | 1 of 199 = 0.5% (0.1-2.8%) |
+| Passages from arXiv and similar sources, four sets | 0.1% to 1.8% |
+| Human abstracts translated there and back by AI | **29.3%** (27.0-31.6%) |
+
+### Fairness
+
+| Group | Papers flagged | Could the differences be chance? |
+|---|---|---|
+| Field (9 biomedical and science fields) | 1.2% to 7.4% | Yes (p = 0.55) |
+| Non-English-speaking / English-speaking countries | 3.7% of 353 / 2.4% of 82 | Yes (p = 0.73) |
+| Short / medium / long papers | 3.3% / 5.2% / 3.8% | Yes (p = 0.53) |
+
+Neuroscience (6 of 81) and materials chemistry (5 of 83) are highest. This test cannot show whether that is real: with about 75 papers per
+field, each figure could be off by several points. "No significant difference" is not proof of fairness.
+
+## 3. AI text caught, by model
+
+All test sets pooled, at the live cut-offs. The sets differ in difficulty, so gaps of a few points between models mean little.
+
+| Model | Passages | Caught | Written | Polished |
+|---|---|---|---|---|
+| **Claude Opus 5.5** | 91 | **59%** (49-69%) | 58% | (5 passages) |
+| **Claude Sonnet 5 and 5.5** | 373 | **73%** (69-78%) | 73% | (21 passages) |
+| **Llama** | 1,323 | **75%** (73-78%) | 72% | 87% |
+| DeepSeek Flash | 566 | 84% (81-87%) | 99% | **49%** |
+| Claude Haiku 5.5 | 700 | 88% (85-90%) | 99.5% | **72%** |
+| GPT-5 family | 849 | 88% (86-90%) | 88% | 89% |
+| GPT-6 family | 1,089 | 90% (88-92%) | 96% | 80% |
+| OpenAI o3 / o4-mini | 515 | 90% (88-93%) | 90% | - |
+| Other open models | 3,393 | 93% (92-94%) | 97% | 85% |
+| Gemini 3 | 1,234 | 93% (92-94%) | 93% | 93% |
+| gpt-oss | 724 | 94% (92-95%) | 96% | 88% |
+| Qwen | 2,880 | 94% (93-95%) | 96% | 89% |
+| Grok 4.3 | 73 | 95% (88-100%) | 97% | 91% |
+| DeepSeek R1 distilled | 1,067 | 95% (94-96%) | 97% | 85% |
+| Gemma 4 | 929 | 96% (95-97%) | 99.6% | 92% |
+| Gemini 2 | 306 | 96% (94-98%) | 97% | 93% |
+| GPT-4 family | 1,249 | 97% (97-98%) | 98% | 93% |
+| Claude Haiku 4.5 | 400 | 99% (98-100%) | 99% | - |
+
+**Length.** Passages of 50-100 words are worst on both sides: 86% of AI caught and 3.1% of human flagged, against about 90-93% and
+1.3-1.9% for longer ones.
+
+## 4. How much AI text must a paper contain?
+
+AI passages were put into the 696 human biomedical papers, three random draws each, and each paper was judged again the way
+the live system does it. "Commercial" is Claude Sonnet and Opus, GPT-5, GPT-6 and Gemini 3.
+
+**Share of papers flagged**
+
+| AI text in the paper | Open models, written | Open models, polished | Commercial, written |
+|---|---|---|---|
+| None | 4.0% | 4.0% | 4.0% |
+| One passage | **32%** | **25%** | **24%** |
+| 10% of passages, scattered | 76% | 60% | 60% |
+| 25% of passages, scattered | 100% | 95% | 97% |
+| 50% of passages, scattered | 100% | 99.6% | 100% |
+| One whole section | 99% | 91% | 90% |
+| Whole paper | 100% | 100% | 100% |
+
+The single AI passage is itself highlighted in 99%, 89% and 89% of cases. The passage list therefore sees what the paper result misses.
+
+These figures are optimistic for whole papers: the passages were drawn at random and combined, while in a real paper one author using
+one prompt could slip through everywhere at once. The commercial passages are arXiv paragraphs placed into biomedical papers.
+
+## 5. What a flag means
+
+How often a mark is right depends on how common AI text is among submissions, which we do not know. Example: commercial models wrote a
+quarter of the passages.
+
+| Mark | Caught | Human papers marked | Right if 5% of papers have AI text | 10% | 20% | 50% |
+|---|---|---|---|---|---|---|
+| Paper flagged (Moderate or higher) | 97% | 4.0% | 56% | 73% | 86% | 96% |
+| Paper Elevated | 42% | 1.6% | 58% | 75% | 87% | 96% |
+| Any passage highlighted | 99.9% | 24.7% | **18%** | **31%** | 50% | 80% |
+
+**In practice:** treat a flagged paper as worth reading closely. Treat a lone highlight in a Low paper as a pointer to where to look,
+not as a finding. The false-flag rate used here is the biomedical one; on arXiv papers it was lower.
+
+## 6. Changed and messy text
+
+200 AI and 200 human passages of at least 150 words, each changed in 15 ways. A star marks a change from "as is" that is unlikely to
+be chance (p < 0.05).
+
+| Change | AI caught | Human flagged |
+|---|---|---|
+| As is | 94.5% | 0.5% |
+| Words split by hyphens / line numbers in the text (bad PDF) | 95.5% / 94.0% | 0.5% / 0.5% |
+| Bracketed citations removed | 94.5% | 0.5% |
+| Sentences in random order | 93.5% | 1.0% |
+| Invisible characters / look-alike letters | 94.5% / 93.5% | 0.5% / 1.0% |
+| All lower case | 91.0% * | 0.5% |
+| Typos in 3% / 10% of words | 90.0% * / 86.0% * | 0.5% / 0.5% |
+| Only the first 150 / 100 / 50 words | 93.5% / 91.0% / 81.5% * | 1.0% / 3.5% * / 3.5% * |
+| **25% of sentences replaced by human ones** | **75.0%** * | 1.0% |
+| **50% replaced** | **37.5%** * | 1.0% |
+| **75% replaced** | **14.5%** * | 1.0% |
+
+In a separate set of GPT-4, ChatGPT and Mistral abstracts (RAID), rewording by a paraphrasing tool cut detection from 96% to 78%, and
+swapping in synonyms cut it to 87.5%.
+
+The human sentences came from other papers, so the mixed passages read less smoothly than real co-writing. How well the detector does on
+real co-written text is not known.
+
+## 7. AI-written or AI-polished?
+
+Tested on 15,262 passages that the detector had flagged.
+
+| Truth | Called written | Called polished | Called unclear |
+|---|---|---|---|
+| Written (11,501) | **87.5%** | 3.6% | 8.9% |
+| Polished (3,761) | 5.2% | **82.5%** | 12.4% |
+
+How far a label can be trusted depends on the mix. With equal amounts of each, "written" is right 94% of the time and "polished" 96%.
+If only 20% of flagged AI text is AI-written, "written" is right 81%. These figures are slightly optimistic, because the "unclear"
+zone was widened after a first look at this test set.
+
+## 8. Against GPTZero
+
+39 ChatGPT and Claude passages. Caught: ours 29, GPTZero 27 (p = 0.73). Exact type right: 22 each (p = 1.00). The true share caught
+could be anywhere from 59% to 85% for ours and 54% to 81% for GPTZero. **This test is too small to rank the two**, and GPTZero has not
+been run on human text.
+
+## 9. Is the test sound?
+
+- **Training text in the tests:** checked again from scratch, by paper, exact text and shared 8-word runs. No test paper is in the
+  training data by its identifier. 37 of about 36,000 passages in the two main test sets have the same text as a training passage, all
+  human abstracts (34 from LLMTrace, 3 from arXiv). Leaving out every passage that shares half or more of its text changes no result.
+- **Repeatability:** 60 passages, mostly borderline ones, were scored again on the processor. The largest difference was 0.00001, and
+  no result changed.
+- **Unread text:** the model reads at most 512 tokens. 28% of biomedical passages are longer, so **5% of the text is never read**,
+  always at the end of a passage.
+- **Reused test papers:** the same 696 biomedical papers were used to judge v1, v2 and v3. Choosing between versions on them makes
+  v2's figures there slightly optimistic.
+
+The reference check, speed and memory were not tested again; see [MODEL_REPORT.md](MODEL_REPORT.md#reference-check).
+
+## 10. Paper rule
+
+In use since 21 December 2026. The first run of this evaluation showed that section averages hid scattered AI passages, and that a
+quarter of human papers were marked for the reader in some way. This rule addresses both.
+
+**The rule.** A paper is flagged if a section average reaches Moderate **and** at least one passage is Elevated, **or** if at least two
+passages are Elevated and hold 8% or more of the text. Elevated papers stay exactly as they were, and texts under 5 passages keep the
+old rule: the band of the highest section. In a Low paper, the headline asks for a check only when a passage is Elevated. Moderate passages stay marked in the text.
+
+**The test.** The rule was chosen on the 681 calibration papers. Six pass marks were written down before it was run on the test papers.
+
+| Human papers | Before | With the rule |
+|---|---|---|
+| Biomedical, flagged (696) | 26 = 3.7% | 28 = 4.0% |
+| Biomedical, flagged or "passages to check" in the headline | 172 = 24.7% | **70 = 10.1%** |
+| arXiv, flagged (199) | 2 = 1.0% | 1 = 0.5% |
+| arXiv, flagged or "passages to check" in the headline | 19 = 9.5% | **8 = 4.0%** |
+
+| AI text in the paper: share of papers flagged | Open, written | Open, polished | Commercial, written |
+|---|---|---|---|
+| One passage | 29% -> 32% | 23% -> 25% | 23% -> 24% |
+| 10% of passages, scattered | 40% -> **76%** | 34% -> **60%** | 34% -> **60%** |
+| 25% of passages, scattered | 84% -> **100%** | 74% -> **95%** | 73% -> **97%** |
+| One whole section | 99.0% -> 98.7% | 93.0% -> **90.8%** | 91.2% -> **89.6%** |
+
+| Pass mark | Result |
+|---|---|
+| 1. At most 5% of human biomedical papers flagged | Passed |
+| 2. At most 2 more human arXiv papers flagged | Passed |
+| 3. Elevated papers unchanged | Passed |
+| 4. 10% AI passages: at least 15 points more caught, all three kinds | Passed (+26 to +36) |
+| 5. One whole AI section: at most 1 point less caught, all three kinds | **Failed** (-0.3, -2.2, -1.6) |
+| 6. Human papers marked in any way: down by a quarter | Passed (down 59%) |
+
+**Why it is on although mark 5 failed.** Some papers with one AI section used to be flagged only because of a borderline average, with
+no passage that stood out. Those are now missed. The gain on scattered AI text is far larger than that loss, so it was switched on by
+decision. The rule was not adjusted to pass, because that would have meant tuning it on the test papers. A single AI passage is
+still mostly missed.
+
+**To go back:** put `AI_PAPER_RULE=0` in `.env` and restart. Results made with the other setting are marked as outdated and can be
+re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new detector needs its own, set in `PAPER_RULES`
+(`backend/services/ai_detection/scoring/aggregate.py`).
+
+## What is still unknown
+
+1. **Real manuscripts.** Everything uses published papers and AI text made for testing. No submission to The Innovation with a known
+   history has been tested.
+2. **Whole AI-written papers** from outside biomedicine, and by commercial models.
+3. **Real co-writing**, where an author edits AI text or the reverse.
+4. **GPTZero's false flags** on human papers.
+5. **Fairness by field and country** at a size that could show a difference of a few points. That needs several hundred papers per group.
+
+## What to do next, in order
+
+1. **Retrain with several new models** (planned as v3). Aim at Claude Opus and Sonnet, and at text polished by DeepSeek Flash and
+   Claude Haiku 5.5, where today's gaps are largest.
+2. **Collect a fresh test set** before judging v3, which also needs its own paper rule: new human papers in all fields, and 30-50 manuscripts of known history.
+3. **Test reading the whole passage** (a higher token limit or shorter passages). This changes scores, so the cut-offs must be set again.

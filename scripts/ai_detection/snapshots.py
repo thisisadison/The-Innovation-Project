@@ -68,6 +68,7 @@ def scorecard(path: Path) -> dict:
     """Score one PDF the way the snapshot test does; returns the comparable numbers."""
     os.environ["AI_CITATION_LOOKUPS"] = "0"
     os.environ.setdefault("AI_DETECTORS", "stylometry,encoder")
+    os.environ.setdefault("AI_TYPE_MODEL", "off")  # as in the tests: it changes no score or band
     from backend.services.ai_detection.pipeline import analyze_document, packaged_baseline
     from backend.services.ai_detection.settings import load_settings
 

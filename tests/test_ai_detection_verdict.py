@@ -11,7 +11,7 @@ import pytest
 from backend.services.ai_detection import pipeline
 from backend.services.ai_detection.detectors import ai_type
 from backend.services.ai_detection.runners.base import ModelRunner
-from backend.services.ai_detection.scoring.aggregate import Thresholds
+from backend.services.ai_detection.scoring.aggregate import PAPER_RULES, Thresholds, paper_band
 from backend.services.ai_detection.scoring.verdict import passage_label, text_verdict
 from backend.services.ai_detection.settings import load_settings
 from tests.test_ai_detection_api import env  # noqa: F401  (fixture)
@@ -62,6 +62,48 @@ def test_counts_and_shares() -> None:
                                   {"band": None, "word_count": 20}])
     assert (v["flagged_chunks"], v["scored_chunks"], v["flagged_share"]) == (2, 3, 0.4)
     assert v["label_shares"] == {"human": 0.6, "ai_written": 0.3, "possible": 0.1}
+
+
+RULE = next(iter(PAPER_RULES.values()))
+
+
+@pytest.mark.parametrize("sections,passages,before,now", [
+    (["low"] * 3, ["elevated"] * 2 + ["low"] * 8, "low", "moderate"),  # scattered AI passages that averages hide
+    (["low"] * 3, ["elevated"] * 1 + ["low"] * 9, "low", "low"),  # one is not enough
+    (["low"] * 3, ["elevated"] * 2 + ["low"] * 30, "low", "low"),  # nor two in a long paper
+    (["low", "moderate"], ["moderate"] * 3 + ["low"] * 7, "moderate", "low"),  # no passage stands out
+    (["low", "moderate"], ["elevated"] + ["low"] * 9, "moderate", "moderate"),
+    (["low", "elevated"], ["elevated"] + ["low"] * 9, "elevated", "elevated"),  # Elevated never changes
+    (["moderate"], ["moderate"], "moderate", "moderate"),  # short text: the rule was set on whole papers
+    ([], [], None, None),
+])
+def test_paper_rule(sections, passages, before, now) -> None:
+    words = [(b, 300) for b in passages] + [(None, 20)]
+    assert paper_band(sections, words, None) == before
+    assert paper_band(sections, words, RULE) == now
+
+
+def test_paper_rule_headline_asks_for_a_check_only_on_elevated_passages() -> None:
+    possible, likely = [_c("low")] * 5 + [_c("moderate")], [_c("low")] * 5 + [_c("elevated")]
+    assert text_verdict("low", possible)["verdict"] == "human_check"
+    v = text_verdict("low", possible, check_elevated_only=True)
+    assert (v["verdict"], v["flagged_chunks"]) == ("human", 1)
+    assert text_verdict("low", likely, check_elevated_only=True)["verdict"] == "human_check"
+
+
+def test_paper_rule_is_on_by_default_and_needs_its_own_detector_and_cutoffs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_PAPER_RULE", "0")
+    encoder, off = next(iter(PAPER_RULES)), load_settings()
+    assert pipeline.paper_rule(off, encoder, True) is None
+    monkeypatch.delenv("AI_PAPER_RULE")
+    on = load_settings()
+    assert pipeline.paper_rule(on, encoder, True) is RULE
+    assert pipeline.paper_rule(on, encoder, False) is None and pipeline.paper_rule(on, "another-detector", True) is None
+    state = {"baseline_version": "b", "versions": {"paper_rule": RULE.version}}
+    done = {"status": "done", "baseline_version": "b", "detector_versions": {}}
+    assert pipeline.is_outdated(done, state)
+    done["detector_versions"] = state["versions"]
+    assert not pipeline.is_outdated(done, state) and pipeline.is_outdated(done, state | {"versions": {}})
 
 
 class _Stub(ModelRunner):

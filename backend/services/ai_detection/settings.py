@@ -133,6 +133,9 @@ class AIDetectionSettings:
     # Bands used until a calibrated baseline exists (scores are 0-1, higher = more AI-like)
     default_moderate: float = 0.60
     default_elevated: float = 0.80
+    # Judge whole papers by their Elevated passages as well as by section averages (scoring/aggregate.py PAPER_RULES).
+    # On since 21 December 2026; what it gains and costs: docs/ai-detection/EVALUATION.md, "Paper rule".
+    paper_rule: bool = True
 
     # Citations: raise the citation flag at this many "mismatch" references
     citation_mismatch_flag: int = 2
@@ -194,6 +197,7 @@ def load_settings() -> AIDetectionSettings:
         chunk_target_words=int(_get("AI_CHUNK_TARGET_WORDS", preset, "300")),
         chunk_max_words=int(_get("AI_CHUNK_MAX_WORDS", preset, "400")),
         chunk_min_words=int(_get("AI_CHUNK_MIN_WORDS", preset, "50")),
+        paper_rule=_get("AI_PAPER_RULE", preset, "1").lower() in ("1", "true", "yes"),
         citation_mismatch_flag=int(_get("AI_CITATION_MISMATCH_FLAG", preset, "2")),
         citation_lookups=_get("AI_CITATION_LOOKUPS", preset, "1").lower() in ("1", "true", "yes"),
         citation_sources=_csv(_get("AI_CITATION_SOURCES", preset, "crossref,openalex,semanticscholar")),

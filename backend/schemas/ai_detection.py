@@ -114,7 +114,7 @@ class AnalysisSummary(BaseModel):
     parser: str | None = None
     word_count: int | None = None
     scored_word_count: int | None = None
-    overall_band: Band | None = Field(default=None, description="Highest section band")
+    overall_band: Band | None = Field(default=None, description="Band of the whole text: section averages and Elevated passages (scoring/aggregate.py paper_band)")
     overall_score: float | None = Field(default=None, description="Highest section score (0-1)")
     high_share: float | None = Field(default=None, description="Share of scored words in Elevated chunks")
     citation_flag: bool = Field(default=False, description="Raised at >= AI_CITATION_MISMATCH_FLAG mismatched references")
