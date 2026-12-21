@@ -929,6 +929,12 @@
                     <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                     <button type="button" class="seg-btn" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
                   </div>
+                  <div class="segmented" id="cit-spike-age-toggle" role="group" aria-label="Paper Age">
+                    <button type="button" class="seg-btn active" data-age="all" data-i18n="segSpikeAgeAll">All Papers</button>
+                    <button type="button" class="seg-btn" data-age="24m" data-i18n="segSpikeAge24m">IF Window (24m)</button>
+                    <button type="button" class="seg-btn" data-age="12m" data-i18n="segSpikeAge12m">Last 12m</button>
+                    <button type="button" class="seg-btn" data-age="6m" data-i18n="segSpikeAge6m">Last 6m</button>
+                  </div>
                 </div>
                 <div class="explorer-meta" id="cit-paper-count-label">—</div>
               </div>
@@ -1374,7 +1380,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardPreprintTableTitle">Preprint Frontiers vs. All 15 Innovation Journals</h2>
-                <p class="card-desc" data-i18n="cardPreprintTableDesc">Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals</p>
+                <p class="card-desc" data-i18n="cardPreprintTableDesc">Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1439,7 +1445,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardGlobalTableTitle">Global Science Hot Topics vs. All 15 Innovation Journals</h2>
-                <p class="card-desc" data-i18n="cardGlobalTableDesc">Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters)</p>
+                <p class="card-desc" data-i18n="cardGlobalTableDesc">Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters) · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1498,7 +1504,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" id="cns-fr-table-title" data-i18n="cardCnsTopicsTableTitle">Research Frontiers &amp; Commissioning Opportunities</h2>
-                <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare Cell, Nature &amp; Science volume and momentum against The Innovation Flagship coverage</p>
+                <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare Cell, Nature &amp; Science volume and momentum against The Innovation Flagship coverage · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1833,6 +1839,46 @@
         <span id="drawer-page-info">—</span>
         <button class="btn btn-ghost btn-sm" id="drawer-next" data-i18n="btnNext">Next →</button>
       </div>
+    </aside>
+  </div>
+
+  <!-- Topic Author Finder Slide-Over Drawer -->
+  <div class="drawer-backdrop" id="topic-authors-drawer" hidden>
+    <aside class="drawer drawer-wide" role="dialog" aria-modal="true" aria-labelledby="ta-drawer-title">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title-row">
+            <span class="journal-badge" id="ta-drawer-scope">—</span>
+            <h3 id="ta-drawer-title">—</h3>
+          </div>
+          <p class="drawer-sub" id="ta-drawer-sub">—</p>
+        </div>
+        <div class="drawer-header-actions">
+          <a class="btn btn-ghost btn-sm" id="btn-ta-openalex" target="_blank" rel="noopener" hidden>OpenAlex ↗</a>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-topic-authors" data-i18n="btnRefreshAuthors">Refresh</button>
+          <button class="icon-btn" id="btn-close-topic-authors" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-stats drawer-stats-3" id="ta-drawer-stats"></div>
+
+      <div class="ta-toolbar" id="ta-drawer-toolbar" hidden>
+        <div class="segmented segmented-sm" id="ta-filter-toggle">
+          <button type="button" class="seg-btn active" data-filter="all" data-i18n="taFilterAll">All</button>
+          <button type="button" class="seg-btn" data-filter="new" data-i18n="taFilterNew">New Targets</button>
+          <button type="button" class="seg-btn" data-filter="past" data-i18n="taFilterPast">Published w/ Us</button>
+        </div>
+        <div class="ta-toolbar-right">
+          <select id="ta-sort-select" class="inline-select inline-select-sm" aria-label="Sort authors">
+            <option value="topic_citations" data-i18n="taSortTopicCites">Sort: Topic Cites</option>
+            <option value="h_index" data-i18n="taSortHIndex">Sort: h-index</option>
+            <option value="career_citations" data-i18n="taSortCareerCites">Sort: Career Cites</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-export-topic-authors" data-i18n="taExportCsv">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="drawer-body" id="ta-drawer-list"></div>
     </aside>
   </div>
 

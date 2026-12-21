@@ -590,6 +590,7 @@ def get_citation_spikes(
     f: DashboardFilter,
     *,
     window: str = "14d",
+    pub_age: str = "all",
     q: str | None = None,
     category: str | None = None,
     international_only: bool = False,
@@ -600,6 +601,8 @@ def get_citation_spikes(
     win = "7d" if window == "7d" else "14d"
     days = 7 if win == "7d" else 14
     col = "cites_7d" if win == "7d" else "cites_14d"
+    age_days_map = {"24m": 730, "12m": 365, "6m": 183}
+    age_key = pub_age if pub_age in age_days_map else "all"
 
     meta = conn.execute(
         """
@@ -619,6 +622,8 @@ def get_citation_spikes(
         return {
             "mode": "uninitialized",
             "window": win,
+            "pub_age": age_key,
+            "pub_age_cutoff": None,
             "period": {
                 "start": None,
                 "end": None,
@@ -638,9 +643,20 @@ def get_citation_spikes(
             "items": [],
         }
 
-    # Filter strictly by journal scope + search/category/intl — never by Innovation publication date
+    # Filter strictly by journal scope + optional paper age + search/category/intl
     clauses: list[str] = ["COALESCE(pc.matched, 0) = 1", f"w.{col} > 0"]
     params: list[Any] = []
+    cutoff_iso: str | None = None
+    if age_key in age_days_map:
+        raw_end = meta["period_end"]
+        try:
+            end_dt = date.fromisoformat(str(raw_end)[:10]) if raw_end else datetime.now(timezone.utc).date()
+        except ValueError:
+            end_dt = datetime.now(timezone.utc).date()
+        cutoff_iso = (end_dt - timedelta(days=age_days_map[age_key])).isoformat()
+        clauses.append("COALESCE(p.is_planned, 0) = 0")
+        clauses.append("p.issue_date >= ?")
+        params.append(cutoff_iso)
     if f.journals:
         placeholders = ",".join("?" for _ in f.journals)
         clauses.append(f"p.journal_code IN ({placeholders})")
@@ -726,6 +742,8 @@ def get_citation_spikes(
     return {
         "mode": "citing_works",
         "window": win,
+        "pub_age": age_key,
+        "pub_age_cutoff": cutoff_iso,
         "period": {
             "start": period_start,
             "end": meta["period_end"],

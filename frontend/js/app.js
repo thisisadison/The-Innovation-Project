@@ -153,6 +153,7 @@
     citPaperState: {
       mode: "spikes",
       window: "14d",
+      pubAge: "all",
       q: "",
       category: "",
       internationalOnly: false,
@@ -173,6 +174,19 @@
       q: "",
       page: 1,
       pageSize: 20,
+    },
+    topicAuthors: {
+      topicId: "",
+      topicName: "",
+      fieldName: "",
+      scope: "global",
+      authors: [],
+      summary: {},
+      filter: "all",
+      sortBy: "topic_citations",
+      cached: false,
+      fetchedAt: "",
+      worksScanned: 0,
     },
     editor: {
       editId: null,
@@ -781,6 +795,10 @@
       renderJournalDrawerHeader(state.drawer.journal);
       loadDrawerPublications();
     }
+    if (!$("#topic-authors-drawer").hidden && state.topicAuthors.authors.length) {
+      renderTopicAuthorsHeader();
+      renderTopicAuthorsList();
+    }
     if (!$("#settings-drawer").hidden) {
       loadSettingsI18nStatus();
     }
@@ -1217,6 +1235,15 @@
         loadCitTopPapers();
       });
     });
+    $$("#cit-spike-age-toggle .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#cit-spike-age-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.citPaperState.pubAge = btn.dataset.age || "all";
+        state.citPaperState.page = 1;
+        loadCitTopPapers();
+      });
+    });
 
     let citPaperSearchTimer = null;
     $("#cit-paper-search").addEventListener("input", (e) => {
@@ -1310,6 +1337,7 @@
 
     bindTooltips();
     bindJournalDrawer();
+    bindTopicAuthorsDrawer();
     bindExcelMenu();
     bindPaperEditorModal();
     bindCnsControls();
@@ -1606,6 +1634,372 @@
     listEl.querySelectorAll(".btn-edit-pub").forEach((btn) => {
       btn.addEventListener("click", () => openEditPaperModal(Number(btn.dataset.pubId)));
     });
+  }
+
+  function bindTopicAuthorsDrawer() {
+    const backdrop = $("#topic-authors-drawer");
+    if (!backdrop) return;
+    const clearSelection = () => {
+      $$("#table-cns-frontiers tbody tr, #table-trend-preprints tbody tr, #table-trend-global tbody tr").forEach((tr) =>
+        tr.classList.remove("row-selected")
+      );
+    };
+    const close = () => {
+      backdrop.hidden = true;
+      clearSelection();
+    };
+    $("#btn-close-topic-authors").addEventListener("click", close);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !backdrop.hidden) close();
+    });
+    $("#btn-refresh-topic-authors").addEventListener("click", () => {
+      if (state.topicAuthors.topicId) {
+        openTopicAuthorsDrawer({ ...state.topicAuthors, refresh: true });
+      }
+    });
+    const filterWrap = $("#ta-filter-toggle");
+    if (filterWrap) {
+      filterWrap.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        state.topicAuthors.filter = btn.dataset.filter || "all";
+        $$("#ta-filter-toggle .seg-btn").forEach((b) =>
+          b.classList.toggle("active", b.dataset.filter === state.topicAuthors.filter)
+        );
+        renderTopicAuthorsList();
+      });
+    }
+    const sortSel = $("#ta-sort-select");
+    if (sortSel) {
+      sortSel.addEventListener("change", (e) => {
+        state.topicAuthors.sortBy = e.target.value || "topic_citations";
+        renderTopicAuthorsList();
+      });
+    }
+    const exportBtn = $("#btn-export-topic-authors");
+    if (exportBtn) {
+      exportBtn.addEventListener("click", exportTopicAuthorsCsv);
+    }
+    ["#table-cns-frontiers", "#table-trend-preprints", "#table-trend-global"].forEach((sel) => {
+      const tbl = $(sel);
+      if (!tbl) return;
+      tbl.addEventListener("click", (e) => {
+        const row = e.target.closest("tr.topic-author-row");
+        if (!row) return;
+        tbl.querySelectorAll("tbody tr").forEach((tr) => tr.classList.remove("row-selected"));
+        row.classList.add("row-selected");
+        openTopicAuthorsDrawer({
+          topicId: row.dataset.topicId,
+          topicName: row.dataset.topicName,
+          fieldName: row.dataset.fieldName,
+          scope: row.dataset.scope || "global",
+          refresh: false,
+        });
+      });
+    });
+  }
+
+  function _getFilteredSortedTopicAuthors() {
+    const authors = state.topicAuthors.authors || [];
+    const filter = state.topicAuthors.filter || "all";
+    const sortBy = state.topicAuthors.sortBy || "topic_citations";
+    const filtered = authors.filter((a) => {
+      if (filter === "new") return Boolean(a.is_new_target);
+      if (filter === "past") return !a.is_new_target;
+      return true;
+    });
+    return filtered.slice().sort((a, b) => {
+      if (sortBy === "h_index") {
+        return (b.h_index ?? -1) - (a.h_index ?? -1) || (b.topic_citations || 0) - (a.topic_citations || 0);
+      }
+      if (sortBy === "career_citations") {
+        return (b.career_citations || 0) - (a.career_citations || 0) || (b.h_index ?? -1) - (a.h_index ?? -1);
+      }
+      return (
+        (b.topic_citations || 0) - (a.topic_citations || 0) ||
+        (b.topic_works_count || 0) - (a.topic_works_count || 0) ||
+        (b.h_index ?? -1) - (a.h_index ?? -1)
+      );
+    });
+  }
+
+  function _taSkeletonHtml() {
+    return Array.from({ length: 3 })
+      .map(
+        () => `
+          <div class="ta-skeleton-card" aria-hidden="true">
+            <div class="ta-skel-line w-45"></div>
+            <div class="ta-skel-line w-65"></div>
+            <div class="ta-skel-grid">
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+            </div>
+            <div class="ta-skel-line" style="width:90%"></div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  function renderTopicAuthorsHeader() {
+    const ta = state.topicAuthors;
+    const scopeKey = ta.scope === "cns" ? "taScopeCns" : ta.scope === "preprints" ? "taScopePreprints" : "taScopeGlobal";
+    $("#ta-drawer-scope").textContent = t(scopeKey);
+    $("#ta-drawer-title").textContent = window.I18N.dyn(ta.topicName || ta.topicId);
+    const fetchedLabel = ta.fetchedAt ? formatLocalSyncTime(ta.fetchedAt) : "";
+    $("#ta-drawer-sub").textContent = ta.cached
+      ? t("taSubCached", fmtNum(ta.worksScanned || 0), fetchedLabel)
+      : t("taSubLive", fmtNum(ta.worksScanned || 0));
+    const oaLink = $("#btn-ta-openalex");
+    if (oaLink) {
+      const isUrl = ta.topicId && String(ta.topicId).startsWith("http");
+      oaLink.hidden = !isUrl;
+      if (isUrl) oaLink.href = ta.topicId;
+    }
+
+    const sum = ta.summary || {};
+    const totalCount = sum.total_authors ?? ta.authors.length;
+    const newCount = sum.new_targets ?? ta.authors.filter((a) => a.is_new_target).length;
+    const pastCount = sum.past_innovation_authors ?? ta.authors.filter((a) => !a.is_new_target).length;
+
+    $("#ta-drawer-stats").innerHTML = `
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatAuthors"))}</div>
+        <div class="drawer-stat-val">${fmtNum(totalCount)}</div>
+      </div>
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatNew"))}</div>
+        <div class="drawer-stat-val drawer-stat-val-amber">${fmtNum(newCount)}</div>
+      </div>
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatPast"))}</div>
+        <div class="drawer-stat-val drawer-stat-val-blue">${fmtNum(pastCount)}</div>
+      </div>
+    `;
+
+    $$("#ta-filter-toggle .seg-btn").forEach((b) => {
+      const f = b.dataset.filter;
+      const base = f === "new" ? t("taFilterNew") : f === "past" ? t("taFilterPast") : t("taFilterAll");
+      const cnt = f === "new" ? newCount : f === "past" ? pastCount : totalCount;
+      b.textContent = `${base} (${fmtNum(cnt)})`;
+      b.classList.toggle("active", f === ta.filter);
+    });
+    const sortSel = $("#ta-sort-select");
+    if (sortSel) sortSel.value = ta.sortBy || "topic_citations";
+  }
+
+  function renderTopicAuthorsList() {
+    const listEl = $("#ta-drawer-list");
+    if (!state.topicAuthors.authors.length) {
+      listEl.innerHTML = `<div class="author-status-msg">${esc(t("taEmpty"))}</div>`;
+      return;
+    }
+    const items = _getFilteredSortedTopicAuthors();
+    if (!items.length) {
+      listEl.innerHTML = `<div class="author-status-msg">${esc(t("taFilterEmpty"))}</div>`;
+      return;
+    }
+    listEl.innerHTML = items
+      .map((a, idx) => {
+        const jChips = (a.innovation_journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ta-journal-chip ${jc === "XINN" ? "flagship" : ""}">${esc(jc)}</span>`)
+          .join("");
+        const badge = a.is_new_target
+          ? `<span class="tag tag-signal-gap">${esc(t("taBadgeNew"))}</span>`
+          : `<span class="tag tag-signal-strong_presence">${esc(t("taBadgePast", a.innovation_papers))}</span>${jChips}`;
+        const nameHtml = a.author_id
+          ? `<a href="${esc(a.author_id)}" target="_blank" rel="noopener">${esc(a.name)}</a>`
+          : esc(a.name);
+        const orcidHtml = a.orcid
+          ? `<a href="${esc(a.orcid)}" target="_blank" rel="noopener" class="ta-orcid-link">ORCID ↗</a>`
+          : "";
+        const affilText = a.institution || "—";
+        const countryHtml = a.country ? `<span class="ta-country-pill">${esc(a.country)}</span>` : "";
+        const hVal = a.h_index !== null && a.h_index !== undefined ? fmtNum(a.h_index) : "—";
+        const careerVal = a.career_citations ? fmtNum(a.career_citations) : "—";
+        const papersHtml = (a.recent_papers || [])
+          .map((rp) => {
+            const titleHtml = rp.doi_url
+              ? `<a href="${esc(rp.doi_url)}" target="_blank" rel="noopener">${esc(rp.title)}</a>`
+              : esc(rp.title);
+            const venueYear = [rp.venue, rp.year].filter(Boolean).join(" · ");
+            const citesChip = `<span class="ta-cite-chip">${esc(t("taCitesSuffix", fmtNum(rp.cited_by_count || 0)))}</span>`;
+            return `
+              <div class="author-paper-row">
+                <div class="author-paper-title">${titleHtml}</div>
+                <div class="author-paper-meta">${venueYear ? `<span>${esc(venueYear)}</span>` : ""}${citesChip}</div>
+              </div>
+            `;
+          })
+          .join("");
+        return `
+          <div class="author-invite-card">
+            <div class="author-card-head">
+              <div class="author-card-identity">
+                <span class="ta-rank-badge">#${idx + 1}</span>
+                <div class="author-card-name">${nameHtml}</div>
+                ${orcidHtml}
+              </div>
+              <div class="author-card-badges">${badge}</div>
+            </div>
+            <div class="author-card-affil">
+              <span>${esc(affilText)}</span>
+              ${countryHtml}
+            </div>
+            <div class="ta-metrics-grid">
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricPapers"))}</div>
+                <div class="ta-metric-val">${fmtNum(a.topic_works_count || 0)}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricTopicCites"))}</div>
+                <div class="ta-metric-val">${fmtNum(a.topic_citations || 0)}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricHIndex"))}</div>
+                <div class="ta-metric-val">${hVal}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricCareerCites"))}</div>
+                <div class="ta-metric-val">${careerVal}</div>
+              </div>
+            </div>
+            ${papersHtml ? `<div class="author-paper-list"><div class="ta-papers-heading">${esc(t("taRecentPapersLabel"))}</div>${papersHtml}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function exportTopicAuthorsCsv() {
+    const items = _getFilteredSortedTopicAuthors();
+    if (!items.length) return;
+    const csvEsc = (v) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = [
+      "Rank",
+      "Name",
+      "Institution",
+      "Country",
+      "Status",
+      "Innovation Papers",
+      "Innovation Journals",
+      "Topic Papers",
+      "Topic Citations",
+      "h-index",
+      "Career Citations",
+      "ORCID",
+      "OpenAlex URL",
+      "Top Paper Title",
+      "Top Paper DOI",
+    ];
+    const rows = items.map((a, idx) => {
+      const top = (a.recent_papers || [])[0] || {};
+      return [
+        idx + 1,
+        a.name || "",
+        a.institution || "",
+        a.country || "",
+        a.is_new_target ? "New Target" : "Published w/ Innovation",
+        a.innovation_papers || 0,
+        (a.innovation_journals || []).join("; "),
+        a.topic_works_count || 0,
+        a.topic_citations || 0,
+        a.h_index ?? "",
+        a.career_citations || 0,
+        a.orcid || "",
+        a.author_id || "",
+        top.title || "",
+        top.doi_url || "",
+      ]
+        .map(csvEsc)
+        .join(",");
+    });
+    const csvContent = "\uFEFF" + [headers.map(csvEsc).join(","), ...rows].join("\n");
+    const slug = (state.topicAuthors.topicName || state.topicAuthors.topicId || "topic")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "topic";
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `topic-authors-${slug}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function openTopicAuthorsDrawer({ topicId, topicName, fieldName, scope, refresh = false }) {
+    const backdrop = $("#topic-authors-drawer");
+    if (!backdrop || !topicId) return;
+    const prevFilter = refresh ? state.topicAuthors.filter || "all" : "all";
+    const prevSort = refresh ? state.topicAuthors.sortBy || "topic_citations" : "topic_citations";
+    state.topicAuthors = {
+      topicId,
+      topicName,
+      fieldName,
+      scope,
+      authors: [],
+      summary: {},
+      filter: prevFilter,
+      sortBy: prevSort,
+      cached: false,
+      fetchedAt: "",
+      worksScanned: 0,
+    };
+    const scopeKey = scope === "cns" ? "taScopeCns" : scope === "preprints" ? "taScopePreprints" : "taScopeGlobal";
+    $("#ta-drawer-scope").textContent = t(scopeKey);
+    $("#ta-drawer-title").textContent = window.I18N.dyn(topicName || topicId);
+    $("#ta-drawer-sub").textContent = t("taLoading");
+    const oaLink = $("#btn-ta-openalex");
+    if (oaLink) {
+      const isUrl = topicId && String(topicId).startsWith("http");
+      oaLink.hidden = !isUrl;
+      if (isUrl) oaLink.href = topicId;
+    }
+    $("#ta-drawer-stats").innerHTML = "";
+    const toolbar = $("#ta-drawer-toolbar");
+    if (toolbar) toolbar.hidden = true;
+    $("#ta-drawer-list").innerHTML = _taSkeletonHtml();
+    $("#btn-refresh-topic-authors").disabled = true;
+    backdrop.hidden = false;
+
+    try {
+      const p = new URLSearchParams({
+        topic_id: topicId,
+        scope: scope || "global",
+      });
+      if (topicName) p.set("topic_name", topicName);
+      if (fieldName) p.set("field_name", fieldName);
+      if (refresh) p.set("refresh", "true");
+      const data = await apiGet("/api/cns/topic-authors", p);
+      state.topicAuthors.authors = data.authors || [];
+      state.topicAuthors.summary = data.summary || {};
+      state.topicAuthors.cached = Boolean(data.cached);
+      state.topicAuthors.fetchedAt = data.fetched_at || "";
+      state.topicAuthors.worksScanned = data.works_scanned || 0;
+
+      renderTopicAuthorsHeader();
+      if (toolbar) toolbar.hidden = !state.topicAuthors.authors.length;
+      renderTopicAuthorsList();
+    } catch (err) {
+      $("#ta-drawer-sub").textContent = "—";
+      if (toolbar) toolbar.hidden = true;
+      $("#ta-drawer-list").innerHTML = `<div class="author-status-msg" style="color:var(--rose)">${esc(t("taError", err.message || String(err)))}</div>`;
+    } finally {
+      $("#btn-refresh-topic-authors").disabled = false;
+    }
   }
 
   function bindUploadModal() {
@@ -3561,6 +3955,7 @@
       const journals = buildFilterParams().get("journals");
       if (journals) p.set("journals", journals);
       p.set("window", state.citPaperState.window || "14d");
+      p.set("pub_age", state.citPaperState.pubAge || "all");
     } else {
       p = buildFilterParams();
     }
@@ -3578,6 +3973,8 @@
     const days = period.days || (state.citPaperState.window === "7d" ? 7 : 14);
 
     $("#cit-spike-window-toggle").hidden = !isSpikes;
+    const ageToggleEl = $("#cit-spike-age-toggle");
+    if (ageToggleEl) ageToggleEl.hidden = !isSpikes;
     const bannerEl = $("#cit-spikes-banner");
     if (isCitingLive) {
       const sum = data.summary || {};
@@ -5189,9 +5586,9 @@
         const tLabel = window.I18N.dyn(r.topic_name);
         const showEnSub = isZh && tLabel !== r.topic_name;
         return `
-          <tr>
+          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="cns" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5199,7 +5596,7 @@
             <td class="num">${gHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
             <td class="num"><strong>${r.xinn_count}</strong></td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })
@@ -5391,9 +5788,9 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr>
+          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="preprints" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5401,7 +5798,7 @@
             <td class="num">${momHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.arxiv_count} / ${r.biorxiv_count} / ${r.medrxiv_count} / ${r.chemrxiv_count}</td>
             <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })
@@ -5604,9 +6001,9 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr>
+          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="global" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5614,7 +6011,7 @@
             <td class="num">${momHtml}</td>
             <td class="num">${r.recent_share_pct}%</td>
             <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })

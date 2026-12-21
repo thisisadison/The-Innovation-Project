@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.api.deps import get_db_path
 from backend.db.database import get_connection
@@ -17,6 +17,7 @@ from backend.services.cns.analytics import (
     get_global_hot_topics,
     get_preprint_hot_topics,
 )
+from backend.services.cns.authors import get_topic_authors
 from backend.services.cns.sync import start_cns_sync
 
 router = APIRouter(prefix="/cns", tags=["cns-benchmarks"])
@@ -129,3 +130,28 @@ def cns_preprint_topics(
             sort_by=sort_by,
             only_gaps=only_gaps,
         )
+
+
+@router.get("/topic-authors")
+def cns_topic_authors(
+    topic_id: str = Query(..., min_length=2),
+    scope: str = Query(default="global", pattern="^(global|cns|preprints)$"),
+    topic_name: str | None = Query(default=None),
+    field_name: str | None = Query(default=None),
+    refresh: bool = Query(default=False),
+    db_path: Path = Depends(get_db_path),
+) -> dict[str, Any]:
+    with get_connection(db_path) as conn:
+        try:
+            return get_topic_authors(
+                conn,
+                topic_id=topic_id,
+                scope=scope,
+                topic_name=topic_name or None,
+                field_name=field_name or None,
+                refresh=refresh,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"OpenAlex author lookup failed: {exc}") from exc

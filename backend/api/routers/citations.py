@@ -92,6 +92,7 @@ def citations_top_papers(
 def citations_spikes(
     flt: DashboardFilter = Depends(_parse_filter),
     window: str = Query(default="14d"),
+    pub_age: str = Query(default="all", pattern="^(all|24m|12m|6m)$"),
     q: str | None = Query(default=None),
     category: str | None = Query(default=None),
     international_only: bool = Query(default=False),
@@ -104,6 +105,7 @@ def citations_spikes(
             conn,
             flt,
             window=window,
+            pub_age=pub_age,
             q=q,
             category=category,
             international_only=international_only,
