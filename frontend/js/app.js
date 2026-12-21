@@ -51,6 +51,7 @@
     "cns-h2h",
     "cns-papers",
     "ai-detection",
+    "ethics-check",
   ];
 
   const VIEW_TO_PILLAR = {
@@ -73,6 +74,7 @@
     "cns-h2h": "cns-h2h",
     "cns-papers": "cns-papers",
     "ai-detection": "ai-detection",
+    "ethics-check": "ethics-check",
   };
 
   const CNS_VIEWS = new Set(["cns-h2h", "trend-preprints", "trend-global", "trend-cns", "cns-papers"]);
@@ -95,6 +97,7 @@
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
       "ai-detection": "ai-detection",
+      "ethics-check": "ethics-check",
     },
     activeView: "overview",
     filterOptions: null,
@@ -740,6 +743,9 @@
     } else if (v === "ai-detection") {
       titleEl.textContent = t("aidTitle");
       subEl.textContent = t("aidSubtitle");
+    } else if (v === "ethics-check") {
+      titleEl.textContent = t("ethTitle");
+      subEl.textContent = t("ethSubtitle");
     }
   }
 
@@ -802,6 +808,7 @@
     if (!$("#settings-drawer").hidden) {
       loadSettingsI18nStatus();
     }
+    if (window.EthicsCheck?.refreshLanguage) window.EthicsCheck.refreshLanguage();
   }
 
   function setSidebarCollapsed(collapsed) {
@@ -1366,6 +1373,7 @@
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
       "ai-detection": "ai-detection",
+      "ethics-check": "ethics-check",
     };
     const sub = state.activeSubtab[pillar] || defaults[pillar] || "overview";
     switchView(sub);
@@ -1379,7 +1387,7 @@
 
     const isCns = CNS_VIEWS.has(view);
     const isBrief = view === "weekly-brief";
-    const isAid = view === "ai-detection"; // Editorial Integrity: no catalog filters or citation sync widgets
+    const isAid = view === "ai-detection" || view === "ethics-check"; // Editorial Integrity: no catalog filters or citation sync widgets
 
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
     $("#subtabs-innovation").hidden = pillar !== "innovation";
@@ -2259,6 +2267,7 @@
       else if (v === "cns-h2h") await loadCnsH2hPanel();
       else if (v === "cns-papers") await loadCnsTopPapersPanel();
       else if (v === "ai-detection" && window.AIDetection) await window.AIDetection.load();
+      else if (v === "ethics-check" && window.EthicsCheck) await window.EthicsCheck.load();
     } catch (err) {
       console.error(err);
     }

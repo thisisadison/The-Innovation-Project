@@ -16,9 +16,11 @@
   </script>
   <link rel="stylesheet" href="/css/styles.css" />
   <link rel="stylesheet" href="/css/ai-detection.css" />
+  <link rel="stylesheet" href="/css/ethics.css" />
   <script src="/vendor/echarts.min.js" defer></script>
   <script src="/js/i18n.js" defer></script>
   <script src="/js/ai-detection.js" defer></script>
+  <script src="/js/ethics.js" defer></script>
   <script src="/js/promotion.js" defer></script>
   <script src="/js/x_analytics.js" defer></script>
   <script src="/js/app.js" defer></script>
@@ -141,6 +143,17 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarAiDetection">AI Detection</span>
+        </button>
+
+        <button class="nav-item" data-pillar="ethics-check">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <polyline points="9 14 11 16 15 12"></polyline>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarEthicsCheck">Ethics Check</span>
         </button>
       </nav>
 
@@ -1802,6 +1815,88 @@
               <div class="aid-detail-actions" id="aid-detail-actions"></div>
             </div>
             <div id="aid-detail-body"></div>
+          </div>
+        </section>
+
+        <!-- ==================== EDITORIAL INTEGRITY: ETHICS CHECK (js/ethics.js) ==================== -->
+        <section class="tab-panel" id="panel-ethics-check">
+          <div id="eth-home">
+            <div class="card card-elevated">
+              <form class="eth-form" id="eth-form">
+                <div class="eth-inputs" id="eth-inputs">
+                  <textarea class="form-textarea eth-textarea" id="eth-text" data-i18n-placeholder="ethPastePlaceholder" placeholder="Paste manuscript text (Methods, Ethics, Declarations, Data/Code Availability)..." aria-label="Manuscript text"></textarea>
+                  <label class="eth-drop">
+                    <input type="file" id="eth-file" accept=".pdf,.docx,.tex,.latex,.txt,.md" />
+                    <svg class="eth-drop-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span class="eth-drop-title" data-i18n="ethDropTitle">Drop a manuscript file, or click to browse</span>
+                    <span class="eth-drop-hint" data-i18n="ethDropHint">.pdf · .docx · .tex · .txt</span>
+                  </label>
+                </div>
+
+                <div class="eth-selected-file" id="eth-selected-file" hidden>
+                  <span class="eth-selected-name" id="eth-selected-name"></span>
+                  <button type="button" class="eth-selected-clear" id="eth-selected-clear" aria-label="Remove file">✕</button>
+                </div>
+
+                <div class="eth-form-foot">
+                  <input type="text" class="form-input eth-title-input" id="eth-title-input" data-i18n-placeholder="ethTitlePlaceholder" placeholder="Optional manuscript label / title" maxlength="200" />
+                  <button type="submit" class="btn btn-primary btn-pill" id="eth-submit" data-i18n="ethRunCheck">Run Ethics Pre-Check</button>
+                  <span class="eth-form-msg" id="eth-form-msg" role="status"></span>
+                  <span class="eth-badge-local" data-i18n="ethLocalNote">100% local · no API key required</span>
+                </div>
+              </form>
+
+              <div class="eth-reuse-bar" id="eth-reuse-bar" hidden>
+                <span class="eth-reuse-label" data-i18n="ethReuseLabel">Or reuse from AI Detection:</span>
+                <select class="inline-select eth-reuse-select" id="eth-reuse-select" aria-label="Reuse uploaded AI Detection manuscript"></select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-eth-reuse" data-i18n="ethReuseBtn">Check Selected</button>
+              </div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="ethHistoryTitle">Recent Ethics Pre-Checks</h2>
+                  <p class="card-desc" data-i18n="ethHistoryDesc">Click any row to review extracted quotes, override statuses, or copy an author revision request.</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="eth-history-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="ethThManuscript">Manuscript</th>
+                      <th data-i18n="ethThSource">Source</th>
+                      <th data-i18n="ethThSummary">Checklist</th>
+                      <th data-i18n="ethThReadiness">Status</th>
+                      <th data-i18n="ethThChecked">Checked</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="eth-report" hidden>
+            <div class="eth-report-top">
+              <button type="button" class="btn btn-secondary btn-sm btn-pill" id="eth-back" data-i18n="ethBack">← Back</button>
+              <div class="eth-report-actions">
+                <span class="eth-toast" id="eth-report-toast" role="status"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="eth-copy-en" data-i18n="ethCopyEn">Copy Request (EN)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="eth-copy-zh" data-i18n="ethCopyZh">Copy Request (ZH)</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="eth-export-csv" data-i18n="ethExportCsv">Export CSV</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="eth-delete" data-i18n="ethDelete">Delete</button>
+              </div>
+            </div>
+
+            <div class="card card-elevated eth-report-head-card" id="eth-report-head"></div>
+            <div class="eth-warning-banner" id="eth-report-warnings" hidden></div>
+            <div class="kpi-grid kpi-grid-4" id="eth-kpis"></div>
+            <div id="eth-checklist-body"></div>
           </div>
         </section>
       </main>
