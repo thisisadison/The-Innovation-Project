@@ -12,7 +12,7 @@ from typing import Any
 from backend.config import get_settings
 from backend.services.citations.repository import get_citation_cache_stats, get_latest_sync_run
 from backend.services.citations.sync import is_sync_running
-from backend.services.publications.analytics import DashboardFilter, _build_where, _pct
+from backend.services.publications.analytics import DashboardFilter, _build_where, _parse_ym_int, _pct
 
 CITABLE_MACROS = {"Original Research", "Review & Synthesis"}
 
@@ -643,9 +643,27 @@ def get_citation_spikes(
             "items": [],
         }
 
-    # Filter strictly by journal scope + optional paper age + search/category/intl
+    # Filter by journal scope, published date range (consistent with other Impact & Reach tabs),
+    # optional pub_age (backward compat), macro_category, search/category/intl
     clauses: list[str] = ["COALESCE(pc.matched, 0) = 1", f"w.{col} > 0"]
     params: list[Any] = []
+    ym_from = _parse_ym_int(f.month_from)
+    ym_to = _parse_ym_int(f.month_to)
+    if ym_from is not None:
+        clauses.append("(p.issue_year * 100 + COALESCE(p.issue_month, 1)) >= ?")
+        params.append(ym_from)
+    elif f.year_from is not None:
+        clauses.append("p.issue_year >= ?")
+        params.append(f.year_from)
+    if ym_to is not None:
+        clauses.append("(p.issue_year * 100 + COALESCE(p.issue_month, 12)) <= ?")
+        params.append(ym_to)
+    elif f.year_to is not None:
+        clauses.append("p.issue_year <= ?")
+        params.append(f.year_to)
+    if f.macro_category:
+        clauses.append("p.macro_category = ?")
+        params.append(f.macro_category)
     cutoff_iso: str | None = None
     if age_key in age_days_map:
         raw_end = meta["period_end"]

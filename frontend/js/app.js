@@ -898,14 +898,22 @@
     $$(".nav-item[data-pillar]").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchPillar(btn.dataset.pillar);
-        $("#sidebar").classList.remove("open");
+        if (!btn.hasAttribute("aria-controls")) $("#sidebar").classList.remove("open");
       });
     });
 
-    // Horizontal sub-tabs inside each pillar
+    // Horizontal sub-tabs inside each pillar (shown on top only while the sidebar is collapsed to icons)
     $$(".subtab-pill-btn[data-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchView(btn.dataset.subtab);
+      });
+    });
+
+    // The same sub-tabs listed under their page in the sidebar
+    $$(".nav-subitem[data-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchView(btn.dataset.subtab);
+        $("#sidebar").classList.remove("open");
       });
     });
 
@@ -1242,15 +1250,6 @@
         loadCitTopPapers();
       });
     });
-    $$("#cit-spike-age-toggle .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $$("#cit-spike-age-toggle .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.citPaperState.pubAge = btn.dataset.age || "all";
-        state.citPaperState.page = 1;
-        loadCitTopPapers();
-      });
-    });
 
     let citPaperSearchTimer = null;
     $("#cit-paper-search").addEventListener("input", (e) => {
@@ -1362,6 +1361,14 @@
     $("#catalog-hygiene-view").hidden = mode !== "hygiene";
   }
 
+  // Catalog data-quality count: on the top sub-tab and on the sidebar item
+  function setDqCount(n) {
+    $("#subtab-dq-pill").textContent = n;
+    $$("[data-dq-count]").forEach((el) => {
+      el.textContent = n;
+    });
+  }
+
   function switchPillar(pillar) {
     state.activePillar = pillar;
     const defaults = {
@@ -1390,6 +1397,16 @@
     const isAid = view === "ai-detection" || view === "ethics-check"; // Editorial Integrity: no catalog filters or citation sync widgets
 
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
+    $$(".nav-item[aria-controls]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.pillar === pillar)));
+    $$(".nav-sub").forEach((el) => {
+      el.hidden = el.id !== `nav-sub-${pillar}`;
+    });
+    $$(".nav-subitem[data-subtab]").forEach((b) => {
+      const on = b.dataset.subtab === view;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
     $("#subtabs-innovation").hidden = pillar !== "innovation";
     $("#subtabs-citations").hidden = pillar !== "citations";
     $("#subtabs-trends").hidden = pillar !== "trends";
@@ -1433,7 +1450,7 @@
     const dateGroupEl = $("#flt-date-range-group");
     const plannedGroupEl = $("#flt-planned-group");
     if (prefixEl) prefixEl.hidden = !isCitPillar;
-    if (dateGroupEl) dateGroupEl.hidden = isCitSpikes;
+    if (dateGroupEl) dateGroupEl.hidden = false;
     if (plannedGroupEl) plannedGroupEl.hidden = hidePlanned;
   }
 
@@ -2165,7 +2182,7 @@
         <div>${esc(t("sidebarMeta", live.journals, live.collections))}</div>
         ${imp ? `<div>${esc(t("sidebarCollecting", imp.collecting_date || "N/A"))}</div>` : ""}
       `;
-      $("#subtab-dq-pill").textContent = imp ? imp.quality_issue_count : 0;
+      setDqCount(imp ? imp.quality_issue_count : 0);
       $("#hygiene-count-inline").textContent = imp ? imp.quality_issue_count : 0;
     } else if (imp) {
       $("#sidebar-dataset-meta").innerHTML = `
@@ -2173,11 +2190,11 @@
         <div>${esc(t("sidebarMeta", imp.journal_count, imp.collection_count))}</div>
         <div>${esc(t("sidebarCollecting", imp.collecting_date || "N/A"))}</div>
       `;
-      $("#subtab-dq-pill").textContent = imp.quality_issue_count;
+      setDqCount(imp.quality_issue_count);
       $("#hygiene-count-inline").textContent = imp.quality_issue_count;
     } else {
       $("#sidebar-dataset-meta").innerHTML = `<strong>${esc(t("sidebarNoWorkbook"))}</strong><div>${esc(t("sidebarUploadHint"))}</div>`;
-      $("#subtab-dq-pill").textContent = "0";
+      setDqCount("0");
       $("#hygiene-count-inline").textContent = "0";
     }
   }
@@ -2291,7 +2308,7 @@
     state.categoryData = cat;
 
     const k = ov.kpis;
-    $("#subtab-dq-pill").textContent = k.quality_issues_total;
+    setDqCount(k.quality_issues_total);
     $("#hygiene-count-inline").textContent = k.quality_issues_total;
 
     const yoyBadge =
@@ -3302,7 +3319,7 @@
       state.qualityData = await apiGet("/api/dashboard/quality");
     }
     const data = state.qualityData;
-    $("#subtab-dq-pill").textContent = data.total;
+    setDqCount(data.total);
     $("#hygiene-count-inline").textContent = data.total;
 
     $("#quality-kpis").innerHTML = `
@@ -3957,16 +3974,9 @@
     const isSpikes = mode === "spikes";
     syncGlobalFilterBarMode();
 
-    let p;
+    const p = buildFilterParams();
     if (isSpikes) {
-      // Spikes ignore the publication-date range; only the journal scope applies (same journal list as every other view)
-      p = new URLSearchParams();
-      const journals = buildFilterParams().get("journals");
-      if (journals) p.set("journals", journals);
       p.set("window", state.citPaperState.window || "14d");
-      p.set("pub_age", state.citPaperState.pubAge || "all");
-    } else {
-      p = buildFilterParams();
     }
     if (state.citPaperState.q) p.set("q", state.citPaperState.q);
     if (state.citPaperState.category) p.set("category", state.citPaperState.category);
@@ -3982,8 +3992,6 @@
     const days = period.days || (state.citPaperState.window === "7d" ? 7 : 14);
 
     $("#cit-spike-window-toggle").hidden = !isSpikes;
-    const ageToggleEl = $("#cit-spike-age-toggle");
-    if (ageToggleEl) ageToggleEl.hidden = !isSpikes;
     const bannerEl = $("#cit-spikes-banner");
     if (isCitingLive) {
       const sum = data.summary || {};

@@ -43,9 +43,9 @@ def _seed_spikes_db(db_path: Path) -> None:
                     journal_id, journal_name, journal_code, sheet_row, volume, issue,
                     issue_date, issue_year, issue_month, is_planned,
                     title_raw, title, category, macro_category, doi, doi_url, wechat_status
-                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, ?, ?, 1, ?, ?, ?, 'Article', 'Original Research', ?, ?, 'promoted')
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 7, 1, ?, ?, ?, ?, ?, ?, 'Article', 'Original Research', ?, ?, 'promoted')
                 """,
-                (jid, idx, idate, int(idate[:4]), planned, f"Paper {idx}", f"Paper {idx}", doi, f"https://doi.org/{doi}"),
+                (jid, idx, idate, int(idate[:4]), int(idate[5:7]), planned, f"Paper {idx}", f"Paper {idx}", doi, f"https://doi.org/{doi}"),
             )
             conn.execute(
                 "INSERT INTO publication_citations (doi, cited_by_count, matched, authors_json) VALUES (?, ?, 1, ?)",
@@ -89,6 +89,12 @@ def test_citation_spikes_pub_age_filter(tmp_path: Path) -> None:
         assert r_12m.status_code == 200
         dois_12m = {it["doi"] for it in r_12m.json()["items"]}
         assert dois_12m == {"10.1016/j.xinn.2026.3", "10.1016/j.xinn.2026.4"}
+
+        # Standard top-bar Published month range filter
+        r_range = client.get("/api/citations/spikes", params={"window": "14d", "month_from": "2025-06", "month_to": "2026-06"})
+        assert r_range.status_code == 200
+        dois_range = {it["doi"] for it in r_range.json()["items"]}
+        assert dois_range == {"10.1016/j.xinn.2025.2", "10.1016/j.xinn.2026.3"}
 
         r_6m = client.get("/api/citations/spikes", params={"window": "14d", "pub_age": "6m"})
         assert r_6m.status_code == 200

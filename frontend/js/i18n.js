@@ -503,7 +503,7 @@
       citSpikesShowing: (shown, total, newCites, span) => `Showing ${shown} of ${total} cited papers (+${newCites} citations during ${span})`,
       citVelocityShowing: (shown, total, yr) => `Showing ${shown} of ${total} papers ranked by ${yr} monthly citation pace`,
       spikesBannerCiting: (start, end, days, movers, gained) =>
-        `Verified OpenAlex citing papers published ${start} → ${end} (${days}d across all Innovation cohort years) · ${movers} Innovation papers cited +${gained} times`,
+        `Verified OpenAlex citing papers published ${start} → ${end} (${days}d for selected Published range) · ${movers} Innovation papers cited +${gained} times`,
       spikesBannerUninitialized: "Recent citing-works data has not been synced yet — click Refresh Live Data to pull verified 7-day & 14-day citations from OpenAlex.",
       spikesBannerDelta: (base, latest, days, movers, gained, miles) =>
         `Comparing exact snapshots: ${base} → ${latest} (${days}d) · ${movers} papers gained +${gained} citations · ${miles} milestone crossings (Auto-sync every 24h)`,
@@ -1379,7 +1379,7 @@
       citSpikesShowing: (shown, total, newCites, span) => `当前显示 ${shown} 篇，共 ${total} 篇被引用文献（${span} 内新增 +${newCites} 次）`,
       citVelocityShowing: (shown, total, yr) => `当前显示 ${shown} 篇，共 ${total} 篇文献（按 ${yr} 年月均被引速率排序）`,
       spikesBannerCiting: (start, end, days, movers, gained) =>
-        `OpenAlex 核验 ${start} → ${end} 新发表的施引文献（${days} 天 · 覆盖全部刊期文献）· ${movers} 篇本刊论文共获 +${gained} 次被引`,
+        `OpenAlex 核验 ${start} → ${end} 新发表的施引文献（${days} 天 · 所选发表刊期范围）· ${movers} 篇本刊论文共获 +${gained} 次被引`,
       spikesBannerUninitialized: "尚未同步近 7/14 天施引数据 — 请点击“刷新实时数据”从 OpenAlex 拉取近 7 天及 14 天真实被引。",
       spikesBannerDelta: (base, latest, days, movers, gained, miles) =>
         `快照精确对比：${base} → ${latest}（${days} 天）· ${movers} 篇论文合计新增 +${gained} 次被引 · ${miles} 篇突破新里程碑（每 24 小时自动记录）`,

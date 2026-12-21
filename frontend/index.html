@@ -49,7 +49,7 @@
       <nav class="nav-group">
         <div class="nav-label" data-i18n="navSectionMain">THE INNOVATION</div>
 
-        <button class="nav-item active" data-pillar="innovation">
+        <button class="nav-item active" aria-expanded="true" aria-controls="nav-sub-innovation" data-pillar="innovation">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
@@ -59,9 +59,16 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarInnovation">Portfolio</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-innovation">
+          <button class="nav-subitem active" aria-current="page" data-subtab="overview" data-i18n="subtabOverview">Overview</button>
+          <button class="nav-subitem" data-subtab="journals" data-i18n="subtabJournals">Journals</button>
+          <button class="nav-subitem" data-subtab="collections" data-i18n="subtabCollections">Themes &amp; Collections</button>
+          <button class="nav-subitem" data-subtab="catalog"><span data-i18n="subtabCatalog">Catalog</span><span class="nav-sub-count" data-dq-count>—</span></button>
+        </div>
 
-        <button class="nav-item" data-pillar="citations">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-citations" data-pillar="citations">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
@@ -69,7 +76,14 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarCitations">Impact &amp; Reach</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-citations" hidden>
+          <button class="nav-subitem" data-subtab="cit-overview" data-i18n="subtabCitOverview">Scorecard</button>
+          <button class="nav-subitem" data-subtab="cit-drivers" data-i18n="subtabCitDrivers">Impact Drivers</button>
+          <button class="nav-subitem" data-subtab="cit-papers" data-i18n="subtabCitPapers">Top Cited</button>
+          <button class="nav-subitem" data-subtab="cit-geography" data-i18n="subtabCitGeography">Global Reach</button>
+        </div>
 
         <button class="nav-item" data-pillar="weekly-brief">
           <span class="nav-svg" aria-hidden="true">
@@ -87,7 +101,7 @@
       <nav class="nav-group">
         <div class="nav-label" data-i18n="navSectionTrends">TRENDS</div>
 
-        <button class="nav-item" data-pillar="trends">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-trends" data-pillar="trends">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
@@ -95,9 +109,16 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarTrends">Research Topics</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-trends" hidden>
+          <button class="nav-subitem" data-subtab="trend-preprints" data-i18n="subtabTrendPreprints">Preprints</button>
+          <button class="nav-subitem" data-subtab="trend-global" data-i18n="subtabTrendGlobal">Global Science</button>
+          <button class="nav-subitem" data-subtab="trend-cns" data-i18n="subtabTrendCns">Cell / Nature / Science</button>
+          <button class="nav-subitem" data-subtab="trend-internal" data-i18n="subtabTrendInternal">The Innovation</button>
+        </div>
 
-        <button class="nav-item" data-pillar="promotion">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-promotion" data-pillar="promotion">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M22 2L11 13"></path>
@@ -105,7 +126,13 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-promotion" hidden>
+          <button class="nav-subitem" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Radar &amp; Platforms</button>
+          <button class="nav-subitem" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
+          <button class="nav-subitem" data-subtab="promo-x" data-i18n="subtabPromoX">X (Twitter)</button>
+        </div>
       </nav>
 
       <nav class="nav-group">

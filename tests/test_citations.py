@@ -388,7 +388,7 @@ def test_geography_multi_metric_union_preserves_volume_leaders(tmp_path: Path) -
 
 
 def test_citation_spikes_citing_works_windows_and_filter_isolation(tmp_path: Path) -> None:
-    """Citation Spikes uses verified 7d/14d citing works and ignores publication date filters."""
+    """Citation Spikes uses verified 7d/14d citing works and follows the Published range and journal scope."""
     db_path = tmp_path / "spikes_citing.db"
     _seed_sample_db(db_path)
 
@@ -475,9 +475,13 @@ def test_citation_spikes_citing_works_windows_and_filter_isolation(tmp_path: Pat
     ]
     assert s7["items"][0]["cites_in_window"] == 7
 
-    # Publication-date filters must NOT exclude older 2023 papers in Spikes, while journal scope MUST filter
-    date_ignored = client.get("/api/citations/spikes?month_from=2026-01&month_to=2026-12").json()
-    assert date_ignored["total"] == 2
+    # The top-bar Published range applies to Spikes, like the other Impact & Reach tabs, and so does journal scope
+    range_2026 = client.get("/api/citations/spikes?month_from=2026-01&month_to=2026-12").json()
+    assert range_2026["total"] == 1
+    assert range_2026["items"][0]["doi"] == "10.59717/j.xinn-life.2026.100020"
+    range_2023 = client.get("/api/citations/spikes?month_from=2023-01&month_to=2023-12").json()
+    assert range_2023["total"] == 1
+    assert range_2023["items"][0]["doi"] == "10.1016/j.xinn.2023.100001"
     scoped = client.get("/api/citations/spikes?journals=TIL").json()
     assert scoped["total"] == 1
     assert scoped["items"][0]["journal_code"] == "TIL"
