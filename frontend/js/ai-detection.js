@@ -98,7 +98,7 @@
       aidVPartsLikely: { written: "Parts likely AI-written", polished: "Parts likely AI-polished", any: "Parts likely AI" },
       aidVPossible: { written: "Possibly AI-written", polished: "Possibly AI-polished", any: "Possibly AI" },
       aidVLikely: { written: "Likely AI-written", polished: "Likely AI-polished", any: "Likely AI" },
-      aidVNone: "Not enough text to judge",
+      aidVNone: "Not enough English text to judge",
       aidLabelHuman: "Likely human",
       aidLabelPossible: "Possibly AI",
       aidLabelAiWritten: "Likely AI-written",
@@ -235,7 +235,7 @@
       aidVPartsLikely: { written: "部分内容很可能由 AI 撰写", polished: "部分内容很可能经 AI 润色", any: "部分内容很可能为 AI 文本" },
       aidVPossible: { written: "可能由 AI 撰写", polished: "可能经 AI 润色", any: "可能为 AI 文本" },
       aidVLikely: { written: "很可能由 AI 撰写", polished: "很可能经 AI 润色", any: "很可能为 AI 文本" },
-      aidVNone: "文本不足，无法判断",
+      aidVNone: "英文文本不足，无法判断",
       aidLabelHuman: "很可能为人工",
       aidLabelPossible: "可能为 AI",
       aidLabelAiWritten: "很可能由 AI 撰写",
@@ -339,6 +339,8 @@
     bulkBusy: false,
   };
 
+  const MIN_SCORED_WORDS = 50; // shorter passages are never scored
+  const unscoredText = (s) => t(!UNSCORED_TYPES.has(s.section_type) && s.word_count < MIN_SCORED_WORDS ? "aidTooShort" : "aidNotScored");
   const sectionName = (s) => t(SECTION_KEYS[s.section_type] || "secBody");
   const labelOf = (c) => c.label || BAND_LABEL[c.band]; // results from before labels existed have only a band
   const labelText = (c) => (labelOf(c) ? t(LABEL_KEYS[labelOf(c)]) : t("aidNotScored"));
@@ -371,11 +373,13 @@
     st.timer = null;
   }
 
+  // While another tab is open it waits instead of fetching, so the page catches up when the editor comes back.
   function schedule(fn, ms) {
     stopTimer();
     st.timer = setTimeout(() => {
       st.timer = null;
       if (isActive()) fn();
+      else schedule(fn, ms);
     }, ms);
   }
 
@@ -825,7 +829,7 @@
             .map((s) => {
               const unscored = UNSCORED_TYPES.has(s.section_type);
               const title = `${esc(s.heading || sectionName(s))}
-                ${s.scored ? "" : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(unscored ? t("aidNotScored") : t("aidTooShort"))}</span>`}`;
+                ${s.scored ? "" : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(unscoredText(s))}</span>`}`;
               const warns = (s.warnings || []).map((w) => `<div class="aid-sec-warn">${esc(dyn(w))}</div>`).join("");
               // Front and back matter are never scored: folded away so the scored text comes first.
               if (unscored) {
@@ -849,7 +853,7 @@
           .map(
             (s) => `<button type="button" class="aid-cell band-${s.band || "none"}" data-target="aid-sec-${s.id}">
               <span class="aid-cell-name">${esc(s.heading || sectionName(s))}</span>
-              <span class="aid-cell-score">${s.ai_score ?? "—"} ${s.scored ? bandChip(s, "aid-chip-xs") : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(t("aidTooShort"))}</span>`}</span>
+              <span class="aid-cell-score">${s.ai_score ?? "—"} ${s.scored ? bandChip(s, "aid-chip-xs") : `<span class="aid-chip aid-chip-muted aid-chip-xs">${esc(unscoredText(s))}</span>`}</span>
               <span class="aid-cell-sub">${esc(t("aidWords", fmtNum(s.word_count)))}</span>
             </button>`,
           )
