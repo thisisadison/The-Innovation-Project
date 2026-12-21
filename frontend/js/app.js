@@ -278,8 +278,20 @@
       const isAct = th.dataset.sort === activeKey;
       th.classList.toggle("sort-asc", isAct && activeDir === "asc");
       th.classList.toggle("sort-desc", isAct && activeDir === "desc");
+      th.setAttribute("aria-sort", isAct ? (activeDir === "asc" ? "ascending" : "descending") : "none");
     });
   }
+
+  // Keyboard access: sort headers, clickable rows and insight cards take Tab focus,
+  // and Enter or Space on them does what a click does
+  const KEY_CLICK_SEL = "th[data-sort], tr.clickable[tabindex], .insight-card[data-insight]";
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const el = e.target;
+    if (!(el instanceof Element) || !el.matches(KEY_CLICK_SEL)) return;
+    e.preventDefault();
+    el.click();
+  });
 
   function isDarkTheme() {
     return document.documentElement.dataset.theme === "dark";
@@ -665,6 +677,96 @@
     return params;
   }
 
+  // ---- Motion: sidebar lists slide open and shut, the page header fades in with the page ----
+  const MOTION_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const prefersReducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  function isNavSubOpen(el) {
+    return el.dataset.open ? el.dataset.open === "true" : !el.hidden;
+  }
+
+  // Open or close one sidebar list of sub-tabs; a list already moving turns around from where it is
+  function setNavSubOpen(el, open) {
+    if (!el || isNavSubOpen(el) === open) return;
+    el.dataset.open = String(open);
+    const still = prefersReducedMotion() || !el.animate || $("#app-shell").classList.contains("sidebar-collapsed");
+    const fromHeight = el.hidden ? 0 : el.getBoundingClientRect().height;
+    if (el._navAnim) {
+      el._navAnim.cancel();
+      el._navAnim = null;
+    }
+    if (still) {
+      el.hidden = !open;
+      return;
+    }
+    el.hidden = false;
+    const cs = getComputedStyle(el);
+    const full = { height: `${el.scrollHeight}px`, marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1 };
+    const shut = { height: "0px", marginTop: "0px", marginBottom: "0px", opacity: 0 };
+    const start = { ...(open ? shut : full), height: `${fromHeight}px` };
+    el.style.overflow = "hidden";
+    const anim = el.animate([start, open ? full : shut], { duration: 220, easing: MOTION_EASE });
+    el._navAnim = anim;
+    anim.onfinish = () => {
+      el._navAnim = null;
+      el.style.overflow = "";
+      if (!open) el.hidden = true;
+    };
+  }
+
+  function fadeInEl(el) {
+    if (!el || !el.animate || prefersReducedMotion()) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: MOTION_EASE });
+  }
+
+  // Journal codes inside the current Scope (all journals when Scope is All)
+  function scopeJournalCodes() {
+    const all = state.filterOptions?.journals || [];
+    const scope = state.filters.scope || "ALL";
+    if (scope === "ALL") return all.map((j) => j.short_code);
+    if (scope === "FLAGSHIP") return all.filter((j) => j.is_flagship).map((j) => j.short_code);
+    if (scope === "SISTER") return all.filter((j) => !j.is_flagship).map((j) => j.short_code);
+    return all.some((j) => j.short_code === scope) ? [scope] : [];
+  }
+
+  // Catalog journal dropdown lists only journals inside the Scope; a choice outside it goes back to "All"
+  function fillPubJournalFilter() {
+    const sel = $("#pub-journal-filter");
+    if (!sel || !state.filterOptions) return;
+    const codes = new Set(scopeJournalCodes());
+    if (state.pubState.journal && !codes.has(state.pubState.journal)) state.pubState.journal = "";
+    sel.innerHTML =
+      `<option value="">${esc(t("optAllJournals"))}</option>` +
+      state.filterOptions.journals
+        .filter((j) => codes.has(j.short_code))
+        .map((j) => `<option value="${esc(j.short_code)}">${esc(j.short_code)} — ${esc(j.name.replace("The Innovation ", ""))}</option>`)
+        .join("");
+    sel.value = state.pubState.journal;
+  }
+
+  // Clear the Catalog's own filters (journal, category, collection, WeChat status)
+  function clearCatalogFilters() {
+    Object.assign(state.pubState, { journal: "", category: "", collection: "", wechatStatus: "", page: 1 });
+    ["#pub-journal-filter", "#pub-cat-filter", "#pub-vc-filter", "#pub-wechat-filter"].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.value = "";
+    });
+  }
+
+  // Escape closes only the window on top (pop-ups sit above side panels; a later panel sits above an earlier one)
+  const escapeLayers = [];
+  function closeOnEscape(el, close) {
+    escapeLayers.push({ el, close });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const open = escapeLayers.filter((l) => !l.el.hidden);
+    if (!open.length) return;
+    const z = (el) => Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
+    open.sort((a, b) => z(a.el) - z(b.el) || (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    open[open.length - 1].close();
+  });
+
   async function apiGet(path, params) {
     const qs = params ? `?${params.toString()}` : "";
     const resp = await fetch(`${path}${qs}`, { cache: "no-store" });
@@ -848,6 +950,10 @@
   }
 
   async function init() {
+    $$("th[data-sort]").forEach((th) => {
+      th.tabIndex = 0;
+    });
+
     // Restore theme preference before rendering charts
     const themePref = getThemePref();
     applyTheme(themePref, { rerender: false });
@@ -881,9 +987,7 @@
     $("#settings-drawer").addEventListener("click", (e) => {
       if (e.target === $("#settings-drawer")) closeSettingsDrawer();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("#settings-drawer").hidden) closeSettingsDrawer();
-    });
+    closeOnEscape($("#settings-drawer"), closeSettingsDrawer);
 
     // Theme segmented control inside Settings
     $$("#theme-toggle .seg-btn").forEach((btn) => {
@@ -900,8 +1004,8 @@
         const list = btn.hasAttribute("aria-controls") ? document.getElementById(btn.getAttribute("aria-controls")) : null;
         // Clicking the page you are already on opens or closes its list of sub-tabs, without changing the view
         if (list && state.activePillar === btn.dataset.pillar) {
-          const open = list.hidden;
-          list.hidden = !open;
+          const open = !isNavSubOpen(list);
+          setNavSubOpen(list, open);
           btn.setAttribute("aria-expanded", String(open));
           return;
         }
@@ -933,6 +1037,7 @@
     $("#quick-search-input").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const q = e.target.value.trim();
+        clearCatalogFilters();
         state.pubState.q = q;
         state.pubState.page = 1;
         $("#pub-search").value = q;
@@ -973,6 +1078,7 @@
     $("#flt-journal-scope").addEventListener("change", (e) => {
       state.filters.scope = e.target.value;
       state.internalTopics.field = "";
+      fillPubJournalFilter();
       invalidateAllAndRender();
     });
     $("#flt-include-planned").addEventListener("change", (e) => {
@@ -985,7 +1091,7 @@
       state.filters.monthTo = months.length ? months[months.length - 1] : "";
       state.filters.scope = "ALL";
       state.filters.includePlanned = true;
-      state.pubState.journal = "";
+      clearCatalogFilters();
       state.pubState.q = "";
       state.internalTopics.field = "";
       state.trendPreprintsFilters.field = "";
@@ -995,7 +1101,7 @@
       $("#flt-month-to").value = state.filters.monthTo;
       $("#flt-journal-scope").value = "ALL";
       $("#flt-include-planned").checked = true;
-      $("#pub-journal-filter").value = "";
+      fillPubJournalFilter();
       $("#pub-search").value = "";
       $("#quick-search-input").value = "";
       invalidateAllAndRender();
@@ -1396,6 +1502,7 @@
 
   function switchView(view) {
     const pillar = VIEW_TO_PILLAR[view] || "innovation";
+    const viewChanged = state.activeView !== view;
     state.activePillar = pillar;
     state.activeSubtab[pillar] = view;
     state.activeView = view;
@@ -1406,9 +1513,7 @@
 
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
     $$(".nav-item[aria-controls]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.pillar === pillar)));
-    $$(".nav-sub").forEach((el) => {
-      el.hidden = el.id !== `nav-sub-${pillar}`;
-    });
+    $$(".nav-sub").forEach((el) => setNavSubOpen(el, el.id === `nav-sub-${pillar}`));
     $$(".nav-subitem[data-subtab]").forEach((b) => {
       const on = b.dataset.subtab === view;
       b.classList.toggle("active", on);
@@ -1447,6 +1552,7 @@
 
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${view}`));
     updateHeroHeader();
+    if (viewChanged) fadeInEl($(".hero-banner")); // the header and filters change with the page, not before it
     return renderActiveView();
   }
 
@@ -1540,9 +1646,7 @@
     backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) closeDrawer();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !backdrop.hidden) closeDrawer();
-    });
+    closeOnEscape(backdrop, closeDrawer);
 
     let drawerSearchTimer = null;
     $("#drawer-pub-search").addEventListener("input", (e) => {
@@ -1615,11 +1719,36 @@
     `;
   }
 
+  // After a paper is saved or deleted: reload this journal's totals so the panel's header matches its list
+  async function refreshJournalDrawer() {
+    const cur = state.drawer.journal;
+    if (!cur || $("#journal-drawer").hidden) return;
+    try {
+      const jr = await apiGet("/api/dashboard/journals", buildFilterParams());
+      const fresh = jr.journals.find((j) => j.short_code === cur.short_code);
+      // A journal with no papers left in the range is not in the reply: show zeros, not the old totals
+      state.drawer.journal = fresh || {
+        ...cur,
+        total_publications: 0,
+        issue_count: 0,
+        avg_per_issue: 0,
+        original_research_pct: 0,
+        review_pct: 0,
+        wechat_rate_pct: 0,
+      };
+      renderJournalDrawerHeader(state.drawer.journal);
+    } catch (err) {
+      console.error(err);
+    }
+    loadDrawerPublications();
+  }
+
   async function loadDrawerPublications() {
     const j = state.drawer.journal;
     if (!j) return;
     const p = buildFilterParams();
     p.set("journals", j.short_code);
+    p.set("include_undated", "false"); // match the header's date-range totals
     if (state.drawer.q) p.set("q", state.drawer.q);
     p.set("page", String(state.drawer.page));
     p.set("page_size", String(state.drawer.pageSize));
@@ -1649,7 +1778,7 @@
             <div class="drawer-pub-meta">
               <span>V${r.volume}·I${r.issue}</span>
               <span>·</span>
-              <span>${esc(r.issue_date || "—")}</span>
+              ${r.issue_year == null ? `<span class="tag tag-warning">${esc(t("badgeNoDate"))}</span>` : `<span>${esc(r.issue_date || "—")}</span>`}
               ${r.is_planned ? `<span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}
               <span class="tag">${esc(r.category)}</span>
               <span class="tag tag-${esc(r.wechat_status)}">${esc(wcLabel)}</span>
@@ -1685,9 +1814,7 @@
     backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) close();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !backdrop.hidden) close();
-    });
+    closeOnEscape(backdrop, close);
     $("#btn-refresh-topic-authors").addEventListener("click", () => {
       if (state.topicAuthors.topicId) {
         openTopicAuthorsDrawer({ ...state.topicAuthors, refresh: true });
@@ -2151,13 +2278,7 @@
     ].join("");
     scopeSel.value = currentScope;
 
-    const curPubJ = state.pubState.journal;
-    $("#pub-journal-filter").innerHTML =
-      `<option value="">${esc(t("optAllJournals"))}</option>` +
-      data.journals
-        .map((j) => `<option value="${esc(j.short_code)}">${esc(j.short_code)} — ${esc(j.name.replace("The Innovation ", ""))}</option>`)
-        .join("");
-    $("#pub-journal-filter").value = curPubJ;
+    fillPubJournalFilter();
 
     const curCat = state.pubState.category;
     const catOptionsHtml =
@@ -2319,6 +2440,8 @@
     setDqCount(k.quality_issues_total);
     $("#hygiene-count-inline").textContent = k.quality_issues_total;
 
+    const yp = k.yoy_period;
+    const yoyPeriodText = yp ? t("yoyPeriod", yp.year, yp.prev_year, yp.month_from, yp.month_to) : "";
     const yoyBadge =
       k.yoy_growth_pct !== null
         ? `<span class="kpi-chip ${k.yoy_growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${k.yoy_growth_pct >= 0 ? "↗ +" : "↘ "}${k.yoy_growth_pct}%</span>`
@@ -2331,9 +2454,13 @@
     const sparkWechat = wc.by_year.map((y) => y.recorded_rate_pct || 0);
     const sparkMultiCollection = tr.annual.map((d) => d.multi_collection_pct || 0);
 
+    const undatedNote = $("#overview-undated-note");
+    undatedNote.hidden = !k.undated_count;
+    undatedNote.textContent = k.undated_count ? t("undatedNote", k.undated_count) : "";
+
     const kpiContainer = $("#overview-kpis");
     kpiContainer.innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipTotalPubs"))}">
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipTotalPubs", yoyPeriodText))}">
         <div class="kpi-label"><span>${esc(t("kpiTotalPubs"))}<i class="info-dot">i</i></span>${yoyBadge}</div>
         <div class="kpi-value" data-count-to="${k.total_publications}" data-count-decimals="0">${fmtNum(k.total_publications)}</div>
         <div class="kpi-sub">${esc(t("kpiIssuesSub", fmtNum(k.total_issues), k.avg_articles_per_issue, k.planned_count))}</div>
@@ -2427,23 +2554,24 @@
   function renderEditorialInsights(k, jr, wc, cols) {
     const sisters = jr.journals.filter((j) => !j.is_flagship).sort((a, b) => b.total_publications - a.total_publications);
     const topSister = sisters[0] || jr.journals[0];
+    const topIsFlagship = Boolean(topSister && topSister.is_flagship);
     const topVc = [...(cols?.collections || [])].sort((a, b) => b.count - a.count)[0];
 
     const grid = $("#overview-insights");
     grid.innerHTML = `
-      <article class="insight-card" data-insight="top-sister">
+      <article class="insight-card" role="button" tabindex="0" data-insight="top-sister">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
           </span>
-          <span class="insight-tag">${esc(t("insTopSisterTag"))}</span>
+          <span class="insight-tag">${esc(t(topIsFlagship ? "insFlagshipTag" : "insTopSisterTag"))}</span>
         </div>
         <h3 class="insight-title">${esc(topSister ? t("insTopSisterTitle", topSister.name) : "—")}</h3>
         <p class="insight-desc">${esc(topSister ? t("insTopSisterDesc", fmtNum(topSister.total_publications), topSister.avg_per_issue, fmtPct(topSister.wechat_rate_pct)) : "")}</p>
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="momentum">
+      <article class="insight-card" role="button" tabindex="0" data-insight="momentum">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
@@ -2455,7 +2583,7 @@
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="top-vc">
+      <article class="insight-card" role="button" tabindex="0" data-insight="top-vc">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
@@ -2467,7 +2595,7 @@
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="attention">
+      <article class="insight-card" role="button" tabindex="0" data-insight="attention">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 2L11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
@@ -2506,6 +2634,8 @@
   function renderLeftJournalChart() {
     const data = state.journalData;
     const ch = getChart("chart-journal-left");
+    const trajNote = $("#journal-trajectories-note");
+    if (trajNote) trajNote.hidden = true;
     if (state.leftJournalMode === "ranking") {
       const selEl = $("#journal-metric-select");
       const metric = selEl.value;
@@ -2556,10 +2686,21 @@
       }, true);
     } else {
       const includeFlagship = $("#toggle-include-flagship-lines").checked;
-      const seriesList = data.annual_series
-        .filter((s) => includeFlagship || !s.is_flagship)
-        .filter((s) => s.counts.reduce((acc, v) => acc + v, 0) >= 20);
+      const MIN_PAPERS = 20;
+      const total = (s) => s.counts.reduce((acc, v) => acc + v, 0);
+      const shown = data.annual_series.filter((s) => includeFlagship || !s.is_flagship);
+      const seriesList = shown.filter((s) => total(s) >= MIN_PAPERS);
+      const hidden = shown.filter((s) => total(s) < MIN_PAPERS);
+      if (trajNote) {
+        trajNote.hidden = !hidden.length;
+        trajNote.textContent = hidden.length
+          ? t("trajHiddenNote", hidden.map((s) => `${s.short_code} (${fmtNum(total(s))})`).join(", "), MIN_PAPERS)
+          : "";
+      }
       ch.setOption({
+        title: seriesList.length
+          ? { show: false }
+          : { text: t(includeFlagship ? "trajEmpty" : "trajEmptySister", MIN_PAPERS), left: "center", top: "middle", textStyle: { fontSize: 13, fontWeight: 500, color: "#6C7D99" } },
         tooltip: { trigger: "axis" },
         legend: { type: "scroll", bottom: 0, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("journal_trajectories"),
@@ -2666,13 +2807,14 @@
     const tbody = $("#table-journal-scorecard tbody");
     tbody.innerHTML = rows
       .map((j) => {
-        const yoyHtml =
-          j.yoy_growth_pct === null
+        const yoyHtml = j.yoy_new
+          ? `<span class="kpi-chip chip-blue" title="${esc(t("yoyNewTip"))}">${esc(t("yoyNew"))}</span>`
+          : j.yoy_growth_pct === null
             ? `<span style="color:#94a3b8">—</span>`
             : `<span class="kpi-chip ${j.yoy_growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${j.yoy_growth_pct >= 0 ? "+" : ""}${j.yoy_growth_pct}%</span>`;
 
         return `
-          <tr class="clickable" data-journal-code="${esc(j.short_code)}" title="${esc(t("rowClickInspect", j.name))}">
+          <tr class="clickable" tabindex="0" data-journal-code="${esc(j.short_code)}" title="${esc(t("rowClickInspect", j.name))}">
             <td>
               <span class="journal-badge ${j.is_flagship ? "flagship" : ""}">${esc(j.short_code)}</span>
               <strong>${esc(j.is_flagship ? j.name : j.short_name)}</strong>
@@ -3249,7 +3391,7 @@
   // ==================== VIEW 4: CATALOG (EXPLORER + HYGIENE) ====================
   async function loadPublications() {
     const p = buildFilterParams();
-    if (state.pubState.journal) p.set("journals", state.pubState.journal);
+    if (state.pubState.journal && scopeJournalCodes().includes(state.pubState.journal)) p.set("journals", state.pubState.journal);
     if (state.pubState.q) p.set("q", state.pubState.q);
     if (state.pubState.category) p.set("category", state.pubState.category);
     if (state.pubState.collection) p.set("collection", state.pubState.collection);
@@ -3295,7 +3437,7 @@
             </td>
             <td style="white-space:nowrap">
               <div>V${r.volume}·I${r.issue}</div>
-              <div class="pub-zh">${esc(r.issue_date || "—")}${r.is_planned ? ` <span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}</div>
+              <div class="pub-zh">${r.issue_year == null ? `<span class="tag tag-warning">${esc(t("badgeNoDate"))}</span>` : esc(r.issue_date || "—")}${r.is_planned ? ` <span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}</div>
             </td>
             <td>
               <div class="pub-title">
@@ -3848,7 +3990,7 @@
             : `<span style="color:#94a3b8">—</span>`;
 
         return `
-          <tr class="clickable" data-cit-journal-code="${esc(j.short_code)}">
+          <tr class="clickable" tabindex="0" data-cit-journal-code="${esc(j.short_code)}">
             <td>
               <span class="journal-badge ${j.is_flagship ? "flagship" : ""}">${esc(j.short_code)}</span>
               <strong>${esc(j.is_flagship ? j.name : j.short_name)}</strong>
@@ -4532,9 +4674,7 @@
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !modal.hidden) closeModal();
-    });
+    closeOnEscape(modal, closeModal);
 
     $$("#editor-mode-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => setEditorMode(btn.dataset.mode));
@@ -4648,9 +4788,7 @@
 
         await loadFilterOptions();
         invalidateAllAndRender();
-        if (state.drawer.journal && !$("#journal-drawer").hidden) {
-          loadDrawerPublications();
-        }
+        refreshJournalDrawer();
         closeModal();
       } catch (err) {
         statusEl.hidden = false;
@@ -4679,9 +4817,7 @@
       }
       await loadFilterOptions();
       invalidateAllAndRender();
-      if (state.drawer.journal && !$("#journal-drawer").hidden) {
-        loadDrawerPublications();
-      }
+      refreshJournalDrawer();
       closeModal();
     });
 
@@ -5611,7 +5747,7 @@
         const tLabel = window.I18N.dyn(r.topic_name);
         const showEnSub = isZh && tLabel !== r.topic_name;
         return `
-          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="cns" title="${esc(t("rowClickTopicAuthors", tLabel))}">
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="cns" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
               <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
@@ -5813,7 +5949,7 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="preprints" title="${esc(t("rowClickTopicAuthors", tLabel))}">
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="preprints" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
               <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
@@ -6026,7 +6162,7 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr class="clickable topic-author-row" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="global" title="${esc(t("rowClickTopicAuthors", tLabel))}">
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="global" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
               <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}

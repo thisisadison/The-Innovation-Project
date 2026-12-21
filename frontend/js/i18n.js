@@ -295,6 +295,9 @@
       thWechat: "WeChat",
       emptyPublications: "No publications match your search and filter criteria.",
       badgePlanned: "Planned",
+      badgeNoDate: "No issue date",
+      undatedNote: (n) =>
+        `${n} ${n === 1 ? "paper has" : "papers have"} no issue date and ${n === 1 ? "is" : "are"} left out of these figures. ${n === 1 ? "It is" : "They are"} listed at the top of the Catalog, tagged “No issue date”.`,
       statusPromoted: "Promoted",
       statusPending: "Pending",
       statusNotPromoted: "Not promoted",
@@ -344,7 +347,16 @@
         `Imported ${pubs} publications across ${journals} journals and ${cols} Virtual Collections (${dq} hygiene notes).`,
 
       // Hover tooltips (EN)
-      tipTotalPubs: "Total unique articles parsed from the journal sheets within the selected year and scope filters. YoY compares the latest two years in range.",
+      tipTotalPubs: (period) =>
+        `Total unique articles parsed from the journal sheets within the selected year and scope filters. Growth counts published papers only (planned issues left out)${period ? `: ${period}` : ""}.`,
+      yoyPeriod: (y, py, m0, m1) => {
+        const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        if (m0 === 1 && m1 === 12) return `${y} vs ${py}`;
+        const span = m0 === m1 ? mon[m0 - 1] : `${mon[m0 - 1]}–${mon[m1 - 1]}`;
+        return `${span} ${y} vs ${span} ${py}`;
+      },
+      yoyNew: "New",
+      yoyNewTip: "No papers in the same months of the year before, so there is no % to compare",
       tipActiveJournals: "Count of journals with at least 1 publication in the current filter (1 flagship XINN + up to 14 sister journals).",
       tipOriginalResearch: "Percentage of Original Research papers (Article + Report + Letter) out of total publications.",
       tipWechatCoverage: "Share of papers with a WeChat promotion date out of papers with a recorded WeChat entry in Excel (unrecorded blank cells excluded — matches Promotion → WeChat).",
@@ -850,6 +862,10 @@
       insightsHeading: "Editorial Insights",
       insightsSubheading: "Live highlights curated from your active filter scope",
       insTopSisterTag: "TOP SISTER JOURNAL",
+      insFlagshipTag: "FLAGSHIP JOURNAL",
+      trajHiddenNote: (list, min) => `Not shown (under ${min} papers in this range): ${list}`,
+      trajEmpty: (min) => `No journal has ${min} or more papers in this range`,
+      trajEmptySister: (min) => `No sister journal has ${min} or more papers in this range`,
       insTopSisterTitle: (name) => name,
       insTopSisterDesc: (cnt, avg, pct) => `${cnt} papers (${avg}/issue) · ${pct} WeChat coverage`,
       insMomentumTag: "PORTFOLIO MOMENTUM",
@@ -1171,6 +1187,8 @@
       thWechat: "微信推送",
       emptyPublications: "未找到符合当前搜索与筛选条件的文献。",
       badgePlanned: "计划刊期",
+      badgeNoDate: "缺少刊期日期",
+      undatedNote: (n) => `${n} 篇论文缺少刊期日期，未计入以上数据；已列在目录顶部，并标注“缺少刊期日期”。`,
       statusPromoted: "已推送",
       statusPending: "待推送",
       statusNotPromoted: "未推送",
@@ -1220,7 +1238,15 @@
         `导入成功：共 ${pubs} 篇文献、${journals} 本期刊、${cols} 个虚拟专辑（检出 ${dq} 处格式提示）。`,
 
       // Hover tooltips (简体中文)
-      tipTotalPubs: "当前年份与期刊筛选范围内，各期刊工作表去重后的总发文量；同比（YoY）对比所选范围中最近两年。",
+      tipTotalPubs: (period) =>
+        `当前年份与期刊筛选范围内，各期刊工作表去重后的总发文量；同比仅统计已出版论文（不含计划刊期）${period ? `：${period}` : ""}。`,
+      yoyPeriod: (y, py, m0, m1) => {
+        if (m0 === 1 && m1 === 12) return `${y} 年对比 ${py} 年`;
+        const span = m0 === m1 ? `${m0} 月` : `${m0}–${m1} 月`;
+        return `${y} 年 ${span}对比 ${py} 年同期`;
+      },
+      yoyNew: "新刊",
+      yoyNewTip: "上一年同期无发文，无法计算同比",
       tipActiveJournals: "当前筛选条件下至少有 1 篇发文的期刊数量（1 本主刊 XINN + 最多 14 本子刊）。",
       tipOriginalResearch: "原创研究文献（Article + Report + Letter）占总发文量的比例。",
       tipWechatCoverage: "Excel 总表 WeChat 列已填写推送日期的文献占比（不含尚未登记的空白单元格，与“宣传推广 → 微信推送”口径完全一致）。",
@@ -1725,6 +1751,10 @@
       insightsHeading: "编辑部洞察",
       insightsSubheading: "基于当前筛选范围自动提炼的关键亮点",
       insTopSisterTag: "高产子刊",
+      insFlagshipTag: "旗舰刊",
+      trajHiddenNote: (list, min) => `未显示（本范围内发文少于 ${min} 篇）：${list}`,
+      trajEmpty: (min) => `本范围内没有发文达到 ${min} 篇的期刊`,
+      trajEmptySister: (min) => `本范围内没有发文达到 ${min} 篇的子刊`,
       insTopSisterTitle: (name) => name,
       insTopSisterDesc: (cnt, avg, pct) => `发文 ${cnt} 篇（期均 ${avg} 篇）· 微信推送 ${pct}`,
       insMomentumTag: "子刊群增长引擎",

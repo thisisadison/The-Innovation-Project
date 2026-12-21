@@ -147,6 +147,7 @@ def dashboard_publications(
     wechat_status: str | None = Query(default=None, pattern="^(promoted|pending|not_promoted)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=5, le=100),
+    include_undated: bool = Query(default=True, description="Keep papers with no issue date whatever the date range"),
     db_path: Path = Depends(get_db_path),
 ) -> dict[str, Any]:
     with get_connection(db_path) as conn:
@@ -159,6 +160,7 @@ def dashboard_publications(
             wechat_status=wechat_status,
             page=page,
             page_size=page_size,
+            include_undated=include_undated,
         )
 
 

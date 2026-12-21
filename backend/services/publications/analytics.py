@@ -6,7 +6,7 @@ import json
 import sqlite3
 import statistics
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -36,7 +36,12 @@ def _parse_ym_int(raw: str | None) -> int | None:
     return yr * 100 + mo
 
 
-def _build_where(f: DashboardFilter, alias: str = "p") -> tuple[str, list[Any]]:
+def _build_where(f: DashboardFilter, alias: str = "p", *, include_undated: bool = False) -> tuple[str, list[Any]]:
+    """WHERE clause for the shared filters.
+
+    include_undated keeps papers with no issue date whatever the date range (the catalogue uses it,
+    so those papers can still be found and fixed; charts by date leave them out).
+    """
     clauses: list[str] = []
     params: list[Any] = []
     ym_from = _parse_ym_int(f.month_from)
@@ -53,6 +58,8 @@ def _build_where(f: DashboardFilter, alias: str = "p") -> tuple[str, list[Any]]:
     elif f.year_to is not None:
         clauses.append(f"{alias}.issue_year <= ?")
         params.append(f.year_to)
+    if include_undated and clauses:
+        clauses = [f"({alias}.issue_year IS NULL OR ({' AND '.join(clauses)}))"]
     if f.journals:
         placeholders = ",".join("?" for _ in f.journals)
         clauses.append(f"({alias}.journal_code IN ({placeholders}) OR {alias}.journal_name IN ({placeholders}))")
@@ -82,6 +89,59 @@ def _median_or_none(values: list[int | float]) -> float | None:
     if not values:
         return None
     return round(float(statistics.median(values)), 1)
+
+
+_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _growth_period(rows: list[sqlite3.Row], f: DashboardFilter) -> dict[str, int] | None:
+    """Same-months comparison for year-over-year growth, using published papers only.
+
+    The latest year with published (not planned) papers is compared with the year before, over the
+    months both years cover: from January (or the filter's start month, if it falls in the earlier
+    year) to the latest published month of the latest year. A planned issue next year, or a new year
+    with only one month published, can no longer be compared against a whole year.
+    """
+    published = [r for r in rows if not r["is_planned"] and r["issue_year"] is not None]
+    if not published:
+        return None
+    year = max(r["issue_year"] for r in published)
+    months = [r["issue_month"] for r in published if r["issue_year"] == year and r["issue_month"] is not None]
+    month_to = max(months) if months else 12
+    month_from = 1
+    ym_from = _parse_ym_int(f.month_from)
+    if ym_from is None and f.year_from is not None:
+        ym_from = f.year_from * 100 + 1
+    if ym_from is not None:
+        if ym_from // 100 >= year:
+            return None
+        if ym_from // 100 == year - 1:
+            month_from = ym_from % 100
+    if month_from > month_to:
+        return None
+    return {"year": year, "prev_year": year - 1, "month_from": month_from, "month_to": month_to}
+
+
+def _count_in_period(rows: list[sqlite3.Row], year: int, month_from: int, month_to: int) -> int:
+    """Published papers in `year` between month_from and month_to (a paper with no month counts only for a full year)."""
+    full_year = month_from == 1 and month_to == 12
+    n = 0
+    for r in rows:
+        if r["is_planned"] or r["issue_year"] != year:
+            continue
+        m = r["issue_month"]
+        if (m is None and full_year) or (m is not None and month_from <= m <= month_to):
+            n += 1
+    return n
+
+
+def _growth_label(period: dict[str, int]) -> str:
+    m0, m1 = period["month_from"], period["month_to"]
+    y, py = period["year"], period["prev_year"]
+    if m0 == 1 and m1 == 12:
+        return f"{y} vs {py}"
+    months = _MONTH_ABBR[m0 - 1] if m0 == m1 else f"{_MONTH_ABBR[m0 - 1]}–{_MONTH_ABBR[m1 - 1]}"
+    return f"{months} {y} vs {months} {py}"
 
 
 def get_filter_options(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -196,16 +256,20 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
     wc_recorded = total - wc_blank
     wc_lags = [r["wechat_lag_days"] for r in rows if r["wechat_lag_days"] is not None]
 
-    # YoY growth between latest two years in current filter
+    # Year-over-year growth: published papers only, same months in both years (see _growth_period)
     year_counts = Counter(r["issue_year"] for r in rows if r["issue_year"] is not None)
     sorted_years = sorted(year_counts.keys())
     yoy_growth_pct: float | None = None
     yoy_label: str | None = None
-    if len(sorted_years) >= 2:
-        y_curr, y_prev = sorted_years[-1], sorted_years[-2]
-        if year_counts[y_prev] > 0:
-            yoy_growth_pct = round(((year_counts[y_curr] - year_counts[y_prev]) / year_counts[y_prev]) * 100.0, 1)
-            yoy_label = f"{y_curr} vs {y_prev}"
+    yoy_period = _growth_period(rows, f)
+    if yoy_period:
+        n_curr = _count_in_period(rows, yoy_period["year"], yoy_period["month_from"], yoy_period["month_to"])
+        n_prev = _count_in_period(rows, yoy_period["prev_year"], yoy_period["month_from"], yoy_period["month_to"])
+        if n_prev > 0:
+            yoy_growth_pct = round(((n_curr - n_prev) / n_prev) * 100.0, 1)
+            yoy_label = _growth_label(yoy_period)
+        else:
+            yoy_period = None
 
     # Multi-collection interdisciplinary papers within filtered publication set
     pub_ids = {r["id"] for r in rows}
@@ -215,6 +279,14 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
             "SELECT publication_id, COUNT(DISTINCT collection_id) AS cnt FROM publication_collections WHERE publication_id IS NOT NULL GROUP BY publication_id"
         ).fetchall()
         multi_vc_count = sum(1 for r in vc_links if r["publication_id"] in pub_ids and r["cnt"] >= 2)
+
+    undated_where, undated_params = _build_where(
+        replace(f, month_from=None, month_to=None, year_from=None, year_to=None), "p"
+    )
+    undated_sql = f"{undated_where} AND p.issue_year IS NULL" if undated_where else "WHERE p.issue_year IS NULL"
+    undated_count = conn.execute(
+        f"SELECT COUNT(*) AS cnt FROM publications p {undated_sql}", undated_params
+    ).fetchone()["cnt"]
 
     dq_rows = conn.execute(
         "SELECT severity, COUNT(*) AS cnt FROM data_quality_issues GROUP BY severity"
@@ -277,6 +349,8 @@ def get_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[str, Any]
             "embargo_count": embargo_count,
             "yoy_growth_pct": yoy_growth_pct,
             "yoy_label": yoy_label,
+            "yoy_period": yoy_period,
+            "undated_count": undated_count,
             "year_span": span_label,
             "quality_issues_total": dq_total,
             "quality_errors": dq_summary.get("error", 0),
@@ -292,7 +366,7 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
         f"""
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code,
                j.display_order, j.is_flagship, j.launch_date, j.launch_year,
-               p.volume, p.issue, p.issue_date, p.issue_year, p.is_planned,
+               p.volume, p.issue, p.issue_date, p.issue_year, p.issue_month, p.is_planned,
                p.macro_category, p.category, p.wechat_raw, p.wechat_status, p.wechat_lag_days
         FROM publications p
         JOIN journals j ON j.id = p.journal_id
@@ -317,6 +391,7 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
         if r["issue_year"] is not None:
             all_years.add(r["issue_year"])
     sorted_years = sorted(all_years)
+    growth_period = _growth_period(rows, f)
 
     scorecards: list[dict[str, Any]] = []
     annual_series: list[dict[str, Any]] = []
@@ -349,10 +424,15 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
 
         yr_counts = Counter(r["issue_year"] for r in j_rows if r["issue_year"] is not None)
         yoy_pct: float | None = None
-        if len(sorted_years) >= 2:
-            y_curr, y_prev = sorted_years[-1], sorted_years[-2]
-            if yr_counts.get(y_prev, 0) > 0:
-                yoy_pct = round(((yr_counts.get(y_curr, 0) - yr_counts[y_prev]) / yr_counts[y_prev]) * 100.0, 1)
+        yoy_new = False
+        if growth_period:
+            gp = growth_period
+            n_curr = _count_in_period(j_rows, gp["year"], gp["month_from"], gp["month_to"])
+            n_prev = _count_in_period(j_rows, gp["prev_year"], gp["month_from"], gp["month_to"])
+            if n_prev > 0:
+                yoy_pct = round(((n_curr - n_prev) / n_prev) * 100.0, 1)
+            elif n_curr > 0:
+                yoy_new = True  # no papers in the earlier period: a new journal, not a % change
 
         scorecards.append(
             {
@@ -384,6 +464,7 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
                 "median_wechat_lag": _median_or_none(lags),
                 "multi_vc_pct": _pct(multi_vc, n),
                 "yoy_growth_pct": yoy_pct,
+                "yoy_new": yoy_new,
                 "by_year": {str(y): yr_counts.get(y, 0) for y in sorted_years},
             }
         )
@@ -398,6 +479,7 @@ def get_journal_comparison(conn: sqlite3.Connection, f: DashboardFilter) -> dict
 
     return {
         "years": sorted_years,
+        "growth_period": growth_period,
         "journals": scorecards,
         "annual_series": annual_series,
     }
@@ -930,11 +1012,14 @@ def search_publications(
     wechat_status: str | None = None,
     page: int = 1,
     page_size: int = 25,
+    include_undated: bool = True,
 ) -> dict[str, Any]:
+    """Catalogue search. Papers with no issue date are kept whatever the date range (include_undated),
+    so they can be found and fixed; the journal side panel turns this off to match its date-range totals."""
     clauses: list[str] = []
     params: list[Any] = []
 
-    base_where, base_params = _build_where(f, "p")
+    base_where, base_params = _build_where(f, "p", include_undated=include_undated)
     if base_where:
         clauses.append(base_where.removeprefix("WHERE "))
         params.extend(base_params)
@@ -978,7 +1063,7 @@ def search_publications(
                p.source_citation
         FROM publications p
         {where_sql}
-        ORDER BY COALESCE(p.issue_date, '0000-00-00') DESC, p.journal_id ASC, p.item_number ASC
+        ORDER BY (p.issue_year IS NULL) DESC, COALESCE(p.issue_date, '0000-00-00') DESC, p.journal_id ASC, p.item_number ASC
         LIMIT ? OFFSET ?
         """,
         [*params, page_size, offset],

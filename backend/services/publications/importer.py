@@ -808,6 +808,24 @@ def import_excel_workbook(
                 if earliest_date is None or cur_issue_date < earliest_date:
                     earliest_date = cur_issue_date
 
+            if cur_issue_year is None:
+                quality_issues.append(
+                    {
+                        "severity": "warning",
+                        "issue_type": "missing_issue_date",
+                        "sheet_name": sheet_name,
+                        "sheet_row": r,
+                        "journal_name": sheet_name,
+                        "field_name": "issue_date",
+                        "raw_value": cur_issue_date_raw or "(empty)",
+                        "normalized_value": None,
+                        "message": (
+                            f"No usable issue date for Vol {cur_vol} Issue {cur_issue}: '{title_clean[:60]}' "
+                            "is left out of date ranges and charts until the date is filled in."
+                        ),
+                    }
+                )
+
             sheet_pub_count += 1
             parsed_publications.append(
                 {
