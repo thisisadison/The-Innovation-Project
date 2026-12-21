@@ -209,7 +209,7 @@
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
     trendPreprintsFilters: {
-      window: "30d",
+      window: "14d",
       sortBy: "momentum",
       server: "ALL",
       field: "",
@@ -219,7 +219,7 @@
       data: null,
     },
     trendGlobalFilters: {
-      window: "6m",
+      window: "30d",
       sortBy: "momentum",
       field: "",
       onlyGaps: false,
@@ -238,7 +238,7 @@
       data: null,
     },
     cnsPaperState: {
-      window: "6m",
+      window: "3m",
       q: "",
       journal: "ALL",
       year: "",
@@ -1912,9 +1912,10 @@
     $("#ta-drawer-scope").textContent = t(scopeKey);
     $("#ta-drawer-title").textContent = window.I18N.dyn(ta.topicName || ta.topicId);
     const fetchedLabel = ta.fetchedAt ? formatLocalSyncTime(ta.fetchedAt) : "";
+    const months = ta.lookbackMonths || (ta.scope === "preprints" ? 12 : 24);
     $("#ta-drawer-sub").textContent = ta.cached
-      ? t("taSubCached", fmtNum(ta.worksScanned || 0), fetchedLabel)
-      : t("taSubLive", fmtNum(ta.worksScanned || 0));
+      ? t("taSubCached", fmtNum(ta.worksScanned || 0), fetchedLabel, months)
+      : t("taSubLive", fmtNum(ta.worksScanned || 0), months);
     const oaLink = $("#btn-ta-openalex");
     if (oaLink) {
       const isUrl = ta.topicId && String(ta.topicId).startsWith("http");
@@ -2149,6 +2150,7 @@
       state.topicAuthors.cached = Boolean(data.cached);
       state.topicAuthors.fetchedAt = data.fetched_at || "";
       state.topicAuthors.worksScanned = data.works_scanned || 0;
+      state.topicAuthors.lookbackMonths = data.lookback_months || 0;
 
       renderTopicAuthorsHeader();
       if (toolbar) toolbar.hidden = !state.topicAuthors.authors.length;

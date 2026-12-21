@@ -417,8 +417,8 @@
           <!-- Isolated Filter Bar (Trends -> Preprint Radar) -->
           <div class="filter-pill-bar" id="trend-preprints-filter-bar" hidden>
             <div class="segmented" id="preprint-window-toggle" role="group" aria-label="Preprint Window">
-              <button type="button" class="seg-btn" data-window="14d" data-i18n="segCnsWin14d">Last 14 Days</button>
-              <button type="button" class="seg-btn active" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
+              <button type="button" class="seg-btn active" data-window="14d" data-i18n="segCnsWin14d">Last 14 Days</button>
+              <button type="button" class="seg-btn" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
             </div>
             <span class="filter-divider"></span>
             <div class="segmented" id="preprint-sort-toggle" role="group" aria-label="Preprint Sort">
@@ -451,9 +451,9 @@
           <!-- Isolated Filter Bar (Trends -> Global Science) -->
           <div class="filter-pill-bar" id="trend-global-filter-bar" hidden>
             <div class="segmented" id="cns-global-window-toggle" role="group" aria-label="Global Window">
-              <button type="button" class="seg-btn" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
+              <button type="button" class="seg-btn active" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
               <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
-              <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+              <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
               <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
             </div>
             <span class="filter-divider"></span>
@@ -506,12 +506,13 @@
           <!-- Isolated Filter Bar (Promotion -> X / Twitter) -->
           <div class="filter-pill-bar" id="x-filter-bar" hidden>
             <div class="segmented" id="x-window-toggle" role="group" aria-label="X Date Window">
-              <button type="button" class="seg-btn" data-window="7d" data-i18n="xWin7d">7D</button>
+              <button type="button" class="seg-btn active" data-window="7d" data-i18n="xWin7d">7D</button>
               <button type="button" class="seg-btn" data-window="14d" data-i18n="xWin14d">14D</button>
-              <button type="button" class="seg-btn active" data-window="30d" data-i18n="xWin30d">30D</button>
+              <button type="button" class="seg-btn" data-window="30d" data-i18n="xWin30d">30D</button>
               <button type="button" class="seg-btn" data-window="90d" data-i18n="xWin90d">90D</button>
               <button type="button" class="seg-btn" data-window="all" data-i18n="xWinAll">All</button>
             </div>
+            <span class="kpi-chip chip-amber" id="x-stale-badge" role="status" hidden></span>
             <span class="filter-divider"></span>
             <label class="filter-field">
               <span data-i18n="filterFrom">From</span>
@@ -968,8 +969,8 @@
                     <button type="button" class="seg-btn" data-mode="all_time" data-i18n="segCitAllTime">All-Time Top Cited</button>
                   </div>
                   <div class="segmented" id="cit-spike-window-toggle" role="group" aria-label="Spike Window">
-                    <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                     <button type="button" class="seg-btn" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
+                    <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                   </div>
                 </div>
                 <div class="explorer-meta" id="cit-paper-count-label">—</div>
@@ -1634,8 +1635,8 @@
             <div class="card-header explorer-controls">
               <div class="cns-papers-toolbar">
                 <div class="segmented" id="cns-paper-window-toggle" role="group" aria-label="Recency Window">
-                  <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
-                  <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+                  <button type="button" class="seg-btn active" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
+                  <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
                   <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
                   <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3yShort">Last 3 Years</button>
                 </div>

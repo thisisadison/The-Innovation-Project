@@ -24,6 +24,8 @@
         "Export Content (post-level) and Overview (daily totals) from x.com/i/account_analytics, then upload one or both files here. Overlapping uploads update safely with zero duplicates.",
       xCheckpointNone: "No data uploaded yet — waiting for Content or Overview export",
       xCheckpointAsOf: (asOf, spanStart) => `Data as of ${asOf} · Span: ${spanStart} → ${asOf}`,
+      xStaleBadge: (asOf, days) => `Data ends ${asOf} · ${days} days behind`,
+      xStaleTip: "The 7D / 14D / 30D windows count back from the last day in the uploaded files, not from today. Upload a newer X export to bring them up to date.",
       xCheckpointDetail: (cTxt, oTxt) => [cTxt, oTxt].filter(Boolean).join(" · "),
       xContentMeta: (n, dt) => `Content: ${n} posts (uploaded ${dt})`,
       xOverviewMeta: (n, dt) => `Overview: ${n} days (uploaded ${dt})`,
@@ -110,6 +112,8 @@
         "请从 x.com/i/account_analytics 导出 Content（单帖明细）与 Overview（每日汇总）文件并在此上传；支持重复增量上传，自动去重更新。",
       xCheckpointNone: "暂无数据 — 请上传 X Analytics 的 Content 或 Overview 文件",
       xCheckpointAsOf: (asOf, spanStart) => `数据截至 ${asOf} · 覆盖区间：${spanStart} → ${asOf}`,
+      xStaleBadge: (asOf, days) => `数据截至 ${asOf} · 落后 ${days} 天`,
+      xStaleTip: "7D / 14D / 30D 从上传文件的最后一天往前计算，而非今天。请上传新的 X 导出文件以更新。",
       xCheckpointDetail: (cTxt, oTxt) => [cTxt, oTxt].filter(Boolean).join(" · "),
       xContentMeta: (n, dt) => `单帖明细：${n} 条（上传于 ${dt}）`,
       xOverviewMeta: (n, dt) => `每日汇总：${n} 天（上传于 ${dt}）`,
@@ -181,7 +185,7 @@
   });
 
   const st = {
-    window: "30d",
+    window: "7d",
     dateFrom: "",
     dateTo: "",
     q: "",
@@ -587,6 +591,25 @@
       .join("");
   }
 
+  // Amber warning when the newest uploaded day is more than a week before today
+  const STALE_AFTER_DAYS = 7;
+  function renderStaleBadge(status) {
+    const badge = $("#x-stale-badge");
+    if (!badge) return;
+    const asOf = status && status.has_any ? String(status.data_as_of || "").slice(0, 10) : "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asOf);
+    if (!m) {
+      badge.hidden = true;
+      return;
+    }
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((todayUtc - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86400000);
+    badge.hidden = days <= STALE_AFTER_DAYS;
+    badge.textContent = days > STALE_AFTER_DAYS ? t("xStaleBadge", asOf, days) : "";
+    badge.dataset.tip = t("xStaleTip");
+  }
+
   async function loadDashboard() {
     const params = new URLSearchParams({
       window: st.window,
@@ -604,6 +627,7 @@
 
     const status = data.status || {};
     renderCheckpoint(status);
+    renderStaleBadge(status);
 
     const hasAny = Boolean(status.has_any);
     $("#x-empty-card").hidden = hasAny;

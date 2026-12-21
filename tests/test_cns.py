@@ -653,20 +653,19 @@ def test_balanced_recent_cns_papers_and_30d_spec(tmp_path: Path) -> None:
     init_db(db_path)
 
     with get_connection(db_path) as conn:
-        # 7d fallback when 30d is empty
+        # No 7d fallback any more (7d is not synced): an empty 30d stays empty and stays labelled 30d
         conn.execute(
             """
             INSERT INTO cns_top_papers (
                 time_window, openalex_id, journal_code, journal_name, title,
                 publication_date, publication_year, cited_by_count, field_name
-            ) VALUES ('7d', 'W_7D_SCI', 'SCIENCE', 'Science', 'Fallback Science Paper',
+            ) VALUES ('7d', 'W_7D_SCI', 'SCIENCE', 'Science', 'Old 7d Science Paper',
                       '2026-12-10', 2026, 1, 'Materials Science')
             """
         )
         fb = get_balanced_recent_cns_papers(conn, window="30d", per_journal=4, limit=12)
-        assert fb["window"] == "7d"
-        assert len(fb["items"]) == 1
-        assert fb["items"][0]["title"] == "Fallback Science Paper"
+        assert fb["window"] == "30d"
+        assert fb["items"] == []
 
         # Populate 6 papers per journal in 30d
         rows = []
@@ -765,3 +764,37 @@ def test_cns_single_journal_filter_and_no_unrelated_trend_fallback(tmp_path: Pat
 
 
 
+
+
+def test_sync_no_longer_builds_unused_7d_windows() -> None:
+    """Global topics and CNS papers have no 7d window: nothing shows it, and a week of CNS papers has no Cell."""
+    from datetime import date
+
+    from backend.services.cns.sync import _build_global_topic_window_specs, _build_paper_window_specs
+
+    ref = date(2026, 12, 21)
+    assert set(_build_global_topic_window_specs(ref)) == {"30d", "3m", "6m", "12m"}
+    assert set(_build_paper_window_specs(ref)) == {"30d", "3m", "6m", "12m", "3y"}
+
+
+def test_topic_authors_reports_lookback_months(tmp_path: Path) -> None:
+    """The Author Finder reply says how far back it looked: 12 months for preprints, 24 for Global and CNS."""
+    from backend.services.cns.authors import get_topic_authors
+
+    db_path = tmp_path / "authors.db"
+    init_db(db_path)
+    payload = json.dumps({"works_scanned": 50, "authors": []})
+    with get_connection(db_path) as conn:
+        for scope in ("preprints", "global", "cns"):
+            conn.execute(
+                """
+                INSERT INTO topic_author_cache (scope, topic_id, topic_name, field_name, payload_json, fetched_at)
+                VALUES (?, 'https://openalex.org/T10001', 'Test Topic', 'Physics', ?, datetime('now'))
+                """,
+                (scope, payload),
+            )
+        months = {
+            scope: get_topic_authors(conn, topic_id="T10001", scope=scope)["lookback_months"]
+            for scope in ("preprints", "global", "cns")
+        }
+    assert months == {"preprints": 12, "global": 24, "cns": 24}

@@ -526,11 +526,6 @@ def get_balanced_recent_cns_papers(
     ).fetchall()
     effective_win = preferred
     all_rows = rows_30
-    if not all_rows and preferred == "30d":
-        effective_win = "7d"
-        all_rows = conn.execute(
-            "SELECT * FROM cns_top_papers WHERE time_window = '7d' ORDER BY publication_date DESC, openalex_id ASC"
-        ).fetchall()
 
     selected: list[sqlite3.Row] = []
     selected_ids: set[str] = set()

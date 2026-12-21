@@ -16,6 +16,8 @@ CNS_SOURCE_IDS = "S110447773|S137773608|S3880285"
 PREPRINT_SOURCE_IDS = "S4306400194|S4306402567|S3005729997|S4393918830"
 TOPIC_ID_RE = re.compile(r"(T\d+)$", re.IGNORECASE)
 CACHE_DAYS = 7
+# How far back the Author Finder looks for papers on a topic, by scope
+LOOKBACK_DAYS = {"preprints": 365, "global": 730, "cns": 730}
 
 
 def _normalize_topic_short_id(raw: str) -> str:
@@ -98,20 +100,18 @@ def _fetch_authors_from_openalex(
     email: str | None = None,
 ) -> dict[str, Any]:
     today = datetime.now(timezone.utc).date()
+    since = (today - timedelta(days=LOOKBACK_DAYS.get(scope, 730))).isoformat()
     if scope == "cns":
-        since = (today - timedelta(days=730)).isoformat()
         filter_expr = (
             f"primary_topic.id:{short_id},primary_location.source.id:{CNS_SOURCE_IDS},"
             f"{PEER_REVIEWED_FILTER},from_publication_date:{since}"
         )
     elif scope == "preprints":
-        since = (today - timedelta(days=365)).isoformat()
         filter_expr = (
             f"primary_topic.id:{short_id},primary_location.source.id:{PREPRINT_SOURCE_IDS},"
             f"from_publication_date:{since}"
         )
     else:
-        since = (today - timedelta(days=730)).isoformat()
         filter_expr = (
             f"primary_topic.id:{short_id},primary_location.source.is_core:true,"
             f"{PEER_REVIEWED_FILTER},from_publication_date:{since}"
@@ -326,6 +326,8 @@ def get_topic_authors(
         "cached": cached,
         "fetched_at": fetched_at,
         "works_scanned": int(raw_payload.get("works_scanned") or 0),
+        # Papers ranked: the most-cited papers on the topic published in the last N months
+        "lookback_months": LOOKBACK_DAYS.get(norm_scope, 730) * 12 // 365,
         "summary": {
             "total_authors": len(enriched_authors),
             "new_targets": new_targets,
