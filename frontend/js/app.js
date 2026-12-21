@@ -1822,12 +1822,16 @@
 
   async function loadFilterOptions() {
     const data = await apiGet("/api/dashboard/filters");
+    const before = state.filterOptions?.months || [];
     state.filterOptions = data;
 
+    // An end of the range that covered the whole catalogue keeps doing so when papers are added, imported or deleted;
+    // otherwise a paper outside the old range stays hidden. A range the user narrowed is left alone.
     const months = data.months || [];
     if (months.length) {
-      if (!state.filters.monthFrom) state.filters.monthFrom = months[0];
-      if (!state.filters.monthTo) state.filters.monthTo = months[months.length - 1];
+      const { monthFrom, monthTo } = state.filters;
+      if (!monthFrom || monthFrom === before[0]) state.filters.monthFrom = months[0];
+      if (!monthTo || monthTo === before[before.length - 1]) state.filters.monthTo = months[months.length - 1];
     }
     renderMonthSelects();
 
