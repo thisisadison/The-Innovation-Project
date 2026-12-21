@@ -3,6 +3,7 @@
     .venv-train/Scripts/python scripts/ai_detection/eval_arxiv_papers.py download   # ~200 PDFs, one request per 3 s
     .venv-train/Scripts/python scripts/ai_detection/eval_arxiv_papers.py score      # both models, resumable (AI_DEVICE=cuda)
     .venv/Scripts/python scripts/ai_detection/eval_arxiv_papers.py report
+    # a second set of papers, none of them in the first: add  --dir data/ai_detection/arxiv_papers_v3 --scale 1.5 --seed 97
 
 Papers are drawn from random weeks of 2016-2021, by primary category. Excluded: papers in the v2 training set, papers
 revised after 2022-05, withdrawn papers, and PDFs under 3 or over 60 pages. Each PDF goes through analyze_document as an
@@ -45,7 +46,7 @@ VERSIONS = {"v1": ("ai-detector-sci-v1-modernbert", "pmc-20261215"),
             "v2": ("ai-detector-sci-v2-modernbert", "pmc-20261216")}
 
 
-def download() -> None:
+def download(scale: float = 1.0, seed: int = 41) -> None:
     import xml.etree.ElementTree as ET
 
     import pymupdf
@@ -77,9 +78,12 @@ def download() -> None:
     (DIR / "pdf").mkdir(parents=True, exist_ok=True)
     have = [json.loads(x) for x in META.read_text(encoding="utf-8").split("\n") if x] if META.exists() else []
     seen = {r["id"] for r in have}
-    rng = random.Random(41 + len(have))
+    for other in AI.glob("arxiv_papers*/papers.jsonl"):  # never the same paper in two sets
+        seen |= {json.loads(x)["id"] for x in other.read_text(encoding="utf-8").split("\n") if x}
+    rng = random.Random(seed + len(have))
     with META.open("a", encoding="utf-8") as fh:
         for field, (quota, query, primary) in QUOTA.items():
+            quota = round(quota * scale)
             n = sum(r["field"] == field for r in have)
             for _ in range(60):  # random weeks
                 if n >= quota:
@@ -179,9 +183,18 @@ def report() -> None:
 
 
 def main() -> None:
+    global DIR, META
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=("download", "score", "report"))
-    {"download": download, "score": score, "report": report}[ap.parse_args().mode]()
+    ap.add_argument("--dir", type=Path, default=DIR, help="Folder of this set of papers")
+    ap.add_argument("--scale", type=float, default=1.0, help="download: times the usual number of papers")
+    ap.add_argument("--seed", type=int, default=41)
+    args = ap.parse_args()
+    DIR, META = args.dir, args.dir / "papers.jsonl"
+    if args.mode == "download":
+        download(args.scale, args.seed)
+    else:
+        {"score": score, "report": report}[args.mode]()
 
 
 if __name__ == "__main__":

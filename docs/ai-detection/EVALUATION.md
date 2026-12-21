@@ -258,3 +258,41 @@ re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new
    Claude Haiku 5.5, where today's gaps are largest.
 2. **Collect a fresh test set** before judging v3, which also needs its own paper rule: new human papers in all fields, and 30-50 manuscripts of known history.
 3. **Test reading the whole passage** (a higher token limit or shorter passages). This changes scores, so the cut-offs must be set again.
+
+## Detector v3: goals and final test, fixed before training
+
+Written on 21 December 2026, before any v3 training run and before anything in the final test was scored by any detector.
+
+**Aim:** catch more Claude and OpenAI text at the same rate of false flags. v3 is trained again from the start, in two sizes
+(ModernBERT base and large). The host is now a PC with a graphics card, so the larger one is possible.
+
+**Final test** (`scripts/ai_detection/build_exam_v3.py`), opened once, v2 and v3 on the same texts:
+
+| Part | Size |
+|---|---|
+| AI passages from arXiv papers | about 7,800, of which Claude Sonnet 360, Claude Opus 105, newer OpenAI models about 1,300, Llama 750 |
+| New human biomedical papers | 702 |
+| New human arXiv papers | about 300 |
+| Whole AI-written papers (Scientific_Slop, 390) | for information only: the AI models are not named |
+
+200 of the Sonnet passages were taken out of the training data; v2 never trained on Sonnet. No human arXiv passage of 80 words or more is
+left, so false flags are measured on whole papers. Passages of 50-79 words are reported apart, because earlier tests had none.
+The test sets used so far become development sets, used to choose between versions.
+
+**Pass marks.** "Caught" and "flagged" mean Moderate or higher at each detector's own cut-offs.
+
+| | v2 today, on the older test sets | v3 against v2 on the final test |
+|---|---|---|
+| 1. Claude Sonnet | 73% | at least 5 points more |
+| 2. Newer OpenAI models (GPT-5, GPT-6, o4-mini), pooled | about 89% | at least 2 points more |
+| 3. Llama | 75% | at least 4 points more |
+| 4. Claude Opus | 59% | not worse (goal: 65%) |
+| 5. GPT-5.1; GPT-6 astra; polished by GPT-6 | 83%; 73%; 80% | none of them worse |
+| 6. AI-polished biomedical text (AI_Polish, development set) | 83% | at most 2 points less |
+| 7. All other AI models, pooled | 94% | at most 1 point less |
+| 8. Human biomedical papers flagged | 4.0% | at most 0.5 points more |
+| 9. Human arXiv papers flagged | 0.5% | at most 1 point more |
+
+v3 replaces v2 only if marks 4 to 9 all hold and at least two of marks 1 to 3 are reached. "Not worse" means that the 95% interval of the
+paired difference does not lie wholly below zero. With so few Opus passages only a gain of roughly 10 points could be proven,
+so Opus is a goal. Text polished by DeepSeek and Haiku is reported without a mark, because almost none is left to test on.

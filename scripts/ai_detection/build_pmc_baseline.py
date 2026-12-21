@@ -170,6 +170,7 @@ def main() -> None:
     ap.add_argument("--per-discipline", type=int, default=300, help="Target papers per discipline")
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--out", type=Path, default=PROJECT_ROOT / "data" / "ai_detection" / "datasets" / "pmc_baseline" / "papers.jsonl")
+    ap.add_argument("--exclude", type=Path, nargs="*", default=[], help="papers.jsonl files whose papers must not be taken again")
     args = ap.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
@@ -178,6 +179,8 @@ def main() -> None:
     if args.out.exists():
         for line in args.out.read_text(encoding="utf-8").splitlines():
             done.add(json.loads(line)["pmcid"])
+    for path in args.exclude:
+        done |= {json.loads(line)["pmcid"] for line in path.read_text(encoding="utf-8").splitlines()}
     counts: Counter = Counter()
     for line in (args.out.read_text(encoding="utf-8").splitlines() if args.out.exists() else []):
         counts[json.loads(line)["discipline"]] += 1
