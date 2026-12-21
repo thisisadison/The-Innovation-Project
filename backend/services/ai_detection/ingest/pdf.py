@@ -10,9 +10,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from backend.services.ai_detection.ingest import ExtractedDocument
+from backend.services.ai_detection.ingest import ExtractedDocument, UnreadableFile
 from backend.services.ai_detection.textutils import dehyphenate, normalize_whitespace
 
+LOCKED = "This PDF is password-protected. Save a copy without the password and upload that."
+DAMAGED = "This PDF is damaged and could not be opened. Export it again and upload the new file."
 _EDGE_FRACTION = 0.08  # top/bottom band of the page where running headers/footers live
 
 
@@ -66,7 +68,13 @@ def _extract_pymupdf(path: Path) -> ExtractedDocument:
     warnings: list[str] = []
     pages: list[list[tuple]] = []
     edge_sigs: Counter[str] = Counter()
-    with fitz.open(path) as doc:
+    try:
+        opened = fitz.open(path)
+    except fitz.FileDataError as exc:
+        raise UnreadableFile(DAMAGED) from exc
+    with opened as doc:
+        if doc.needs_pass:
+            raise UnreadableFile(LOCKED)
         page_count = doc.page_count
         for page in doc:
             width, height = page.rect.width, page.rect.height
@@ -140,5 +148,12 @@ def extract_pdf(path: Path) -> ExtractedDocument:
     try:
         _import_pymupdf()
     except ImportError:
-        return _extract_pypdf(path)
+        from pypdf.errors import DependencyError, FileNotDecryptedError, PdfReadError
+
+        try:
+            return _extract_pypdf(path)
+        except (FileNotDecryptedError, DependencyError) as exc:  # DependencyError: no library to decrypt it
+            raise UnreadableFile(LOCKED) from exc
+        except PdfReadError as exc:
+            raise UnreadableFile(DAMAGED) from exc
     return _extract_pymupdf(path)
