@@ -82,6 +82,89 @@ def test_upload_validation(env: tuple[TestClient, Path, Path]) -> None:
     assert client.get("/api/ai-detection/analyses/999").status_code == 404
 
 
+def _locked_pdf() -> bytes:
+    pymupdf = pytest.importorskip("pymupdf")
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((50, 50), "Secret")
+    return pdf.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="reader", owner_pw="owner")
+
+
+@pytest.mark.parametrize("parser", ["pymupdf", "pypdf"])
+@pytest.mark.parametrize("kind, expected", [("locked", "password-protected"), ("damaged", "damaged")])
+def test_unreadable_pdf_fails_with_a_plain_message(
+    env: tuple[TestClient, Path, Path], monkeypatch: pytest.MonkeyPatch, parser: str, kind: str, expected: str
+) -> None:
+    data = _locked_pdf() if kind == "locked" else b"%PDF-1.7\nnot really a pdf"
+    if parser == "pypdf":
+        def missing():
+            raise ImportError
+        monkeypatch.setattr("backend.services.ai_detection.ingest.pdf._import_pymupdf", missing)
+    client, _, tmp_path = env
+    aid = client.post("/api/ai-detection/analyses", files={"file": ("x.pdf", data, "application/pdf")}).json()["id"]
+    detail = client.get(f"/api/ai-detection/analyses/{aid}").json()
+    assert detail["status"] == "failed" and expected in detail["error_message"]
+    assert "Error" not in detail["error_message"] and str(tmp_path) not in detail["error_message"]
+
+
+def test_unexpected_failure_does_not_show_internals(
+    env: tuple[TestClient, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args, **_kwargs):
+        raise RuntimeError(r"C:\secret\folder exploded")
+    monkeypatch.setattr("backend.services.ai_detection.pipeline.analyze_document", broken)
+    client, _, _ = env
+    aid = client.post("/api/ai-detection/analyses", data={"text": "Some text."}).json()["id"]
+    detail = client.get(f"/api/ai-detection/analyses/{aid}").json()
+    assert detail["status"] == "failed" and "Re-run" in detail["error_message"]
+    assert "secret" not in detail["error_message"] and "RuntimeError" not in detail["error_message"]
+
+
+CHINESE = "本研究利用卫星遥感数据分析了草地物候的变化特征，并探讨了气候变化对植被生长季的影响。" * 6
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "utf-16-be"])
+def test_english_text_files_read_the_same_in_every_encoding(env: tuple[TestClient, Path, Path], encoding: str) -> None:
+    client, _, _ = env
+    text = (FIXTURES / "ai_style.txt").read_text(encoding="utf-8")
+    data = (b"\xfe\xff" if encoding == "utf-16-be" else b"") + text.encode(encoding)
+    ids = [client.post("/api/ai-detection/analyses", files={"file": ("paper.txt", d, "text/plain")}).json()["id"]
+           for d in (text.encode("utf-8"), data)]
+    want, got = ([s["text"] for s in client.get(f"/api/ai-detection/analyses/{i}").json()["sections"]] for i in ids)
+    assert got == want and sum(map(len, got)) > 2000
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "gbk"])
+def test_chinese_text_files_are_shown_in_every_encoding(env: tuple[TestClient, Path, Path], encoding: str) -> None:
+    client, _, _ = env
+    aid = client.post("/api/ai-detection/analyses",
+                      files={"file": ("paper.txt", CHINESE.encode(encoding), "text/plain")}).json()["id"]
+    assert [s["text"] for s in client.get(f"/api/ai-detection/analyses/{aid}").json()["sections"]] == [CHINESE]
+
+
+def test_windows_1252_punctuation_is_not_read_as_chinese(env: tuple[TestClient, Path, Path]) -> None:
+    client, _, _ = env
+    text = "The fish’s “green-up” date was measured at each of the twelve sites – every spring for ten years. " * 8
+    aid = client.post("/api/ai-detection/analyses",
+                      files={"file": ("paper.txt", text.encode("cp1252"), "text/plain")}).json()["id"]
+    shown = client.get(f"/api/ai-detection/analyses/{aid}").json()["sections"][0]["text"]
+    assert "date was measured" in shown and not any("\u4e00" <= ch <= "\u9fff" for ch in shown)
+
+
+def test_reference_problems_filter_finds_a_single_problem(env: tuple[TestClient, Path, Path]) -> None:
+    import sqlite3
+
+    client, db_path, _ = env
+    ids = [client.post("/api/ai-detection/analyses", data={"text": f"Plants grew number {i}. " * 30}).json()["id"]
+           for i in range(4)]
+    with sqlite3.connect(db_path) as conn:
+        for aid, mismatch, flag in zip(ids, (0, 1, 3, 1), (0, 0, 1, 0)):
+            conn.execute("UPDATE aid_analyses SET citation_flag=?, citation_counts_json=? WHERE id=?",
+                         (flag, f'{{"verified": 5, "mismatch": {mismatch}}}', aid))
+        conn.execute("UPDATE aid_analyses SET status='queued' WHERE id=?", (ids[3],))  # old counts, being re-run
+    page = client.get("/api/ai-detection/analyses", params={"reference_problems": "true"}).json()
+    assert page["total"] == 2 and {i["id"] for i in page["items"]} == {ids[1], ids[2]}
+
+
 def test_from_downloads_queues_only_existing_pdfs(env: tuple[TestClient, Path, Path]) -> None:
     pymupdf = pytest.importorskip("pymupdf")
     client, db_path, tmp_path = env

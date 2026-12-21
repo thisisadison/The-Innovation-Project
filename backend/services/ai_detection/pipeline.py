@@ -20,7 +20,7 @@ from backend.services.ai_detection.citations.extract import Reference, split_ref
 from backend.services.ai_detection.detectors.ai_type import AiTypeClassifier, get_type_classifier
 from backend.services.ai_detection.detectors.base import DetectorContext
 from backend.services.ai_detection.detectors.registry import get_detectors
-from backend.services.ai_detection.ingest import extract
+from backend.services.ai_detection.ingest import UnreadableFile, extract
 from backend.services.ai_detection.reasons import explain, load_weights
 from backend.services.ai_detection.scoring.aggregate import (
     BAND_ELEVATED,
@@ -42,7 +42,7 @@ from backend.services.ai_detection.textutils import (
     SCORING_INPUT_VERSION,
     english_share,
     scoring_view,
-    word_count,
+    text_size,
 )
 
 log = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ def analyze_document(
 
     for sec in sections:
         text = sec.text
-        sec_words = word_count(text)
+        sec_words = text_size(text)
         total_words += sec_words
         record: dict[str, Any] = {
             "position": sec.position,
@@ -174,7 +174,8 @@ def analyze_document(
         share = english_share(text)
         if share is not None and share < ENGLISH_MIN_SHARE:
             # The detectors and the baseline are English-only: a score here would be meaningless.
-            record["warnings"].append("Not scored: this section does not appear to be in English.")
+            # Replaces the splitter's notes, which say how the section is scored.
+            record["warnings"] = ["Not scored: this section does not appear to be in English."]
             non_english += 1
             out_sections.append(record)
             continue
@@ -432,6 +433,9 @@ def is_outdated(analysis: dict[str, Any], state: dict[str, Any]) -> bool:
             or any(used.get(name) != version for name, version in state["versions"].items()))
 
 
+UNEXPECTED_FAILURE = "Something went wrong during this check. Re-run it; if it fails again, the server log has the details."
+
+
 def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settings: AIDetectionSettings | None = None) -> None:
     """The AI check: seconds per paper. References stay pending for ``run_reference_check``."""
     row = repo.get_analysis_row(analysis_id, db_path)
@@ -440,7 +444,7 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
     repo.set_status(analysis_id, repo.STATUS_RUNNING, db_path=db_path)
     try:
         if not row["file_path"] or not Path(row["file_path"]).is_file():
-            raise FileNotFoundError("stored manuscript file is missing")
+            raise UnreadableFile("The stored file is no longer available: upload the manuscript again.")
         output = analyze_document(
             row["file_path"],
             row["source_type"],
@@ -456,7 +460,8 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
         )
     except Exception as exc:
         log.exception("analysis %s failed", analysis_id)
-        repo.set_status(analysis_id, repo.STATUS_FAILED, error=f"{type(exc).__name__}: {exc}"[:500], db_path=db_path)
+        message = str(exc) if isinstance(exc, UnreadableFile) else UNEXPECTED_FAILURE
+        repo.set_status(analysis_id, repo.STATUS_FAILED, error=message, db_path=db_path)
 
 
 def run_reference_check(

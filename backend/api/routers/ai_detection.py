@@ -174,6 +174,7 @@ def list_analyses(
     status: str | None = Query(default=None, pattern="^(queued|running|done|failed)$"),
     band: str | None = Query(default=None, pattern="^(low|moderate|elevated)$"),
     citation_flag: bool | None = Query(default=None),
+    reference_problems: bool = Query(default=False, description="Only manuscripts with a mismatched reference"),
     verdict: Verdict | None = Query(default=None),
     batch: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -182,8 +183,9 @@ def list_analyses(
     db_path: Path = Depends(get_db_path),
 ) -> AnalysisPage:
     """Triage queue, highest-risk first."""
-    found = repo.list_analyses(status=status, band=band, citation_flag=citation_flag, verdict=verdict, batch=batch,
-                               page=page, page_size=page_size, db_path=db_path)
+    found = repo.list_analyses(status=status, band=band, citation_flag=citation_flag,
+                               reference_problems=reference_problems, verdict=verdict, batch=batch, page=page,
+                               page_size=page_size, db_path=db_path)
     state = engine_state(settings, db_path)
     for item in found["items"]:
         item["outdated"] = is_outdated(item, state)

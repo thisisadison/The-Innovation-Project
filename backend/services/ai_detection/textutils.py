@@ -26,6 +26,23 @@ def word_count(text: str) -> int:
     return len(words(text))
 
 
+# words() sees Latin letters only, and must stay so: the detectors were calibrated on it. Chinese, Japanese and Korean
+# count per character; Cyrillic and Arabic per word.
+_OTHER_SCRIPT_RE = re.compile(
+    "[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]|[\u0400-\u052f]+|[\u0600-\u06ff]+"
+)
+
+
+def text_size(text: str) -> int:
+    """Length in words, whatever the script. For English it is ``word_count``."""
+    return max(word_count(text), len(_OTHER_SCRIPT_RE.findall(text)))
+
+
+def in_other_script(text: str) -> bool:
+    """True when the text is mainly in a script without Latin letters."""
+    return text_size(text) > word_count(text)
+
+
 def sentences(text: str) -> list[str]:
     """Split prose into sentences, protecting abbreviations, initials and decimals."""
     t = re.sub(r"\s+", " ", text).strip()
@@ -133,6 +150,8 @@ ENGLISH_MIN_SHARE = 0.05  # PMC English sections: median 0.30, 99.9% above 0.074
 
 def english_share(text: str) -> float | None:
     """Share of English function words among the words of ``text``; None under 30 words (too short to judge)."""
+    if in_other_script(text):
+        return 0.0
     words = re.findall(r"[a-zà-ÿ]+", text.lower())
     if len(words) < 30:
         return None

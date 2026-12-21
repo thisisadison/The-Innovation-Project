@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from backend.services.ai_detection.citations.extract import split_references
 from backend.services.ai_detection.pipeline import analyze_document
 from backend.services.ai_detection.sections import classify_heading, split_sections
@@ -105,6 +107,42 @@ def test_non_english_section_is_not_scored(tmp_path: Path) -> None:
     assert not intro["scored"] and any("not appear to be in English" in w for w in intro["warnings"])
     assert next(s for s in out.sections if s["section_type"] == "methods")["scored"]
     assert any("not appear to be in English" in w for w in out.summary["warnings"])
+
+
+CHINESE = "本研究利用卫星遥感数据分析了草地物候的变化特征，并探讨了气候变化对植被生长季的影响。结果表明，过去二十年间生长季显著延长。" * 4
+CHINESE_WARNING = "not appear to be in English"
+
+
+@pytest.mark.parametrize("between", ["", "Keywords\n\ngrassland; phenology; soil moisture\n\n"], ids=["plain", "keywords"])
+def test_chinese_body_is_kept_and_reported_beside_an_english_abstract(tmp_path: Path, between: str) -> None:
+    # Only Latin letters counted as words: the body was dropped as "labels" and the abstract alone was judged, unsaid.
+    f = tmp_path / "paper.txt"
+    f.write_text(f"Abstract\n\n{PROSE * 2}\n\n{between}引言\n\n{CHINESE}\n\n方法\n\n{CHINESE}", encoding="utf-8")
+    out = analyze_document(f, "text")
+    assert sum(s["text"].count(CHINESE) for s in out.sections) == 2
+    abstract = next(s for s in out.sections if s["section_type"] == "abstract")
+    assert abstract["scored"] and abstract["text"] == (PROSE * 2).strip()
+    body = [s for s in out.sections if CHINESE in s["text"]]
+    assert all(not s["scored"] and len(s["warnings"]) == 1 and CHINESE_WARNING in s["warnings"][0] for s in body)
+    assert any(CHINESE_WARNING in w for w in out.summary["warnings"])
+    assert out.summary["word_count"] > 400 > out.summary["scored_word_count"]
+
+
+def test_text_in_another_script_without_headings_is_kept_and_reported(tmp_path: Path) -> None:
+    russian = "В этой работе мы изучаем влияние влажности почвы на сроки весеннего развития степной растительности. " * 6
+    for text in (CHINESE, russian):
+        f = tmp_path / "paper.txt"
+        f.write_text(text, encoding="utf-8")
+        out = analyze_document(f, "text")
+        assert [s["text"] for s in out.sections] == [text.strip()]
+        assert out.summary["overall_band"] is None and any(CHINESE_WARNING in w for w in out.summary["warnings"])
+
+
+def test_a_chinese_paragraph_does_not_change_the_english_section_around_it() -> None:
+    plain = split_sections(["Introduction", PROSE, PROSE])
+    mixed = split_sections(["Introduction", PROSE, CHINESE, PROSE])
+    assert mixed[0].text == plain[0].text
+    assert [s.text for s in mixed[1:]] == [CHINESE]
 
 
 def test_letter_spaced_and_non_english_reference_headings() -> None:
