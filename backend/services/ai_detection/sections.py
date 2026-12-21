@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from backend.services.ai_detection.textutils import rejoin_split_paragraphs, word_count
+from backend.services.ai_detection.textutils import in_other_script, rejoin_split_paragraphs, text_size, word_count
 
 SCORED_TYPES = (
     "abstract", "introduction", "literature_review", "methods", "results", "discussion", "conclusion", "body",
@@ -117,6 +117,8 @@ def is_prose(block: str) -> bool:
         return False
     if _alpha_ratio(s) < 0.6:
         return False
+    if in_other_script(s):
+        return text_size(s) >= 20 or bool(re.search(r"[.!?。！？]$", s))
     n = word_count(s)
     if n < 8 and not re.search(r"[.!?]$", s):
         return False  # subheading, label, author line
@@ -335,12 +337,13 @@ def split_sections(blocks: list[str], headings: list[int] | None = None) -> list
     if not found_heading:
         # Pasted text without headings: score everything that looks like prose as one body section.
         body = [p for p in sections[0].paragraphs if is_prose(p)]
-        return [Section(0, "body", None, body, ["No section headings found; scored as one block."])]
+        return _set_apart_other_scripts(
+            [Section(0, "body", None, body, ["No section headings found; scored as one block."])])
 
     sections.extend(aside)
     _infer_abstract(sections)
     _rescue_body(sections)
-    merged = _merge_adjacent(sections)
+    merged = _set_apart_other_scripts(_merge_adjacent(sections))
     # Keep empty named sections (shown as 'too little prose'); an inferred body under 50 words is only a stray
     # label between the abstract and the first heading, too short to score anyway.
     # An empty duplicate (a bare "Highlights" heading after the abstract) is dropped too.
@@ -349,7 +352,7 @@ def split_sections(blocks: list[str], headings: list[int] | None = None) -> list
             s.paragraphs = rejoin_split_paragraphs(s.paragraphs)
     filled = {s.section_type for s in merged if s.paragraphs}
     return [s for s in merged
-            if (s.word_count >= 50 if s.section_type == "body" and not s.own_heading
+            if (text_size(s.text) >= 50 if s.section_type == "body" and not s.own_heading
                 else s.paragraphs or (s.section_type in SCORED_TYPES and s.section_type not in filled))]
 
 
@@ -369,8 +372,8 @@ def _rescue_body(sections: list[Section]) -> None:
         return
     end = next((i for i, s in enumerate(sections) if s.section_type == "references"), len(sections))
     picks = [(s, p) for s in sections[:end] if s.section_type in ("front_matter", "back_matter")
-             for p in s.paragraphs if is_prose(p) and word_count(p) >= 40 and not _RESCUE_SKIP_RE.search(p)]
-    if sum(word_count(p) for _, p in picks) < 150:
+             for p in s.paragraphs if is_prose(p) and text_size(p) >= 40 and not _RESCUE_SKIP_RE.search(p)]
+    if sum(text_size(p) for _, p in picks) < 150:
         return
     for s, p in picks:
         s.paragraphs.remove(p)
@@ -390,6 +393,21 @@ def _infer_abstract(sections: list[Section]) -> None:
     front.paragraphs.remove(best)
     abstract = Section(0, "abstract", None, [best], ["Abstract inferred (no 'Abstract' heading found)."])
     sections.insert(1, abstract)
+
+
+def _set_apart_other_scripts(sections: list[Section]) -> list[Section]:
+    """Move paragraphs in e.g. Chinese out of an English section into a body section after it: the detectors read
+    English only, so there they are shown and reported as not scored, and the English text is scored without them."""
+    out: list[Section] = []
+    for s in sections:
+        out.append(s)
+        other = [p for p in s.paragraphs if in_other_script(p)] if s.section_type in SCORED_TYPES else []
+        if other and len(other) < len(s.paragraphs):
+            s.paragraphs = [p for p in s.paragraphs if not in_other_script(p)]
+            out.append(Section(0, "body", None, other))
+    for i, s in enumerate(out):
+        s.position = i
+    return out
 
 
 def _merge_adjacent(sections: list[Section]) -> list[Section]:

@@ -42,7 +42,7 @@ from backend.services.ai_detection.textutils import (
     SCORING_INPUT_VERSION,
     english_share,
     scoring_view,
-    word_count,
+    text_size,
 )
 
 log = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ def analyze_document(
 
     for sec in sections:
         text = sec.text
-        sec_words = word_count(text)
+        sec_words = text_size(text)
         total_words += sec_words
         record: dict[str, Any] = {
             "position": sec.position,
@@ -174,7 +174,8 @@ def analyze_document(
         share = english_share(text)
         if share is not None and share < ENGLISH_MIN_SHARE:
             # The detectors and the baseline are English-only: a score here would be meaningless.
-            record["warnings"].append("Not scored: this section does not appear to be in English.")
+            # Replaces the splitter's notes, which say how the section is scored.
+            record["warnings"] = ["Not scored: this section does not appear to be in English."]
             non_english += 1
             out_sections.append(record)
             continue
