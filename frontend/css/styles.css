@@ -595,6 +595,11 @@ html, body {
   animation: pulseDot 1.2s ease-in-out infinite;
 }
 
+.live-dot.stale {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
 .live-dot.idle {
   background: #94a3b8;
   box-shadow: none;

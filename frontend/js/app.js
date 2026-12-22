@@ -3556,6 +3556,22 @@
     }
   }
 
+  // Every sync runs daily, so data older than 36 h means at least one scheduled run was missed
+  const STALE_SYNC_HOURS = 36;
+  function isSyncStale(rawUtc) {
+    if (!rawUtc) return false;
+    const iso = rawUtc.includes("T") ? rawUtc : `${rawUtc.replace(" ", "T")}Z`;
+    const d = new Date(iso);
+    return !Number.isNaN(d.getTime()) && Date.now() - d.getTime() > STALE_SYNC_HOURS * 3600 * 1000;
+  }
+
+  // Amber dot plus a short reason when the shown data is old or the latest run failed
+  function syncWarnSuffix(lastSyncedAt, run) {
+    if (run && run.status === "failed") return ` · ${t("syncLatestFailed")}`;
+    if (isSyncStale(lastSyncedAt)) return ` · ${t("syncOutOfDate")}`;
+    return "";
+  }
+
   function formatNextSyncSuffix(autoSync) {
     if (!autoSync) return "";
     if (!autoSync.enabled) return ` · ${t("syncAutoOff")}`;
@@ -3602,9 +3618,11 @@
       dot.className = "live-dot idle";
       statusText.textContent = t("syncStatusFailed");
     } else if (cache.last_synced_at && cache.matched_dois > 0) {
-      dot.className = "live-dot";
+      const warn = syncWarnSuffix(cache.last_synced_at, run);
+      dot.className = warn ? "live-dot stale" : "live-dot";
       statusText.textContent =
         t("syncStatusSynced", formatLocalSyncTime(cache.last_synced_at), cache.coverage_pct) +
+        warn +
         formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
@@ -3702,10 +3720,6 @@
     const citedMaturePct = hasMature ? Number((100 - k.uncited_mature_pct).toFixed(1)) : null;
     const uncitedChipTxt = hasMature ? t("kpiUncitedChip", Number(k.uncited_mature_pct).toFixed(1)) : t("badgeNewJournal", ytdYr);
     const avgCitesSubTxt = hasMature ? t("kpiAvgCitesSub", k.median_citations, citedMaturePct) : t("kpiAvgCitesSubNew", k.median_citations, ytdYr);
-    const yoyChip =
-      k.cites_yoy_pct !== null && k.cites_yoy_pct !== undefined
-        ? `<span class="kpi-chip ${k.cites_yoy_pct >= 0 ? "chip-blue" : "chip-amber"}">${k.cites_yoy_pct >= 0 ? "↗ +" : ""}${k.cites_yoy_pct}%</span>`
-        : `<span class="kpi-chip chip-blue">${ytdYr}</span>`;
 
     const annual = data.citations_by_year || [];
     let runningTotal = 0;
@@ -3724,7 +3738,7 @@
         ${buildSparklineSvg(sparkCumulative, { stroke: "#93C5FD", fill: "rgba(147, 197, 253, 0.22)" })}
       </div>
       <div class="kpi-card" data-tip="${esc(t("tipCitYtd"))}">
-        <div class="kpi-label"><span>${esc(t("kpiYtdCitesLabel", ytdYr))}<i class="info-dot">i</i></span>${yoyChip}</div>
+        <div class="kpi-label"><span>${esc(t("kpiYtdCitesLabel", ytdYr))}<i class="info-dot">i</i></span></div>
         <div class="kpi-value" data-count-to="${k.cites_ytd}" data-count-decimals="0">${fmtNum(k.cites_ytd)}</div>
         <div class="kpi-sub">${esc(t("kpiYtdCitesSub", fullYr, fmtNum(k.cites_prev_year)))}</div>
         ${buildSparklineSvg(sparkAnnual, { stroke: "#1E4FD8", fill: "rgba(30, 79, 216, 0.12)" })}
@@ -5270,7 +5284,8 @@
       dot.className = "live-dot idle";
       statusText.textContent = t("cnsSyncFailed");
     } else if (cache.last_synced_at && cache.journals_count > 0) {
-      dot.className = "live-dot";
+      const warn = syncWarnSuffix(cache.last_synced_at, run);
+      dot.className = warn ? "live-dot stale" : "live-dot";
       statusText.textContent =
         t(
           "cnsSyncSynced",
@@ -5278,7 +5293,9 @@
           fmtNum(cache.census_papers_count || 0),
           cache.topics_count,
           cache.top_papers_count
-        ) + formatNextSyncSuffix(st.auto_sync);
+        ) +
+        warn +
+        formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
       statusText.textContent = t("cnsSyncNever") + formatNextSyncSuffix(st.auto_sync);
@@ -5554,15 +5571,17 @@
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
 
-    const curYr = new Date().getFullYear();
+    // 3y is the last 1,095 days, so show its months, not calendar years
     const meta3y = activeWin === "3y" ? data.window_meta : null;
+    const monthYear = (iso) =>
+      new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(isZh ? "zh-CN" : "en-US", {
+        year: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      });
     const span3y = meta3y?.period_start && meta3y?.period_end
-      ? `${meta3y.period_start.slice(0, 4)}–${meta3y.period_end.slice(0, 4)}`
-      : `${curYr - 2}–${curYr}`;
-    const btnFr3y = $("#cns-fr-window-toggle [data-window='3y']");
-    if (btnFr3y && meta3y?.period_start && meta3y?.period_end) {
-      btnFr3y.textContent = isZh ? `3 年 (${span3y})` : `3-Year (${span3y})`;
-    }
+      ? `${monthYear(meta3y.period_start)} – ${monthYear(meta3y.period_end)}`
+      : t("segCnsWin3yShort");
     const frCfgMap = {
       "3m": {
         title: "cardCnsTopicsTitle3m",
@@ -6223,7 +6242,7 @@
     const ytdYr = data.ytd_year || new Date().getFullYear();
     const spanLabel = meta?.period_start && meta?.period_end
       ? `${meta.period_start} – ${meta.period_end}`
-      : (win === "3y" ? `${ytdYr - 2}–${ytdYr}` : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`));
+      : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`);
     $("#th-cns-paper-ytd").textContent = t("thYtdCites", ytdYr);
     $("#cns-paper-count-label").textContent = t("cnsShowingWindow", data.items.length, fmtNum(data.total), spanLabel);
     $("#cns-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
@@ -6443,6 +6462,7 @@
   // Shared helpers for feature modules that render inside a dashboard view (e.g. js/promotion.js)
   window.DashboardKit = {
     PALETTE,
+    isSyncStale,
     t,
     esc,
     fmtNum,

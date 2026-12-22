@@ -677,3 +677,35 @@ def test_promotion_auto_scheduler_should_run_rules_and_status_eta(promo_db: Path
             "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('completed', datetime('now', '-25 hours'))"
         )
     assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is True
+
+
+def test_explorer_mentions_report_a_query_cut_off_by_the_page_limit(monkeypatch) -> None:
+    import inspect
+
+    monkeypatch.setattr(altmetric_src, "EXPLORER_GAP_SECONDS", 0)
+    assert inspect.signature(altmetric_src.fetch_explorer_mentions).parameters["max_pages_per_query"].default == 15
+    # Flagship query says 20 pages exist; the sister query has 1
+    sess = FakeSession([FakeResponse(200, _explorer_page([], 20)) for _ in range(3)] + [FakeResponse(200, _explorer_page([], 1))])
+    capped: list[str] = []
+    altmetric_src.fetch_explorer_mentions("k", "s", sess, max_pages_per_query=3, capped=capped)
+    assert len(sess.calls) == 4  # 3 pages of the flagship query, then the sister query
+    assert len(capped) == 1 and "journal_id" in capped[0]
+
+    sess = FakeSession([FakeResponse(200, _explorer_page([], 2)), FakeResponse(200, _explorer_page([], 2)), FakeResponse(200, _explorer_page([], 1))])
+    capped = []
+    altmetric_src.fetch_explorer_mentions("k", "s", sess, max_pages_per_query=3, capped=capped)
+    assert capped == []
+
+
+def test_radar_sync_says_when_mentions_were_cut_off(tmp_path: Path, monkeypatch) -> None:
+    from backend.services.promotion import radar
+
+    def fake_fetch(*_args, capped=None, **_kwargs):
+        capped.append("journal_id=x")
+        return []
+
+    db = tmp_path / "radar_cap.db"
+    monkeypatch.setattr(radar, "get_settings", lambda: SimpleNamespace(altmetric_api_key="k", altmetric_api_secret="s", db_path=db))
+    monkeypatch.setattr(radar, "fetch_explorer_mentions", fake_fetch)
+    res = radar.sync_radar_data(db_path=db, include_mentions=True, include_headlines=False)
+    assert res["mentions_capped"] is True and res["mentions_error"] is None

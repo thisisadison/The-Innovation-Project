@@ -158,6 +158,20 @@ def _detect_reference_years(rows: list[sqlite3.Row]) -> tuple[int, int]:
     return full_year, ytd_year
 
 
+# A paper counts as "mature" for the uncited rate once it is 365 days old. A calendar rule
+# ("last year or earlier") made every paper from the year just ended count on 1 Jan,
+# including those published days before, and pushed the uncited rate up several-fold.
+MATURE_AGE_DAYS = 365
+
+
+def _mature_cutoff(today: date | None = None) -> str:
+    return ((today or datetime.now(timezone.utc).date()) - timedelta(days=MATURE_AGE_DAYS)).isoformat()
+
+
+def _is_mature(r: sqlite3.Row, cutoff: str) -> bool:
+    return not r["is_planned"] and r["issue_date"] is not None and str(r["issue_date"])[:10] <= cutoff
+
+
 def _detect_catalog_reference_years(conn: sqlite3.Connection) -> tuple[int, int]:
     """Detect (latest_full_year, current_ytd_year) across the full matched catalog."""
     rows = conn.execute(
@@ -226,7 +240,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         f"""
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code,
                j.display_order, j.is_flagship, j.launch_year,
-               p.issue_year, p.is_planned, p.category, p.macro_category,
+               p.issue_year, p.issue_date, p.is_planned, p.category, p.macro_category,
                p.wechat_status,
                COALESCE(pc.matched, 0) AS matched,
                COALESCE(pc.cited_by_count, 0) AS cited_by_count,
@@ -256,10 +270,8 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
     highly_cited_50 = sum(1 for c in cite_values if c >= 50)
     highly_cited_100 = sum(1 for c in cite_values if c >= 100)
 
-    mature_rows = [
-        r for r in matched_rows
-        if r["issue_year"] is not None and r["issue_year"] <= full_year and not r["is_planned"]
-    ]
+    mature_cutoff = _mature_cutoff()
+    mature_rows = [r for r in matched_rows if _is_mature(r, mature_cutoff)]
     uncited_mature = sum(1 for r in mature_rows if r["cited_by_count"] == 0)
 
     affiliated_rows = [r for r in matched_rows if len(_safe_json_list(r["countries_json"])) > 0]
@@ -321,10 +333,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         j_cites_ytd = sum(_safe_json_dict(r["counts_by_year_json"]).get(ytd_key, 0) for r in j_matched)
         j_cites_prev = sum(_safe_json_dict(r["counts_by_year_json"]).get(full_key, 0) for r in j_matched)
         j_high50 = sum(1 for c in j_cites if c >= 50)
-        j_mature = [
-            r for r in j_matched
-            if r["issue_year"] is not None and r["issue_year"] <= full_year and not r["is_planned"]
-        ]
+        j_mature = [r for r in j_matched if _is_mature(r, mature_cutoff)]
         j_uncited_mature = sum(1 for r in j_mature if r["cited_by_count"] == 0)
         j_affil = [r for r in j_matched if len(_safe_json_list(r["countries_json"])) > 0]
         j_intl = sum(1 for r in j_affil if r["is_international"] == 1)

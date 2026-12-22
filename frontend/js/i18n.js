@@ -25,6 +25,8 @@
       syncStatusNever: "Citations not synced yet",
       syncStatusRunning: (done, total) => `Syncing OpenAlex... ${done} / ${total} DOIs`,
       syncStatusFailed: "Last sync failed — click to retry",
+      syncLatestFailed: "latest sync failed, showing older data",
+      syncOutOfDate: "over 36 h old",
       syncProgressText: (done, total, matched) =>
         `Fetching live citations from OpenAlex (${done} / ${total} DOIs · ${matched} matched)...`,
       tipRefreshLive:
@@ -583,9 +585,9 @@
       tipCitTotal:
         "Exact sum of OpenAlex citations across all matched DOIs in your current filter — every single paper is auditable in Top Cited.",
       tipCitYtd:
-        "Exact count of new OpenAlex citations accrued during the current calendar year across your filtered catalog, compared against last full year.",
+        "Exact count of new OpenAlex citations accrued during the current calendar year across your filtered catalog. Last year's full total is shown for reference; no % change is given, because this year is not finished and OpenAlex only counts citations per whole year.",
       tipCitAvg:
-        "Exact mean & median OpenAlex citations across matched papers. Uncited (>1yr) counts mature papers (published last year or earlier) with 0 citations.",
+        "Exact mean & median OpenAlex citations across matched papers. Uncited (>1yr) counts papers published at least 12 months ago that have 0 citations.",
       tipCitHighly:
         "Exact number of matched papers that have reached 50+ (and 100+ in the badge) OpenAlex citations.",
       tipCitIntl:
@@ -594,7 +596,7 @@
       tipThYtdCites: "Exact OpenAlex citations received during the current calendar year.",
       tipThAvgCites: "Exact arithmetic mean of OpenAlex citations across matched papers in this journal.",
       tipThMedianCites: "Exact median OpenAlex citations — unaffected by single mega-cited outlier papers.",
-      tipThUncited: "Exact share of mature papers (published last year or earlier) with 0 citations; brand-new 2026 journals are labeled New (2026).",
+      tipThUncited: "Exact share of papers published at least 12 months ago that have 0 citations; brand-new 2026 journals are labeled New (2026).",
       tipThIntlReach: "Exact share of affiliated papers including at least one non-Mainland-China institution.",
       quickSearchPlaceholder: "Search papers, DOIs, or Chinese titles... (Enter)",
       navSectionMain: "THE INNOVATION",
@@ -918,6 +920,8 @@
       syncStatusNever: "尚未同步实时引文",
       syncStatusRunning: (done, total) => `正在同步 OpenAlex... ${done} / ${total} 篇`,
       syncStatusFailed: "上次同步失败 — 点击重试",
+      syncLatestFailed: "最近一次同步失败，显示的是较早的数据",
+      syncOutOfDate: "已超过 36 小时未更新",
       syncProgressText: (done, total, matched) =>
         `正在从 OpenAlex 拉取实时引文数据（${done} / ${total} 篇 DOI · 已匹配 ${matched} 篇）...`,
       tipRefreshLive:
@@ -1473,7 +1477,7 @@
       tipCitTotal:
         "当前筛选范围内所有 OpenAlex 匹配文献的精确被引总数，每篇均可在高被引论文榜中逐篇核验。",
       tipCitYtd:
-        "本自然年迄今为止，当前筛选范围内文献在 OpenAlex 中新增的精确被引次数，并与去年全年直接对照。",
+        "本自然年迄今为止，当前筛选范围内文献在 OpenAlex 中新增的精确被引次数。去年全年总数仅供参考；由于今年尚未结束且 OpenAlex 只按整年统计被引，此处不显示增减百分比。",
       tipCitAvg:
         "匹配文献的精确篇均与中位被引；零被引率仅统计满 1 年的成熟文献，不对今年新发文章计入零引。",
       tipCitHighly:

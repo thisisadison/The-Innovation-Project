@@ -260,6 +260,7 @@ def sync_radar_data(
 
     mentions_saved = 0
     mentions_error: str | None = None
+    capped_queries: list[str] = []
     headlines_saved = 0
     feed_errors: list[str] = []
 
@@ -269,7 +270,8 @@ def sync_radar_data(
                 settings.altmetric_api_key,
                 settings.altmetric_api_secret,
                 timeframe="1m",
-                max_pages_per_query=6,
+                max_pages_per_query=15,
+                capped=capped_queries,
             )
             with get_connection(target) as conn:
                 aid_to_doi = {
@@ -363,6 +365,8 @@ def sync_radar_data(
     return {
         "mentions_saved": mentions_saved,
         "mentions_error": mentions_error,
+        # True when Altmetric had more mentions than the page limit lets us fetch
+        "mentions_capped": bool(capped_queries),
         "headlines_saved": headlines_saved,
         "feed_errors": feed_errors,
     }

@@ -24,6 +24,7 @@
       promoBtnSync: "Refresh Promotion Data",
       promoBtnSyncing: "Refreshing...",
       promoSyncDone: (dt) => `Promotion data refreshed ${dt}`,
+      promoSyncFailedAt: (dt) => `Latest promotion refresh failed ${dt} — click to retry`,
       promoNextSync: (dt) => ` · Next auto-sync ${dt}`,
       promoSyncDueSoon: " · Auto-sync due soon",
       promoNeverSynced: "Promotion data not refreshed yet",
@@ -182,6 +183,7 @@
       promoBtnSync: "刷新推广数据",
       promoBtnSyncing: "正在刷新...",
       promoSyncDone: (dt) => `推广数据刷新于 ${dt}`,
+      promoSyncFailedAt: (dt) => `最近一次推广数据刷新失败（${dt}）— 点击重试`,
       promoNextSync: (dt) => ` · 下次自动同步 ${dt}`,
       promoSyncDueSoon: " · 即将自动同步",
       promoNeverSynced: "推广数据尚未刷新",
@@ -379,7 +381,9 @@
     btn.classList.remove("is-syncing");
     lbl.textContent = t("promoBtnSync");
     if (run.finished_at) {
-      dot.className = "live-dot";
+      const failed = run.status === "failed";
+      const stale = K().isSyncStale(run.finished_at);
+      dot.className = failed || stale ? "live-dot stale" : "live-dot";
       let nextEta = "";
       if (status.auto_sync?.enabled) {
         nextEta = status.auto_sync.next_run_at
@@ -388,7 +392,8 @@
             ? t("promoSyncDueSoon")
             : "";
       }
-      text.textContent = `${t("promoSyncDone", formatUtc(run.finished_at))}${nextEta}`;
+      const lead = failed ? t("promoSyncFailedAt", formatUtc(run.finished_at)) : t("promoSyncDone", formatUtc(run.finished_at));
+      text.textContent = `${lead}${stale && !failed ? ` · ${t("syncOutOfDate")}` : ""}${nextEta}`;
     } else {
       dot.className = "live-dot idle";
       text.textContent = t("promoNeverSynced");
@@ -440,7 +445,7 @@
     const issues = running
       ? []
       : Object.values(stages)
-          .filter((s) => s.status === "failed" || s.status === "paused")
+          .filter((s) => s.status === "failed" || s.status === "paused" || s.status === "partial")
           .map((s) => s.detail);
     $$("[data-promo-sync]").forEach((el) => {
       el.innerHTML = `

@@ -356,10 +356,15 @@ def fetch_explorer_mentions(
     session: requests.Session | None = None,
     *,
     timeframe: str = "1m",
-    max_pages_per_query: int = 6,
+    max_pages_per_query: int = 15,
     queries: tuple[dict[str, Any], ...] = EXPLORER_QUERIES,
+    capped: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch recent timestamped mentions from Altmetric Explorer across Flagship + Sisters."""
+    """Fetch recent timestamped mentions from Altmetric Explorer across Flagship + Sisters.
+
+    A query with more pages than max_pages_per_query is cut short; its filters are appended to
+    `capped` (when given) so the caller can say that some mentions were not fetched.
+    """
     session = session or requests.Session()
     seen: dict[str, dict[str, Any]] = {}
     for query in queries:
@@ -381,4 +386,6 @@ def fetch_explorer_mentions(
             page += 1
             if page <= pages and page <= max_pages_per_query:
                 time.sleep(EXPLORER_GAP_SECONDS)
+        if pages > max_pages_per_query and capped is not None:
+            capped.append(", ".join(f"{k}={v}" for k, v in query.items()))
     return sorted(seen.values(), key=lambda m: m["posted_on"], reverse=True)

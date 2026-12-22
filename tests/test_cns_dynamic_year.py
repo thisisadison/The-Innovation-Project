@@ -88,16 +88,20 @@ def test_sync_year_specs_roll_over_in_2027() -> None:
     assert get_current_ytd_year(jan_2027) == 2027
     assert get_years_range(jan_2027) == [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]
 
+    # Rolling 1,095 days: on 2 Jan both windows still hold 3 full years of papers
+    # (calendar years would compare ~2 days of 2027 + 2025-2026 against all of 2022-2024)
     fr_3y = _build_frontier_window_specs(jan_2027)["3y"]
-    assert fr_3y["recent_filter"] == "publication_year:2025-2027"
-    assert fr_3y["prior_filter"] == "publication_year:2022-2024"
-    assert fr_3y["period_start"] == "2025-01-01"
-    assert fr_3y["period_end"] == "2027-12-31"
+    assert fr_3y["recent_filter"] == "from_publication_date:2024-01-03,to_publication_date:2027-01-02"
+    assert fr_3y["prior_filter"] == "from_publication_date:2021-01-02,to_publication_date:2024-01-02"
+    assert fr_3y["period_start"] == "2024-01-03"
+    assert fr_3y["period_end"] == "2027-01-02"
+    span = lambda a, b: (date.fromisoformat(b) - date.fromisoformat(a)).days
+    assert span(fr_3y["period_start"], fr_3y["period_end"]) == span(fr_3y["prior_start"], fr_3y["prior_end"]) == 1095
 
     paper_3y = _build_paper_window_specs(jan_2027)["3y"]
-    assert paper_3y["date_filter"] == "publication_year:2025-2027"
-    assert paper_3y["period_start"] == "2025-01-01"
-    assert paper_3y["period_end"] == "2027-12-31"
+    assert paper_3y["date_filter"] == "from_publication_date:2024-01-03,to_publication_date:2027-01-02"
+    assert paper_3y["period_start"] == "2024-01-03"
+    assert paper_3y["period_end"] == "2027-01-02"
 
 
 def test_head_to_head_and_top_papers_accept_2027(tmp_path: Path) -> None:

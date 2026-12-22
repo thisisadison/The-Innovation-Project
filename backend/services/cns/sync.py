@@ -78,6 +78,8 @@ def get_years_range(ref_date: date | None = None) -> list[int]:
 
 
 YTD_YEAR = get_current_ytd_year()
+# "Last 3 years" = the last 1,095 days, so the window is always 3 full years long
+ROLLING_3Y_DAYS = 1095
 YEARS_RANGE = get_years_range()
 
 _CNS_SYNC_LOCK = threading.Lock()
@@ -230,7 +232,9 @@ def _fetch_journal_exact_census(
 def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for topic frontier windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+    # 3y is a rolling 1,095 days, not calendar years: on 1 Jan a calendar 3-year window holds
+    # only ~2 years of papers while the prior window holds 3, which skews every growth %.
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365), ("3y", ROLLING_3Y_DAYS)):
         end_cur = today
         start_cur = today - timedelta(days=days)
         prior_end = start_cur - timedelta(days=1)
@@ -243,18 +247,6 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
             "prior_start": prior_start.isoformat(),
             "prior_end": prior_end.isoformat(),
         }
-    y_end = today.year
-    y_start = y_end - 2
-    p_end = y_start - 1
-    p_start = p_end - 2
-    specs["3y"] = {
-        "recent_filter": f"publication_year:{y_start}-{y_end}",
-        "prior_filter": f"publication_year:{p_start}-{p_end}",
-        "period_start": f"{y_start}-01-01",
-        "period_end": f"{y_end}-12-31",
-        "prior_start": f"{p_start}-01-01",
-        "prior_end": f"{p_end}-12-31",
-    }
     return specs
 
 
@@ -262,20 +254,13 @@ def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
     specs: dict[str, dict[str, str]] = {}
     # No 7d: Cell reaches OpenAlex about 3 weeks late, so a week of CNS papers has no Cell at all
-    for code, days in (("30d", 29), ("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("30d", 29), ("3m", 90), ("6m", 180), ("12m", 365), ("3y", ROLLING_3Y_DAYS)):
         start_dt = today - timedelta(days=days)
         specs[code] = {
             "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",
             "period_start": start_dt.isoformat(),
             "period_end": today.isoformat(),
         }
-    y_end = today.year
-    y_start = y_end - 2
-    specs["3y"] = {
-        "date_filter": f"publication_year:{y_start}-{y_end}",
-        "period_start": f"{y_start}-01-01",
-        "period_end": f"{y_end}-12-31",
-    }
     return specs
 
 
@@ -853,7 +838,11 @@ def _fetch_cns_top_papers_for_source(
     email: str | None,
 ) -> list[dict[str, Any]]:
     ytd_year = get_current_ytd_year(ref_date)
-    span_filter = date_filter or f"publication_year:{ytd_year - 2}-{ytd_year}"
+    if date_filter is None:
+        end_dt = ref_date or datetime.now(timezone.utc).date()
+        start_dt = end_dt - timedelta(days=ROLLING_3Y_DAYS)
+        date_filter = f"from_publication_date:{start_dt.isoformat()},to_publication_date:{end_dt.isoformat()}"
+    span_filter = date_filter
     sort_order = "publication_date:desc" if window in {"7d", "30d"} else "cited_by_count:desc"
     data = _oa_get(
         OPENALEX_WORKS_URL,
@@ -978,7 +967,7 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "cns", cns_seed, api_key=api_key, email=email, ref_date=today
         )
 
-        _update_run_progress(db_path, run_id, f"Pulling CNS papers (30d / 3m / 6m / 12m / {ytd_year - 2}–{ytd_year})...", 92)
+        _update_run_progress(db_path, run_id, "Pulling CNS papers (30d / 3m / 6m / 12m / 3-Year)...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []

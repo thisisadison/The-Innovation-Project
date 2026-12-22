@@ -338,7 +338,14 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
                 msg = f"{res['mentions_saved']} live mentions, {res['headlines_saved']} media headlines"
                 if res.get("feed_errors"):
                     msg += f" ({len(res['feed_errors'])} feed errors)"
-                run.stage("radar", "done", msg, count=res["mentions_saved"] + res["headlines_saved"])
+                if res.get("mentions_capped"):
+                    msg = "Live mentions hit the Altmetric page limit, so some mentions from the last 30 days were not fetched · " + msg
+                run.stage(
+                    "radar",
+                    "partial" if res.get("mentions_capped") else "done",
+                    msg,
+                    count=res["mentions_saved"] + res["headlines_saved"],
+                )
             except Exception as exc:
                 run.stage("radar", "failed", str(exc)[:300])
     except Exception as exc:

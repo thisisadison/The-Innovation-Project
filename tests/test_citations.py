@@ -933,3 +933,47 @@ def test_uncited_mature_none_and_global_ytd_year_in_top_cited(tmp_path: Path) ->
         top = get_top_cited_papers(conn, DashboardFilter(), q="Legacy Resistance")
         assert top["years"]["ytd_year"] == 2026
         assert top["items"][0]["cites_ytd_year"] == 0
+
+
+def test_mature_uncited_counts_papers_by_age_not_calendar_year(tmp_path: Path) -> None:
+    """On 2 Jan 2027 the old rule ("2026 or earlier") made every 2026 paper mature; the age rule needs 365 days."""
+    from datetime import date
+
+    from backend.services.citations import analytics as cit_analytics
+
+    db_path = tmp_path / "mature_age.db"
+    init_db(db_path)
+    rows = [  # doi, issue_date, total cites, cites by year
+        ("10.1016/j.xinn.age.1", "2025-06-01", 0, {}),  # 1.5 years old, uncited -> counted
+        ("10.1016/j.xinn.age.2", "2025-12-31", 3, {"2026": 2, "2027": 1}),  # 1 year + 2 days, cited -> counted
+        ("10.1016/j.xinn.age.3", "2026-12-20", 0, {}),  # 13 days old -> left out
+        ("10.1016/j.xinn.age.4", "2026-06-01", 0, {}),  # 7 months old -> left out
+    ]
+    with get_connection(db_path) as conn:
+        jid = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        for i, (doi, issued, cites, cby) in enumerate(rows, start=1):
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (?, 'The Innovation', 'XINN', ?, 1, 1, ?, ?, ?, 0, ?, ?, 'Article', 'Original Research', ?, 'promoted')
+                """,
+                (jid, i, issued, int(issued[:4]), int(issued[5:7]), f"Age Paper {i}", f"Age Paper {i}", doi),
+            )
+            conn.execute(
+                "INSERT INTO publication_citations (doi, openalex_id, cited_by_count, counts_by_year_json, matched) VALUES (?, ?, ?, ?, 1)",
+                (doi, f"W_AGE{i}", cites, json.dumps(cby)),
+            )
+        real_cutoff = cit_analytics._mature_cutoff
+        with patch.object(cit_analytics, "_mature_cutoff", lambda today=None: real_cutoff(date(2027, 1, 2))):
+            ov = get_citation_overview(conn, DashboardFilter())
+
+    assert ov["ref_years"]["full_year"] == 2026  # the year has rolled over
+    k = ov["kpis"]
+    assert (k["mature_papers_count"], k["uncited_mature_count"], k["uncited_mature_pct"]) == (2, 1, 50.0)
+    assert ov["journals_scorecard"][0]["mature_count"] == 2
+    assert ov["journals_scorecard"][0]["uncited_mature_pct"] == 50.0
