@@ -373,6 +373,7 @@ def list_analyses(
     status: str | None = None,
     band: str | None = None,
     citation_flag: bool | None = None,
+    reference_problems: bool = False,
     verdict: str | None = None,
     batch: str | None = None,
     page: int = 1,
@@ -389,6 +390,8 @@ def list_analyses(
     if citation_flag is not None:
         where.append("citation_flag = ?")
         params.append(int(citation_flag))
+    if reference_problems:  # what the list shows as "1 problem" or more; the flag needs several
+        where.append("status = 'done' AND json_extract(citation_counts_json, '$.mismatch') > 0")
     if verdict:
         where.append("verdict = ?")
         params.append(verdict)
