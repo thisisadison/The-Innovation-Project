@@ -43,6 +43,7 @@
       subtabWechat: "WeChat Dissemination",
 
       filterPublishedPrefix: "Published:",
+      filterMentionedPrefix: "Mentioned:",
       filterFrom: "From",
       filterTo: "To",
       filterScope: "Scope",
@@ -938,6 +939,7 @@
       subtabWechat: "微信推送分析",
 
       filterPublishedPrefix: "发表刊期:",
+      filterMentionedPrefix: "提及时间:",
       filterFrom: "起始",
       filterTo: "截止",
       filterScope: "期刊范围",

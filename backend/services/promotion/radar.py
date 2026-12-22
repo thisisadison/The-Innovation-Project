@@ -566,6 +566,14 @@ def get_radar_payload(
     buzzing_unpromoted_7d = len(
         {r["doi"] for r in rows_7d if r["doi"] and r["wechat_status"] != "promoted"}
     )
+    # The same three counts for the window picked on the page (24h / 7d / 30d)
+    rows_sel = [r for r in all_rows if r["posted_on"] >= cut_sel]
+    news_policy_sel = sum(
+        1 for r in rows_sel if r["category"] in ("news", "policy_patent") or r["post_type"] == "blog"
+    )
+    buzzing_unpromoted_sel = len(
+        {r["doi"] for r in rows_sel if r["doi"] and r["wechat_status"] != "promoted"}
+    )
 
     filtered_mentions = [
         r for r in all_rows
@@ -627,6 +635,10 @@ def get_radar_payload(
             "mentions_30d": m_30d,
             "news_policy_7d": news_policy_7d,
             "buzzing_unpromoted_7d": buzzing_unpromoted_7d,
+            "window_days": days,
+            "mentions_window": len(rows_sel),
+            "news_policy_window": news_policy_sel,
+            "buzzing_unpromoted_window": buzzing_unpromoted_sel,
             "matched_headlines_count": len(all_matched),
         },
         "mentions": {

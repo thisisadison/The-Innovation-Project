@@ -1559,11 +1559,15 @@
   function syncGlobalFilterBarMode() {
     const isCitPillar = VIEW_TO_PILLAR[state.activeView] === "citations";
     const isCitSpikes = state.activeView === "cit-papers" && (state.citPaperState.mode || "spikes") === "spikes";
-    const hidePlanned = isCitSpikes || state.activeView === "promo-platforms";
+    const isRadar = state.activeView === "promo-platforms";
+    const hidePlanned = isCitSpikes || isRadar;
     const prefixEl = $("#flt-date-prefix");
     const dateGroupEl = $("#flt-date-range-group");
     const plannedGroupEl = $("#flt-planned-group");
-    if (prefixEl) prefixEl.hidden = !isCitPillar;
+    const mentionsGroupEl = $("#flt-mentions-group");
+    // On Radar & Platforms two dates sit side by side, so name both: when mentioned, when published
+    if (prefixEl) prefixEl.hidden = !isCitPillar && !isRadar;
+    if (mentionsGroupEl) mentionsGroupEl.hidden = !isRadar;
     if (dateGroupEl) dateGroupEl.hidden = false;
     if (plannedGroupEl) plannedGroupEl.hidden = hidePlanned;
   }

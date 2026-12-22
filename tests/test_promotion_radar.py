@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -196,6 +196,14 @@ def test_radar_api_endpoint_filters_and_kpis(tmp_path: Path):
             """,
             (now_str,),
         )
+        # 10 days old: outside 7d, inside 30d
+        conn.execute(
+            """
+            INSERT INTO promo_live_mentions (mention_id, altmetric_id, doi, post_type, category, posted_on, url)
+            VALUES ('m3', 555, '10.1016/j.xinn.2026.1', 'blog', 'social', ?, 'https://blog.example/3')
+            """,
+            ((datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%d %H:%M:%S"),),
+        )
         conn.commit()
 
     app = create_app()
@@ -209,6 +217,11 @@ def test_radar_api_endpoint_filters_and_kpis(tmp_path: Path):
     assert d["kpis"]["news_policy_7d"] == 1
     assert d["kpis"]["buzzing_unpromoted_7d"] == 1
     assert d["mentions"]["total"] == 2
+    # The cards follow the window picked on the page
+    assert (d["kpis"]["window_days"], d["kpis"]["mentions_window"], d["kpis"]["news_policy_window"]) == (7, 2, 1)
+    k30 = client.get("/api/promotion/radar?days=30&category=all").json()["kpis"]
+    assert (k30["window_days"], k30["mentions_window"], k30["news_policy_window"], k30["buzzing_unpromoted_window"]) == (30, 3, 2, 1)
+    assert k30["mentions_7d"] == 2  # the fixed counts used in the first card's second line stay as they were
 
     r_news = client.get("/api/promotion/radar?days=7&category=news")
     assert r_news.status_code == 200

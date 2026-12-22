@@ -136,12 +136,12 @@
       promoWcUnrecorded: "Unrecorded",
 
       // Live Radar (merged into Radar & Platforms)
-      radarKpiMentions7d: "Live Mentions (7d)",
-      radarKpiMentions7dSub: (m24, m30) => `${m24} in last 24h · ${m30} in 30d`,
-      radarKpiNews7d: "News / Blogs / Policy (7d)",
-      radarKpiNews7dSub: "High-authority external pickups in last 7d",
+      radarKpiMentions: "Live Mentions",
+      radarKpiMentionsOther: (n, win) => `${n} in ${win}`,
+      radarKpiNews: "News / Blogs / Policy",
+      radarKpiNewsSub: "Mentions by news outlets, blogs and policy documents",
       radarKpiUnpromoted: "Buzzing · Not on WeChat",
-      radarKpiUnpromotedSub: "Papers mentioned in 7d still unpromoted",
+      radarKpiUnpromotedSub: "Mentioned papers not yet promoted on WeChat",
       radarKpiHeadlines: "News Matches Today",
       radarKpiHeadlinesSub: (raw) => `From ${raw} recent science media headlines`,
       radarMentionsTitle: "Live Mentions Feed",
@@ -162,7 +162,7 @@
       radarMentionsEmpty: "No live mentions in this window/category yet.",
       radarOpenPostX: "View post on X ↗",
       radarOpenMention: "View mention ↗",
-      radarHeadlinesTitle: "Breaking Science Headlines → Your Catalog",
+      radarHeadlinesTitle: "Breaking Science Headlines vs Your Catalog",
       radarHeadlinesDesc: "Recent stories from Nature, Science News, ScienceDaily, Phys.org, MedicalXpress & MIT Tech Review matched to existing Innovation papers",
       radarAllSources: "All Sources",
       radarMatchedPrefix: "Matched:",
@@ -291,12 +291,12 @@
       promoWcPending: "待推送",
       promoWcUnrecorded: "未记录",
 
-      radarKpiMentions7d: "近 7 天实时提及",
-      radarKpiMentions7dSub: (m24, m30) => `近 24 小时 ${m24} 次 · 近 30 天 ${m30} 次`,
-      radarKpiNews7d: "新闻 / 博客 / 政策 (7天)",
-      radarKpiNews7dSub: "近 7 天高权重外部媒体与机构提及",
+      radarKpiMentions: "实时提及",
+      radarKpiMentionsOther: (n, win) => `${win} ${n} 次`,
+      radarKpiNews: "新闻 / 博客 / 政策",
+      radarKpiNewsSub: "新闻媒体、博客与政策文件的提及",
       radarKpiUnpromoted: "正在热议 · 未推微信",
-      radarKpiUnpromotedSub: "近 7 天有外部提及但尚未推送微信的论文",
+      radarKpiUnpromotedSub: "有外部提及但尚未推送微信的论文",
       radarKpiHeadlines: "今日热点匹配",
       radarKpiHeadlinesSub: (raw) => `从 ${raw} 条最新国际科学新闻中筛选`,
       radarMentionsTitle: "最新外部提及动态",
@@ -317,7 +317,7 @@
       radarMentionsEmpty: "当前时间窗或分类下暂无实时提及。",
       radarOpenPostX: "在 X 查看原帖 ↗",
       radarOpenMention: "查看来源 ↗",
-      radarHeadlinesTitle: "国际科学热点新闻 → 本刊可借势论文",
+      radarHeadlinesTitle: "国际科学热点新闻 vs 本刊可借势论文",
       radarHeadlinesDesc: "自动匹配 Nature、Science News、ScienceDaily、Phys.org、MedicalXpress 与 MIT Tech Review 最新报道与本刊已发论文",
       radarAllSources: "全部来源",
       radarMatchedPrefix: "匹配词：",
@@ -864,20 +864,28 @@
     if (!el) return;
     const k = radar?.kpis || {};
     const rawH = radar?.headlines?.raw_count || 0;
+    // The first three cards follow the Mentioned: 24h / 7d / 30d buttons in the top filter bar
+    const winKeys = { 1: "radarWin24h", 7: "radarWin7d", 30: "radarWin30d" };
+    const days = k.window_days || st.radarDays;
+    const byDays = { 1: k.mentions_24h, 7: k.mentions_7d, 30: k.mentions_30d };
+    const otherWins = [1, 7, 30]
+      .filter((d) => d !== days)
+      .map((d) => t("radarKpiMentionsOther", K().fmtNum(byDays[d] || 0), t(winKeys[d])))
+      .join(" · ");
     el.innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-label">${esc(t("radarKpiMentions7d"))}</div>
-        <div class="kpi-value">${K().fmtNum(k.mentions_7d || 0)}</div>
-        <div class="kpi-sub">${esc(t("radarKpiMentions7dSub", K().fmtNum(k.mentions_24h || 0), K().fmtNum(k.mentions_30d || 0)))}</div>
+        <div class="kpi-label">${esc(t("radarKpiMentions"))}</div>
+        <div class="kpi-value">${K().fmtNum(k.mentions_window || 0)}</div>
+        <div class="kpi-sub">${esc(otherWins)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">${esc(t("radarKpiNews7d"))}</div>
-        <div class="kpi-value" style="color:var(--amber);">${K().fmtNum(k.news_policy_7d || 0)}</div>
-        <div class="kpi-sub">${esc(t("radarKpiNews7dSub"))}</div>
+        <div class="kpi-label">${esc(t("radarKpiNews"))}</div>
+        <div class="kpi-value" style="color:var(--amber);">${K().fmtNum(k.news_policy_window || 0)}</div>
+        <div class="kpi-sub">${esc(t("radarKpiNewsSub"))}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">${esc(t("radarKpiUnpromoted"))}</div>
-        <div class="kpi-value" style="color:var(--blue-primary);">${K().fmtNum(k.buzzing_unpromoted_7d || 0)}</div>
+        <div class="kpi-value" style="color:var(--blue-primary);">${K().fmtNum(k.buzzing_unpromoted_window || 0)}</div>
         <div class="kpi-sub">${esc(t("radarKpiUnpromotedSub"))}</div>
       </div>
       <div class="kpi-card">

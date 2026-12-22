@@ -360,6 +360,16 @@
           </div>
 
           <div class="filter-pill-bar" id="global-filter-bar">
+            <!-- Promotion -> Radar & Platforms only: when the mentions were posted (cards + feed) -->
+            <span class="filter-date-group" id="flt-mentions-group" hidden>
+              <span class="filter-prefix" data-i18n="filterMentionedPrefix">Mentioned:</span>
+              <div class="segmented" id="promo-mentions-days" role="group" aria-label="Mention Window">
+                <button type="button" class="seg-btn" data-days="1" data-i18n="radarWin24h">24h</button>
+                <button type="button" class="seg-btn active" data-days="7" data-i18n="radarWin7d">7d</button>
+                <button type="button" class="seg-btn" data-days="30" data-i18n="radarWin30d">30d</button>
+              </div>
+              <span class="filter-divider"></span>
+            </span>
             <span class="filter-date-group" id="flt-date-range-group">
               <span class="filter-prefix" id="flt-date-prefix" data-i18n="filterPublishedPrefix" hidden>Published:</span>
               <label class="filter-field">
@@ -1133,11 +1143,6 @@
                 <p class="card-desc" data-i18n="radarMentionsDesc">Timestamped News, X, Blog, Policy &amp; Patent mentions of your papers from Altmetric Explorer</p>
               </div>
               <div class="card-controls">
-                <div class="segmented segmented-sm" id="promo-mentions-days" role="group" aria-label="Mention Window">
-                  <button type="button" class="seg-btn" data-days="1" data-i18n="radarWin24h">24h</button>
-                  <button type="button" class="seg-btn active" data-days="7" data-i18n="radarWin7d">7d</button>
-                  <button type="button" class="seg-btn" data-days="30" data-i18n="radarWin30d">30d</button>
-                </div>
                 <div class="segmented segmented-sm" id="promo-mentions-cat" role="group" aria-label="Mention Category">
                   <button type="button" class="seg-btn active" data-cat="all" data-i18n="radarCatAll">All</button>
                   <button type="button" class="seg-btn" data-cat="news" data-i18n="radarCatNews">News</button>
@@ -1172,7 +1177,7 @@
           <div class="card card-elevated" id="card-promo-headlines">
             <div class="card-header">
               <div>
-                <h2 class="card-title" data-i18n="radarHeadlinesTitle">Breaking Science Headlines → Your Catalog</h2>
+                <h2 class="card-title" data-i18n="radarHeadlinesTitle">Breaking Science Headlines vs Your Catalog</h2>
                 <p class="card-desc" data-i18n="radarHeadlinesDesc">Recent stories from Nature, Science News, ScienceDaily, Phys.org, MedicalXpress &amp; MIT Tech Review matched to existing Innovation papers</p>
               </div>
               <div class="card-controls">
