@@ -26,6 +26,8 @@
       syncStatusRunning: (done, total) => `Syncing OpenAlex... ${done} / ${total} DOIs`,
       syncStatusFailed: "Last sync failed — click to retry",
       syncLatestFailed: "latest sync failed, showing older data",
+      syncLatestPartial: "partial sync — will auto-retry",
+      syncLatestInterrupted: "last sync interrupted",
       syncOutOfDate: "over 36 h old",
       syncProgressText: (done, total, matched) =>
         `Fetching live citations from OpenAlex (${done} / ${total} DOIs · ${matched} matched)...`,
@@ -922,6 +924,8 @@
       syncStatusRunning: (done, total) => `正在同步 OpenAlex... ${done} / ${total} 篇`,
       syncStatusFailed: "上次同步失败 — 点击重试",
       syncLatestFailed: "最近一次同步失败，显示的是较早的数据",
+      syncLatestPartial: "部分同步未完成，将自动重试",
+      syncLatestInterrupted: "上次同步已中断",
       syncOutOfDate: "已超过 36 小时未更新",
       syncProgressText: (done, total, matched) =>
         `正在从 OpenAlex 拉取实时引文数据（${done} / ${total} 篇 DOI · 已匹配 ${matched} 篇）...`,

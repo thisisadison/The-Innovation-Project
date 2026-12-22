@@ -16,6 +16,7 @@ from typing import Any
 import requests
 
 from backend.config import get_settings
+from backend.db.backup import ensure_daily_backup
 from backend.db.database import get_connection, init_db
 
 OPENALEX_WORKS_URL = "https://api.openalex.org/works"
@@ -732,20 +733,21 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
             logger.warning("CWTS Core IF sync failed during citation run %s: %s", run_id, exc)
             sub_errors.append(f"core_if: {exc}")
 
+        final_status = "partial" if sub_errors else "completed"
         err_msg = "; ".join(sub_errors)[:500] if sub_errors else None
         with get_connection(db_path) as conn:
             conn.execute(
                 """
                 UPDATE citation_sync_runs
-                SET status = 'completed', processed_dois = ?, matched_dois = ?,
+                SET status = ?, processed_dois = ?, matched_dois = ?,
                     error_message = ?, finished_at = datetime('now')
                 WHERE id = ?
                 """,
-                (processed, matched_total, err_msg, run_id),
+                (final_status, processed, matched_total, err_msg, run_id),
             )
         out_res: dict[str, Any] = {
             "run_id": run_id,
-            "status": "completed",
+            "status": final_status,
             "total_dois": len(dois),
             "processed_dois": processed,
             "matched_dois": matched_total,
@@ -770,6 +772,24 @@ def _run_sync_job(run_id: int, db_path: Path | str, api_key: str | None, email: 
                 _ACTIVE_SYNC_RUN_ID = None
 
 
+def close_interrupted_citation_runs(db_path: Path | str) -> int:
+    """Mark any orphaned 'running' citation sync rows as 'interrupted'."""
+    target = Path(db_path)
+    if not target.exists():
+        return 0
+    with get_connection(target) as conn:
+        cur = conn.execute(
+            """
+            UPDATE citation_sync_runs
+            SET status = 'interrupted',
+                error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                finished_at = datetime('now')
+            WHERE status = 'running'
+            """
+        )
+        return int(cur.rowcount or 0)
+
+
 def start_citation_sync(db_path: Path | str | None = None, *, background: bool = True) -> dict[str, Any]:
     """Start a full OpenAlex refresh for all DOIs in SQLite (async thread or blocking)."""
     global _ACTIVE_SYNC_RUN_ID
@@ -782,6 +802,15 @@ def start_citation_sync(db_path: Path | str | None = None, *, background: bool =
             return {"status": "already_running", "run_id": _ACTIVE_SYNC_RUN_ID}
 
         with get_connection(target_db) as conn:
+            conn.execute(
+                """
+                UPDATE citation_sync_runs
+                SET status = 'interrupted',
+                    error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                    finished_at = datetime('now')
+                WHERE status = 'running'
+                """
+            )
             total = conn.execute(
                 "SELECT COUNT(DISTINCT doi) AS cnt FROM publications WHERE doi IS NOT NULL AND doi != ''"
             ).fetchone()["cnt"]
@@ -820,7 +849,7 @@ def _should_run_daily_sync(db_path: Path) -> bool:
         recent_failed = conn.execute(
             """
             SELECT 1 FROM citation_sync_runs
-            WHERE status = 'failed'
+            WHERE status IN ('failed', 'partial')
               AND finished_at IS NOT NULL
               AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
             LIMIT 1
@@ -846,11 +875,16 @@ def _should_run_daily_sync(db_path: Path) -> bool:
 
 
 def _daily_scheduler_loop(db_path: Path) -> None:
+    logger = logging.getLogger(__name__)
     if _SCHEDULER_STOP.wait(60):
         return
     while not _SCHEDULER_STOP.is_set():
         try:
             if _should_run_daily_sync(db_path):
+                try:
+                    ensure_daily_backup(db_path)
+                except Exception as exc:
+                    logger.warning("Daily SQLite backup before citation sync failed: %s", exc)
                 start_citation_sync(db_path=db_path, background=True)
         except Exception:
             pass

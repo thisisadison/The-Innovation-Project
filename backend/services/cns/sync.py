@@ -1183,6 +1183,25 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                 _ACTIVE_CNS_RUN_ID = None
 
 
+def close_interrupted_cns_runs(db_path: Path | str) -> int:
+    """Mark any orphaned 'running' CNS sync rows as 'interrupted'."""
+    target = Path(db_path)
+    if not target.exists():
+        return 0
+    with get_connection(target) as conn:
+        cur = conn.execute(
+            """
+            UPDATE cns_sync_runs
+            SET status = 'interrupted',
+                step_label = 'Interrupted',
+                error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                finished_at = datetime('now')
+            WHERE status = 'running'
+            """
+        )
+        return int(cur.rowcount or 0)
+
+
 def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True) -> dict[str, Any]:
     """Start an isolated CNS exact-census sync via OpenAlex (async thread or blocking)."""
     global _ACTIVE_CNS_RUN_ID
@@ -1195,6 +1214,16 @@ def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True
             return {"status": "already_running", "run_id": _ACTIVE_CNS_RUN_ID}
 
         with get_connection(target_db) as conn:
+            conn.execute(
+                """
+                UPDATE cns_sync_runs
+                SET status = 'interrupted',
+                    step_label = 'Interrupted',
+                    error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                    finished_at = datetime('now')
+                WHERE status = 'running'
+                """
+            )
             cur = conn.execute(
                 "INSERT INTO cns_sync_runs (status, step_label, progress_pct) VALUES ('running', 'Starting exact CNS census...', 5)"
             )
@@ -1229,7 +1258,7 @@ def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
         recent_failed = conn.execute(
             """
             SELECT 1 FROM cns_sync_runs
-            WHERE status = 'failed'
+            WHERE status IN ('failed', 'partial')
               AND finished_at IS NOT NULL
               AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
             LIMIT 1

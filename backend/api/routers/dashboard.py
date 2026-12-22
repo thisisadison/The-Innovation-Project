@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import logging
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -16,7 +17,10 @@ from pydantic import BaseModel, Field
 
 from backend.api.deps import get_db_path
 from backend.config import Settings, get_settings
+from backend.db.backup import create_db_backup
 from backend.db.database import get_connection
+
+logger = logging.getLogger(__name__)
 from backend.services.dashboard.weekly_brief import get_weekly_brief
 from backend.services.publications.analytics import (
     DashboardFilter,
@@ -267,6 +271,12 @@ async def import_workbook_upload(
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     saved_path.write_bytes(content)
 
+    backup_path: Path | None = None
+    try:
+        backup_path = create_db_backup(db_path, reason="pre_upload")
+    except Exception as exc:
+        logger.warning("Pre-upload SQLite backup failed: %s", exc)
+
     try:
         summary = import_excel_workbook(saved_path, db_path=db_path, source_filename=raw_name)
     except ValueError as exc:
@@ -276,7 +286,11 @@ async def import_workbook_upload(
         saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"Failed to parse Excel workbook: {exc}") from exc
 
-    return {"status": "ok", "summary": asdict(summary)}
+    return {
+        "status": "ok",
+        "summary": asdict(summary),
+        "backup_file": backup_path.name if backup_path else None,
+    }
 
 
 # ==================== EDITORIAL MANAGER: CRUD, DOI AUTO-FILL & MASTER EXCEL EXPORT ====================

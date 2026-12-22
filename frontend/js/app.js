@@ -3576,6 +3576,8 @@
   // Amber dot plus a short reason when the shown data is old or the latest run failed
   function syncWarnSuffix(lastSyncedAt, run) {
     if (run && run.status === "failed") return ` · ${t("syncLatestFailed")}`;
+    if (run && run.status === "partial") return ` · ${t("syncLatestPartial")}`;
+    if (run && run.status === "interrupted") return ` · ${t("syncLatestInterrupted")}`;
     if (isSyncStale(lastSyncedAt)) return ` · ${t("syncOutOfDate")}`;
     return "";
   }
@@ -3621,6 +3623,7 @@
     btn.classList.remove("is-syncing");
     btnLbl.textContent = t("btnRefreshLive");
     strip.hidden = true;
+    statusText.title = run?.error_message || "";
 
     if (run && run.status === "failed" && !cache.matched_dois) {
       dot.className = "live-dot idle";
@@ -5287,6 +5290,7 @@
     btn.classList.remove("is-syncing");
     btnLbl.textContent = t("btnRefreshCns");
     strip.hidden = true;
+    statusText.title = run?.error_message || "";
 
     if (run && run.status === "failed" && !cache.journals_count) {
       dot.className = "live-dot idle";

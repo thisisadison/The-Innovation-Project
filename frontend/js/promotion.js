@@ -25,6 +25,8 @@
       promoBtnSyncing: "Refreshing...",
       promoSyncDone: (dt) => `Promotion data refreshed ${dt}`,
       promoSyncFailedAt: (dt) => `Latest promotion refresh failed ${dt} — click to retry`,
+      promoSyncPartialAt: (dt) => `Promotion partially refreshed ${dt} — auto-retry scheduled`,
+      promoSyncInterruptedAt: (dt) => `Last promotion refresh interrupted (${dt})`,
       promoNextSync: (dt) => ` · Next auto-sync ${dt}`,
       promoSyncDueSoon: " · Auto-sync due soon",
       promoNeverSynced: "Promotion data not refreshed yet",
@@ -184,6 +186,8 @@
       promoBtnSyncing: "正在刷新...",
       promoSyncDone: (dt) => `推广数据刷新于 ${dt}`,
       promoSyncFailedAt: (dt) => `最近一次推广数据刷新失败（${dt}）— 点击重试`,
+      promoSyncPartialAt: (dt) => `推广数据部分刷新（${dt}）— 将自动重试`,
+      promoSyncInterruptedAt: (dt) => `上次推广数据刷新中断（${dt}）`,
       promoNextSync: (dt) => ` · 下次自动同步 ${dt}`,
       promoSyncDueSoon: " · 即将自动同步",
       promoNeverSynced: "推广数据尚未刷新",
@@ -382,8 +386,12 @@
     lbl.textContent = t("promoBtnSync");
     if (run.finished_at) {
       const failed = run.status === "failed";
+      const partial = run.status === "partial";
+      const interrupted = run.status === "interrupted";
+      const warn = failed || partial || interrupted;
       const stale = K().isSyncStale(run.finished_at);
-      dot.className = failed || stale ? "live-dot stale" : "live-dot";
+      dot.className = warn || stale ? "live-dot stale" : "live-dot";
+      text.title = run.error_message || "";
       let nextEta = "";
       if (status.auto_sync?.enabled) {
         nextEta = status.auto_sync.next_run_at
@@ -392,9 +400,16 @@
             ? t("promoSyncDueSoon")
             : "";
       }
-      const lead = failed ? t("promoSyncFailedAt", formatUtc(run.finished_at)) : t("promoSyncDone", formatUtc(run.finished_at));
-      text.textContent = `${lead}${stale && !failed ? ` · ${t("syncOutOfDate")}` : ""}${nextEta}`;
+      const lead = failed
+        ? t("promoSyncFailedAt", formatUtc(run.finished_at))
+        : partial
+          ? t("promoSyncPartialAt", formatUtc(run.finished_at))
+          : interrupted
+            ? t("promoSyncInterruptedAt", formatUtc(run.finished_at))
+            : t("promoSyncDone", formatUtc(run.finished_at));
+      text.textContent = `${lead}${stale && !warn ? ` · ${t("syncOutOfDate")}` : ""}${nextEta}`;
     } else {
+      text.title = "";
       dot.className = "live-dot idle";
       text.textContent = t("promoNeverSynced");
     }

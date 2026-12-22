@@ -507,11 +507,26 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
         patch.object(promo_sync.openalex_src, "fetch_citing_batch", side_effect=fake_citing),
         patch.object(promo_sync, "fetch_crossref_dates", return_value={_doi(6): "2024-01-20"}),
         patch.object(promo_sync.altmetric_src, "fetch_altmetric", side_effect=fake_altmetric),
+        patch(
+            "backend.services.promotion.radar.sync_radar_data",
+            return_value={
+                "mentions_saved": 2,
+                "mentions_error": None,
+                "mentions_capped": False,
+                "headlines_saved": 3,
+                "feed_errors": [],
+            },
+        ),
     ):
         res = promo_sync.start_promotion_sync(promo_db, background=False)
 
     assert res["status"] == "completed"
-    assert {k: v["status"] for k, v in res["stages"].items()} == {"openalex": "done", "crossref": "done", "altmetric": "done"}
+    assert {k: v["status"] for k, v in res["stages"].items()} == {
+        "openalex": "done",
+        "crossref": "done",
+        "altmetric": "done",
+        "radar": "done",
+    }
     # Papers 2-20 went online in Jan 2024 and were fetched already: their numbers are final, so only paper 1 is asked
     assert asked == [_doi(1)]
     with get_connection(promo_db) as conn:
