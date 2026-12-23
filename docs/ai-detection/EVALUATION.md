@@ -296,3 +296,30 @@ The test sets used so far become development sets, used to choose between versio
 v3 replaces v2 only if marks 4 to 9 all hold and at least two of marks 1 to 3 are reached. "Not worse" means that the 95% interval of the
 paired difference does not lie wholly below zero. With so few Opus passages only a gain of roughly 10 points could be proven,
 so Opus is a goal. Text polished by DeepSeek and Haiku is reported without a mark, because almost none is left to test on.
+
+### Training runs so far (development sets, not the final test)
+
+Share of AI passages caught when each detector flags 2% of human passages (`scripts/ai_detection/compare_detectors.py`); changes in
+points against v2. R0 is v2's data with another random start and shows what chance alone does.
+
+| | v2 | R0: v2 again | R1: + research text | R2: + weights | R3: R1 + other subjects | R4: R3 + hard human text | L1: R3's data, large |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet (373) | 77.5% | -2.4 | 0.0 | -0.5 | +2.4 | +2.4 | +4.0 |
+| Claude Opus (91) | 63.7% | +4.4 | +4.4 | +2.2 | +3.3 | +5.5 | **+14.3** |
+| GPT-5.1 (311) | 86.5% | 0.0 | +1.3 | +2.6 | +3.9 | +2.6 | +4.5 |
+| GPT-6 astra (77) | 80.5% | -9.1 | -2.6 | -2.6 | 0.0 | 0.0 | 0.0 |
+| GPT-6, polished (424) | 87.7% | -0.5 | +0.7 | 0.0 | +3.8 | +1.2 | +4.0 |
+| Llama (1,051) | 74.9% | -2.4 | +5.9 | +5.7 | +5.9 | +6.8 | **+11.2** |
+| Haiku and DeepSeek Flash, polished (466) | 78.8% | -3.4 | -3.2 | -1.3 | +2.6 | +0.4 | +2.8 |
+| *Mean of the groups above* | | -1.9 | +0.9 | +0.9 | +3.1 | +2.7 | **+5.8** |
+| Newer OpenAI, all (2,338) | 93.5% | -0.7 | 0.0 | -0.5 | +1.2 | +0.2 | +1.9 |
+| Biomedical, AI_Polish (638) | 90.9% | -0.9 | +0.6 | +0.2 | +0.2 | +0.5 | +1.6 |
+| Human abstracts translated by AI, flagged | 43.3% | +0.5 | 0.0 | +2.5 | +2.0 | -1.3 | +4.7 |
+
+- **Text:** R3's is used. Counting weak models double (R2) made no difference beyond chance. Adding the 2,233 human passages that R3
+  scored highest (R4, `build_hard_humans.py`) gave nothing on the whole and caught less newer OpenAI text than R3 (-1.0, 95% interval -1.8 to -0.2).
+- **Size:** with the same text, large beats base by 2.7 points on the mean of the weak groups, mostly Opus (+11.0, interval +3.3 to +19.3) and
+  Llama (+5.3, +3.6 to +6.9).
+- **Next:** L2 repeats L1 with another random start. Fixed before L2 was scored: L1 is the candidate if L2 also beats R3 on the mean of
+  the weak groups and is no worse on AI_Polish. The better of the two is not picked, because that would favour a lucky run.
+- **To watch:** more human text translated by AI is flagged (48.0% against 43.3%).
