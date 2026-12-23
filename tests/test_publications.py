@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import openpyxl
@@ -213,6 +214,60 @@ def test_hardened_importer_column_shifts_and_bad_upload_guard(tmp_path: Path) ->
     assert pubs[0]["chinese_title"] == "气候变暖论文"
     assert pubs[0]["journal_code"] == "TICL"
     assert pubs[0]["doi"] == "10.59717/j.xinn-clim.2027.100001"
+
+
+def _not_imported_issues(db_path: Path) -> list[dict]:
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        return [
+            dict(r)
+            for r in conn.execute("SELECT * FROM data_quality_issues WHERE issue_type = 'papers_not_imported'")
+        ]
+
+
+def test_journal_sheet_with_unreadable_header_raises_hygiene_error(tmp_path: Path) -> None:
+    """A mistyped header ('Volume 1' where 'Issue 1' belongs) must not drop a journal silently."""
+    path = _create_sample_workbook(tmp_path / "bad_header.xlsx")
+    wb = openpyxl.load_workbook(path)
+    wb["The Innovation Life"]["B1"] = "Volume 1"
+    # Neither a scratch sheet that lists DOIs nor a journal sheet with no papers yet is an error
+    notes = wb.create_sheet("Editor Notes")
+    notes.append(["Check", "https://doi.org/10.1016/j.xinn.2025.100001"])
+    wb.create_sheet("The Innovation Future").append(["Volume 1", "Volume 1", "Title", "Category", "Source", "DOI"])
+    wb.save(path)
+
+    db_path = tmp_path / "bad_header.db"
+    summary = import_excel_workbook(path, db_path=db_path)
+    assert summary.journal_count == 1
+    assert summary.publication_count == 2
+
+    issues = _not_imported_issues(db_path)
+    assert len(issues) == 1
+    assert issues[0]["severity"] == "error"
+    assert issues[0]["sheet_name"] == "The Innovation Life"
+    assert issues[0]["sheet_row"] == 1
+    assert issues[0]["raw_value"] == "Volume 1 | Volume 1"
+    assert issues[0]["message"].startswith("1 paper not imported")
+
+
+def test_papers_above_first_readable_header_raise_hygiene_error(tmp_path: Path) -> None:
+    path = _create_sample_workbook(tmp_path / "partial.xlsx")
+    wb = openpyxl.load_workbook(path)
+    til = wb["The Innovation Life"]
+    til["B1"] = "Volume 1"
+    til.append([None, 2, "Paper Without DOI Yet", "Review"])
+    til.append(["Volume 1", "Issue 2", "Title", "Category", "Source", "DOI", "Discipline", "WeChat", "中文标题"])
+    til.append(["Apr-1-2026", 1, "Paper Delta", "Review", "Citation D", "https://doi.org/10.59717/j.xinn-life.2026.100002"])
+    wb.save(path)
+
+    db_path = tmp_path / "partial.db"
+    summary = import_excel_workbook(path, db_path=db_path)
+    assert summary.journal_count == 2
+    assert summary.publication_count == 3
+
+    issues = _not_imported_issues(db_path)
+    assert len(issues) == 1
+    assert issues[0]["message"].startswith("2 papers not imported")
 
 
 def test_real_master_workbook_if_present(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@ ISSUE_RE = re.compile(r"^(?:Issue|Iss\.?|No\.?)\s*(\d+)|^第\s*(\d+)\s*期", re.
 ROMAN_RE = re.compile(r"^[IVXLCDM]+$")
 VC_CODE_RE = re.compile(r"^([IVXLCDM]+)-(\d+)$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+DOI_IN_CELL_RE = re.compile(r"\b10\.\d{4,9}/\S")
 JOURNAL_CODE_RE = re.compile(r"^(.*?)\s*\(([A-Z]{2,8})\)\s*$")
 VC_NAME_ZH_RE = re.compile(r"^(.*?)\s*\(([^)]+)\)\s*$")
 COLLECTING_DATE_RE = re.compile(r"Collecting\s+Date\s*:\s*([0-9-]+)", re.IGNORECASE)
@@ -263,6 +264,17 @@ def _find_vc_sheet_name(wb: openpyxl.Workbook) -> str | None:
         if "virtual collection" in low or "虚拟专辑" in name:
             return name
     return None
+
+
+def _is_journal_sheet(sheet_name: str, journal_meta: dict[str, dict[str, Any]]) -> bool:
+    return sheet_name in journal_meta or sheet_name.strip().lower().startswith("the innovation")
+
+
+def _looks_like_paper_row(vals: list[Any]) -> bool:
+    """A row with a DOI, or with an item number followed by a title (papers whose DOI is not assigned yet)."""
+    if any(DOI_IN_CELL_RE.search(_clean_str(v)) for v in vals):
+        return True
+    return _clean_str(_cell_at(vals, 1)).isdigit() and bool(_clean_str(_cell_at(vals, 2)))
 
 
 def _map_journal_columns(header_vals: list[Any], vol_col: int, issue_col: int) -> dict[str, int]:
@@ -673,6 +685,9 @@ def import_excel_workbook(
         issue_item_seq = 0
         earliest_date: str | None = None
         sheet_pub_count = 0
+        # Paper rows that cannot be imported because no Volume/Issue header was recognised above them
+        unread_rows: list[int] = []
+        unread_header: tuple[int, str] | None = None
 
         for r in range(1, ws.max_row + 1):
             vals = [ws.cell(r, c).value for c in range(1, scan_cols + 1)]
@@ -704,6 +719,10 @@ def import_excel_workbook(
                 continue
 
             if cur_vol is None or cur_issue is None:
+                if _looks_like_paper_row(vals):
+                    unread_rows.append(r)
+                elif not unread_rows:
+                    unread_header = (r, " | ".join(_clean_str(v) or "(empty)" for v in vals[:2]))
                 continue
 
             title_val = _clean_str(_cell_at(vals, cur_col_map.get("title")))
@@ -857,6 +876,27 @@ def import_excel_workbook(
                     "wechat_status": wc_status,
                     "wechat_date": wc_date,
                     "wechat_lag_days": wc_lag,
+                }
+            )
+
+        if unread_rows and _is_journal_sheet(sheet_name, journal_meta):
+            header_row, header_text = unread_header or (unread_rows[0], "(no header row)")
+            n_unread = len(unread_rows)
+            quality_issues.append(
+                {
+                    "severity": "error",
+                    "issue_type": "papers_not_imported",
+                    "sheet_name": sheet_name,
+                    "sheet_row": header_row,
+                    "journal_name": sheet_name,
+                    "field_name": "volume_issue",
+                    "raw_value": header_text,
+                    "normalized_value": None,
+                    "message": (
+                        f"{n_unread} {'paper' if n_unread == 1 else 'papers'} not imported: "
+                        f"no 'Volume N' / 'Issue N' header above row {unread_rows[0]}. "
+                        "Fix the header in Excel and upload again."
+                    ),
                 }
             )
 
