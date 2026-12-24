@@ -24,6 +24,8 @@
         "Export Content (post-level) and Overview (daily totals) from x.com/i/account_analytics, then upload one or both files here. Overlapping uploads update safely with zero duplicates.",
       xCheckpointNone: "No data uploaded yet — waiting for Content or Overview export",
       xCheckpointAsOf: (asOf, spanStart) => `Data as of ${asOf} · Span: ${spanStart} → ${asOf}`,
+      xStaleBadge: (asOf, days) => `Data ends ${asOf} · ${days} days behind`,
+      xStaleTip: "The 7D / 14D / 30D windows count back from the last day in the uploaded files, not from today. Upload a newer X export to bring them up to date.",
       xCheckpointDetail: (cTxt, oTxt) => [cTxt, oTxt].filter(Boolean).join(" · "),
       xContentMeta: (n, dt) => `Content: ${n} posts (uploaded ${dt})`,
       xOverviewMeta: (n, dt) => `Overview: ${n} days (uploaded ${dt})`,
@@ -72,7 +74,9 @@
       xAxisImpressions: "Impressions",
       xAxisEngRate: "Eng. Rate %",
       xAxisFollows: "Followers / Day",
-      xCadenceBucketFmt: (b, d) => (b === "0" ? `0 posts (${d}d)` : `${b} posts/d (${d}d)`),
+      xCadenceBucketFmt: (b) => b,
+      xCadenceTipHeader: (b, d) =>
+        b === "0" ? `0 posts (${d} ${d === 1 ? "day" : "days"})` : `${b} posts/day (${d} ${d === 1 ? "day" : "days"})`,
       xNoOverviewMsg: "Upload an X Analytics Overview CSV for daily & weekday trends",
 
       xCardPostsTitle: "X Post Explorer",
@@ -108,6 +112,8 @@
         "请从 x.com/i/account_analytics 导出 Content（单帖明细）与 Overview（每日汇总）文件并在此上传；支持重复增量上传，自动去重更新。",
       xCheckpointNone: "暂无数据 — 请上传 X Analytics 的 Content 或 Overview 文件",
       xCheckpointAsOf: (asOf, spanStart) => `数据截至 ${asOf} · 覆盖区间：${spanStart} → ${asOf}`,
+      xStaleBadge: (asOf, days) => `数据截至 ${asOf} · 落后 ${days} 天`,
+      xStaleTip: "7D / 14D / 30D 从上传文件的最后一天往前计算，而非今天。请上传新的 X 导出文件以更新。",
       xCheckpointDetail: (cTxt, oTxt) => [cTxt, oTxt].filter(Boolean).join(" · "),
       xContentMeta: (n, dt) => `单帖明细：${n} 条（上传于 ${dt}）`,
       xOverviewMeta: (n, dt) => `每日汇总：${n} 天（上传于 ${dt}）`,
@@ -156,7 +162,8 @@
       xAxisImpressions: "曝光量",
       xAxisEngRate: "互动率 %",
       xAxisFollows: "每日关注变化",
-      xCadenceBucketFmt: (b, d) => (b === "0" ? `0 帖 (${d}天)` : `${b} 帖/天 (${d}天)`),
+      xCadenceBucketFmt: (b) => b,
+      xCadenceTipHeader: (b, d) => (b === "0" ? `0 帖（${d} 天）` : `${b} 帖/天（${d} 天）`),
       xNoOverviewMsg: "请上传 X Analytics Overview CSV 以查看每日趋势与星期分析",
 
       xCardPostsTitle: "X 单帖浏览与互动明细",
@@ -178,7 +185,7 @@
   });
 
   const st = {
-    window: "30d",
+    window: "7d",
     dateFrom: "",
     dateTo: "",
     q: "",
@@ -403,7 +410,7 @@
                 ? `${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_per_post)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_per_post)}</strong>${postsMeta}`
                 : "—";
               return [
-                `<div style="font-weight:600;margin-bottom:4px">${esc(first.axisValue)}</div>`,
+                `<div style="font-weight:600;margin-bottom:4px">${esc(t("xCadenceTipHeader", r.bucket, r.days))}</div>`,
                 `<div>${esc(t("xTipDaily"))}: ${esc(t("xTipMed"))} <strong>${K().fmtNum(r.median_impressions)}</strong> · ${esc(t("xTipAvg"))} <strong>${K().fmtNum(r.avg_impressions)}</strong></div>`,
                 `<div>${esc(t("xTipPerPost"))}: ${perPostLine}</div>`,
               ].join("");
@@ -412,7 +419,7 @@
           legend: { bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontSize: 11.5, color: "#475874" } },
           toolbox: K().toolboxSave(`x_posting_cadence_${st.cadenceStat}`),
           graphic: [],
-          grid: { top: 32, left: 56, right: 52, bottom: 64 },
+          grid: { top: 32, left: 56, right: 58, bottom: 64 },
           xAxis: {
             type: "category",
             data: rows.map((r) => t("xCadenceBucketFmt", r.bucket, r.days)),
@@ -421,8 +428,21 @@
             axisLine: { lineStyle: { color: "#D6E2F5" } },
           },
           yAxis: [
-            { type: "value", name: t("xAxisImpressions"), splitLine, axisLabel: { color: "#6C7D99" } },
-            { type: "value", name: perPostName, position: "right", splitLine: { show: false }, axisLabel: { color: "#6C7D99" } },
+            {
+              type: "value",
+              name: t("xAxisImpressions"),
+              nameTextStyle: { align: "left" },
+              splitLine,
+              axisLabel: { color: "#6C7D99" },
+            },
+            {
+              type: "value",
+              name: t("xTipPerPost"),
+              nameTextStyle: { align: "right" },
+              position: "right",
+              splitLine: { show: false },
+              axisLabel: { color: "#6C7D99" },
+            },
           ],
           series: [
             {
@@ -571,6 +591,25 @@
       .join("");
   }
 
+  // Amber warning when the newest uploaded day is more than a week before today
+  const STALE_AFTER_DAYS = 7;
+  function renderStaleBadge(status) {
+    const badge = $("#x-stale-badge");
+    if (!badge) return;
+    const asOf = status && status.has_any ? String(status.data_as_of || "").slice(0, 10) : "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asOf);
+    if (!m) {
+      badge.hidden = true;
+      return;
+    }
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((todayUtc - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86400000);
+    badge.hidden = days <= STALE_AFTER_DAYS;
+    badge.textContent = days > STALE_AFTER_DAYS ? t("xStaleBadge", asOf, days) : "";
+    badge.dataset.tip = t("xStaleTip");
+  }
+
   async function loadDashboard() {
     const params = new URLSearchParams({
       window: st.window,
@@ -588,6 +627,7 @@
 
     const status = data.status || {};
     renderCheckpoint(status);
+    renderStaleBadge(status);
 
     const hasAny = Boolean(status.has_any);
     $("#x-empty-card").hidden = hasAny;

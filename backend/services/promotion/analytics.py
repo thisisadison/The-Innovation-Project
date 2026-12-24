@@ -22,7 +22,7 @@ import sqlite3
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.config import get_settings
@@ -338,6 +338,25 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
     running = is_promo_sync_running()
     if latest and latest["status"] == "running" and not running:
         latest = {**latest, "status": "interrupted"}
+    enabled = bool(settings.auto_sync_promo and settings.auto_sync_promo_interval_hours > 0)
+    interval_hours = float(settings.auto_sync_promo_interval_hours)
+    next_run_at: str | None = None
+    due_soon = False
+    if enabled:
+        from backend.services.schedule import compute_next_daily_sync, parse_daily_hhmm, parse_sqlite_utc
+
+        hour, minute = parse_daily_hhmm(settings.auto_sync_time)
+        completed = conn.execute(
+            "SELECT finished_at FROM promo_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        fin_dt = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        next_run_at, due_soon = compute_next_daily_sync(
+            fin_dt,
+            hour=hour,
+            minute=minute,
+            offset_minutes=10,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
     return {
         "is_running": running,
         "latest_run": latest,
@@ -346,6 +365,12 @@ def get_promotion_status(conn: sqlite3.Connection) -> dict[str, Any]:
             "openalex": True,
             "crossref": True,
             "altmetric": bool(settings.altmetric_api_key),
+        },
+        "auto_sync": {
+            "enabled": enabled,
+            "interval_hours": interval_hours,
+            "next_run_at": next_run_at,
+            "due_soon": due_soon,
         },
         "data_through": data_through_date().isoformat(),
     }

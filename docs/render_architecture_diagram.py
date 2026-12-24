@@ -38,24 +38,25 @@ NODES = {
         ("mono", "services/dashboard/"), ("api", "/api/dashboard"), ("ext", ["OpenAlex", "Crossref"])]),
 
     "jobs": dict(title="Background jobs", lines=[
-        "check every 15 minutes", "citations: once a day", "topics and CNS: every 24 h"]),
+        "daily at 06:00 / 06:05 / 06:10", "citations · topics & CNS · promo", "auto-retries failed/partial runs"]),
     "db": dict(kind="store", title="Database", lines=[
-        ("mono", "data/innovation.db"), "SQLite, one file", "every part reads and writes it"]),
-    "promotion": dict(title="Promotion", lines=[
+        ("mono", "data/innovation.db"), "SQLite (WAL mode), one file", "auto-backed up to data/backups/"]),
+    "promotion": dict(title="Promotion & Radar", lines=[
         ("mono", "services/promotion/"), ("api", "/api/promotion"),
-        ("ext", ["OpenAlex", "Crossref", "Altmetric"]), "refreshed on button click"]),
+        ("ext", ["OpenAlex", "Crossref", "Altmetric", "RSS"]), "daily auto-sync + manual refresh"]),
 
     "x": dict(title="X Analytics", lines=[
         "from uploaded X exports", ("mono", "services/x_analytics/"), ("api", "/api/x-analytics")]),
     "i18n": dict(title="Chinese translation", lines=[
         ("mono", "services/i18n/"), ("api", "/api/i18n"), ("ext", ["Azure", "DeepL", "MyMemory"]),
         "uses the first one set up"]),
-    "aid": dict(title="AI Detection", lines=[
-        ("mono", "services/ai_detection/"), ("api", "/api/ai-detection"),
+    "aid": dict(title="Editorial Integrity", lines=[
+        ("mono", "services/ai_detection/"), ("mono", "services/ethics/"),
+        ("api", "/api/ai-detection"), ("api", "/api/ethics"),
         ("ext", ["Crossref", "OpenAlex", "Semantic Scholar"])]),
 
     "files": dict(title="Files you upload", lines=[
-        "publications workbook (.xlsx)", "X Analytics exports", "manuscripts: PDF, TeX, TXT"]),
+        "publications workbook (.xlsx)", "X Analytics exports (.csv/.xlsx)", "manuscripts: PDF, DOCX, TeX, TXT"]),
     "browser": dict(title="Browser", lines=[
         ("mono", "frontend/"), "plain HTML, CSS, JavaScript", "charts drawn with ECharts"]),
     "models": dict(kind="store", title="AI models", lines=[

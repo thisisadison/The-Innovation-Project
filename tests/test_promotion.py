@@ -507,11 +507,26 @@ def test_sync_runs_every_stage_with_mocked_sources(promo_db: Path, monkeypatch) 
         patch.object(promo_sync.openalex_src, "fetch_citing_batch", side_effect=fake_citing),
         patch.object(promo_sync, "fetch_crossref_dates", return_value={_doi(6): "2024-01-20"}),
         patch.object(promo_sync.altmetric_src, "fetch_altmetric", side_effect=fake_altmetric),
+        patch(
+            "backend.services.promotion.radar.sync_radar_data",
+            return_value={
+                "mentions_saved": 2,
+                "mentions_error": None,
+                "mentions_capped": False,
+                "headlines_saved": 3,
+                "feed_errors": [],
+            },
+        ),
     ):
         res = promo_sync.start_promotion_sync(promo_db, background=False)
 
     assert res["status"] == "completed"
-    assert {k: v["status"] for k, v in res["stages"].items()} == {"openalex": "done", "crossref": "done", "altmetric": "done"}
+    assert {k: v["status"] for k, v in res["stages"].items()} == {
+        "openalex": "done",
+        "crossref": "done",
+        "altmetric": "done",
+        "radar": "done",
+    }
     # Papers 2-20 went online in Jan 2024 and were fetched already: their numbers are final, so only paper 1 is asked
     assert asked == [_doi(1)]
     with get_connection(promo_db) as conn:
@@ -639,3 +654,73 @@ def test_export_and_import_promotion_data(promo_db: Path, tmp_path: Path) -> Non
     sqlite3.connect(junk).execute("CREATE TABLE x (a)").connection.commit()
     with pytest.raises(ValueError, match="not a promotion data export"):
         import_promo_data(other, junk)
+
+
+def test_promotion_auto_scheduler_should_run_rules_and_status_eta(promo_db: Path, tmp_path: Path) -> None:
+    empty_db = tmp_path / "empty.db"
+    init_db(empty_db)
+    assert promo_sync._should_run_promotion_sync(empty_db, interval_hours=24.0) is False
+
+    # Seeded promo_db has publications with DOIs and no promo_sync_runs yet
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is True
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=0.0) is False
+
+    with get_connection(promo_db) as conn:
+        # Completed run 2h ago blocks automatic re-run within 24h
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('completed', datetime('now', '-2 hours'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is False
+
+    with get_connection(promo_db) as conn:
+        st = A.get_promotion_status(conn)
+        assert st["auto_sync"]["enabled"] is True
+        assert st["auto_sync"]["interval_hours"] == 24.0
+        assert st["auto_sync"]["next_run_at"] is not None
+
+        # Failed run within 1h holds back automatic retries
+        conn.execute("DELETE FROM promo_sync_runs")
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('failed', datetime('now', '-20 minutes'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is False
+
+    with get_connection(promo_db) as conn:
+        # Old completed run >24h ago allows next scheduled sync
+        conn.execute("DELETE FROM promo_sync_runs")
+        conn.execute(
+            "INSERT INTO promo_sync_runs (status, finished_at) VALUES ('completed', datetime('now', '-25 hours'))"
+        )
+    assert promo_sync._should_run_promotion_sync(promo_db, interval_hours=24.0) is True
+
+
+def test_explorer_mentions_report_a_query_cut_off_by_the_page_limit(monkeypatch) -> None:
+    import inspect
+
+    monkeypatch.setattr(altmetric_src, "EXPLORER_GAP_SECONDS", 0)
+    assert inspect.signature(altmetric_src.fetch_explorer_mentions).parameters["max_pages_per_query"].default == 15
+    # Flagship query says 20 pages exist; the sister query has 1
+    sess = FakeSession([FakeResponse(200, _explorer_page([], 20)) for _ in range(3)] + [FakeResponse(200, _explorer_page([], 1))])
+    capped: list[str] = []
+    altmetric_src.fetch_explorer_mentions("k", "s", sess, max_pages_per_query=3, capped=capped)
+    assert len(sess.calls) == 4  # 3 pages of the flagship query, then the sister query
+    assert len(capped) == 1 and "journal_id" in capped[0]
+
+    sess = FakeSession([FakeResponse(200, _explorer_page([], 2)), FakeResponse(200, _explorer_page([], 2)), FakeResponse(200, _explorer_page([], 1))])
+    capped = []
+    altmetric_src.fetch_explorer_mentions("k", "s", sess, max_pages_per_query=3, capped=capped)
+    assert capped == []
+
+
+def test_radar_sync_says_when_mentions_were_cut_off(tmp_path: Path, monkeypatch) -> None:
+    from backend.services.promotion import radar
+
+    def fake_fetch(*_args, capped=None, **_kwargs):
+        capped.append("journal_id=x")
+        return []
+
+    db = tmp_path / "radar_cap.db"
+    monkeypatch.setattr(radar, "get_settings", lambda: SimpleNamespace(altmetric_api_key="k", altmetric_api_secret="s", db_path=db))
+    monkeypatch.setattr(radar, "fetch_explorer_mentions", fake_fetch)
+    res = radar.sync_radar_data(db_path=db, include_mentions=True, include_headlines=False)
+    assert res["mentions_capped"] is True and res["mentions_error"] is None

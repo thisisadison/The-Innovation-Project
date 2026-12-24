@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import logging
 import os
 
 from fastapi import FastAPI
@@ -12,12 +13,28 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 from starlette.types import Scope
 
-from backend.api.routers import ai_detection, citations, cns, dashboard, health, i18n, papers, promotion, x_analytics
+from backend.api.routers import ai_detection, citations, cns, dashboard, ethics, health, i18n, papers, promotion, x_analytics
 from backend.config import get_settings
+from backend.db.backup import ensure_daily_backup
 from backend.db.database import get_connection, init_db
-from backend.services.citations.sync import start_daily_citation_scheduler, stop_daily_citation_scheduler
-from backend.services.cns.sync import start_cns_auto_scheduler, stop_cns_auto_scheduler
+from backend.services.citations.sync import (
+    close_interrupted_citation_runs,
+    start_daily_citation_scheduler,
+    stop_daily_citation_scheduler,
+)
+from backend.services.cns.sync import (
+    close_interrupted_cns_runs,
+    start_cns_auto_scheduler,
+    stop_cns_auto_scheduler,
+)
+from backend.services.promotion.sync import (
+    close_interrupted_promo_runs,
+    start_promotion_auto_scheduler,
+    stop_promotion_auto_scheduler,
+)
 from backend.services.publications.importer import import_excel_workbook
+
+logger = logging.getLogger(__name__)
 
 
 def _auto_seed_default_workbook() -> None:
@@ -36,17 +53,28 @@ def _auto_seed_default_workbook() -> None:
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_db(settings.db_path)
+    close_interrupted_citation_runs(settings.db_path)
+    close_interrupted_cns_runs(settings.db_path)
+    close_interrupted_promo_runs(settings.db_path)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            ensure_daily_backup(settings.db_path)
+        except Exception as exc:
+            logger.warning("Startup daily SQLite backup failed: %s", exc)
     _auto_seed_default_workbook()
     ai_detection.resume_interrupted(settings.db_path)
     if settings.auto_sync_daily and not os.environ.get("PYTEST_CURRENT_TEST"):
         start_daily_citation_scheduler(settings.db_path)
     if settings.auto_sync_cns and settings.auto_sync_cns_interval_hours > 0 and not os.environ.get("PYTEST_CURRENT_TEST"):
         start_cns_auto_scheduler(settings.db_path, interval_hours=settings.auto_sync_cns_interval_hours)
+    if settings.auto_sync_promo and settings.auto_sync_promo_interval_hours > 0 and not os.environ.get("PYTEST_CURRENT_TEST"):
+        start_promotion_auto_scheduler(settings.db_path, interval_hours=settings.auto_sync_promo_interval_hours)
     try:
         yield
     finally:
         stop_daily_citation_scheduler()
         stop_cns_auto_scheduler()
+        stop_promotion_auto_scheduler()
 
 
 def create_app() -> FastAPI:
@@ -72,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(cns.router, prefix="/api")
     app.include_router(papers.router, prefix="/api")
     app.include_router(ai_detection.router, prefix="/api")
+    app.include_router(ethics.router, prefix="/api")
     app.include_router(promotion.router, prefix="/api")
     app.include_router(x_analytics.router, prefix="/api")
 

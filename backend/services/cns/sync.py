@@ -78,6 +78,8 @@ def get_years_range(ref_date: date | None = None) -> list[int]:
 
 
 YTD_YEAR = get_current_ytd_year()
+# "Last 3 years" = the last 1,095 days, so the window is always 3 full years long
+ROLLING_3Y_DAYS = 1095
 YEARS_RANGE = get_years_range()
 
 _CNS_SYNC_LOCK = threading.Lock()
@@ -106,21 +108,26 @@ def _oa_get(
     headers = {"User-Agent": f"TheInnovationDashboard/1.0 (mailto:{email or 'editorial@the-innovation.org'})"}
 
     last_exc: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             resp = requests.get(url, params=req_params, headers=headers, timeout=timeout)
             if resp.status_code == 200:
                 return resp.json()
             if resp.status_code in (429, 500, 502, 503, 504):
-                time.sleep(1.2 * (attempt + 1))
+                last_exc = RuntimeError(f"OpenAlex HTTP {resp.status_code}")
+                retry_after = resp.headers.get("Retry-After")
+                delay = min(12.0, 1.5 * (2**attempt))
+                if retry_after and str(retry_after).strip().isdigit():
+                    delay = min(15.0, float(retry_after))
+                time.sleep(delay)
                 continue
             resp.raise_for_status()
         except Exception as exc:
             last_exc = exc
-            time.sleep(0.8 * (attempt + 1))
+            time.sleep(min(10.0, 1.0 * (2**attempt)))
     if last_exc:
         raise last_exc
-    return {}
+    raise RuntimeError("OpenAlex request failed after retries")
 
 
 def _update_run_progress(db_path: Path | str, run_id: int, step_label: str, pct: int) -> None:
@@ -225,7 +232,9 @@ def _fetch_journal_exact_census(
 def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for topic frontier windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
+    # 3y is a rolling 1,095 days, not calendar years: on 1 Jan a calendar 3-year window holds
+    # only ~2 years of papers while the prior window holds 3, which skews every growth %.
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365), ("3y", ROLLING_3Y_DAYS)):
         end_cur = today
         start_cur = today - timedelta(days=days)
         prior_end = start_cur - timedelta(days=1)
@@ -238,43 +247,25 @@ def _build_frontier_window_specs(today: date) -> dict[str, dict[str, str]]:
             "prior_start": prior_start.isoformat(),
             "prior_end": prior_end.isoformat(),
         }
-    y_end = today.year
-    y_start = y_end - 2
-    p_end = y_start - 1
-    p_start = p_end - 2
-    specs["3y"] = {
-        "recent_filter": f"publication_year:{y_start}-{y_end}",
-        "prior_filter": f"publication_year:{p_start}-{p_end}",
-        "period_start": f"{y_start}-01-01",
-        "period_end": f"{y_end}-12-31",
-        "prior_start": f"{p_start}-01-01",
-        "prior_end": f"{p_end}-12-31",
-    }
     return specs
 
 
 def _build_paper_window_specs(today: date) -> dict[str, dict[str, str]]:
     """Build exact OpenAlex date filters and date spans for top-papers recency windows."""
     specs: dict[str, dict[str, str]] = {}
-    for code, days in (("7d", 6), ("30d", 29), ("3m", 90), ("6m", 180), ("12m", 365)):
+    # No 7d: Cell reaches OpenAlex about 3 weeks late, so a week of CNS papers has no Cell at all
+    for code, days in (("30d", 29), ("3m", 90), ("6m", 180), ("12m", 365), ("3y", ROLLING_3Y_DAYS)):
         start_dt = today - timedelta(days=days)
         specs[code] = {
             "date_filter": f"from_publication_date:{start_dt.isoformat()},to_publication_date:{today.isoformat()}",
             "period_start": start_dt.isoformat(),
             "period_end": today.isoformat(),
         }
-    y_end = today.year
-    y_start = y_end - 2
-    specs["3y"] = {
-        "date_filter": f"publication_year:{y_start}-{y_end}",
-        "period_start": f"{y_start}-01-01",
-        "period_end": f"{y_end}-12-31",
-    }
     return specs
 
 
 def _build_global_topic_window_specs(today: date) -> dict[str, dict[str, str]]:
-    """Build rolling equal-length window specs (7d/30d/3m/6m/12m) for global peer-reviewed topics."""
+    """Build rolling equal-length window specs (30d/3m/6m/12m) for global peer-reviewed topics."""
     specs: dict[str, dict[str, str]] = {}
     # 30d uses a 7-day Crossref deposit lag buffer so recent publisher upload cadence doesn't skew momentum
     end_30 = today - timedelta(days=7)
@@ -289,7 +280,7 @@ def _build_global_topic_window_specs(today: date) -> dict[str, dict[str, str]]:
         "prior_start": prev_start_30.isoformat(),
         "prior_end": prev_end_30.isoformat(),
     }
-    for code, days in (("7d", 6), ("3m", 90), ("6m", 180), ("12m", 365)):
+    for code, days in (("3m", 90), ("6m", 180), ("12m", 365)):
         end_cur = today
         start_cur = today - timedelta(days=days)
         end_prev = start_cur - timedelta(days=1)
@@ -465,7 +456,7 @@ def _fetch_preprint_hot_topics(
         }
 
     res_map: dict[str, dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = {pool.submit(_oa_get, OPENALEX_WORKS_URL, p, api_key=api_key, email=email): k for k, p in queries.items()}
         for fut in as_completed(futs):
             res_map[futs[fut]] = fut.result()
@@ -663,7 +654,7 @@ def _fetch_cns_topics(
     }
 
     res_map: dict[str, dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = {pool.submit(_oa_get, u, p, api_key=api_key, email=email): k for k, (u, p) in queries.items()}
         for fut in as_completed(futs):
             res_map[futs[fut]] = fut.result()
@@ -810,7 +801,7 @@ def _fetch_topic_monthly_trends(
         return ym, cnt_map, tot_cnt
 
     month_results: dict[str, tuple[dict[str, int], int]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futs = [pool.submit(_fetch_month, ym, start_iso, end_iso) for ym, start_iso, end_iso in months]
         for fut in as_completed(futs):
             ym, cnt_map, tot_cnt = fut.result()
@@ -847,7 +838,11 @@ def _fetch_cns_top_papers_for_source(
     email: str | None,
 ) -> list[dict[str, Any]]:
     ytd_year = get_current_ytd_year(ref_date)
-    span_filter = date_filter or f"publication_year:{ytd_year - 2}-{ytd_year}"
+    if date_filter is None:
+        end_dt = ref_date or datetime.now(timezone.utc).date()
+        start_dt = end_dt - timedelta(days=ROLLING_3Y_DAYS)
+        date_filter = f"from_publication_date:{start_dt.isoformat()},to_publication_date:{end_dt.isoformat()}"
+    span_filter = date_filter
     sort_order = "publication_date:desc" if window in {"7d", "30d"} else "cited_by_count:desc"
     data = _oa_get(
         OPENALEX_WORKS_URL,
@@ -919,13 +914,13 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
         ytd_year = get_current_ytd_year(today)
         years_range = get_years_range(today)
         _update_run_progress(db_path, run_id, "Fetching Cell, Nature, Science & Flagship metadata...", 15)
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             meta_futs = [pool.submit(_fetch_source_meta, src, api_key=api_key, email=email) for src in BENCHMARK_SOURCES]
             journal_metas = [f.result() for f in meta_futs]
 
         _update_run_progress(db_path, run_id, f"Running exact full-census peer-reviewed counts ({START_YEAR}–{ytd_year})...", 40)
         annual_counts: dict[str, dict[int, dict[str, Any]]] = {}
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             cnt_futs = {
                 pool.submit(_fetch_journal_exact_census, src, ref_date=today, api_key=api_key, email=email): src["code"]
                 for src in BENCHMARK_SOURCES
@@ -941,9 +936,9 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             topics.extend(t_rows)
             window_meta_rows.append(t_meta)
 
-        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (7d / 30d / 3m / 6m / 12m)...", 74)
+        _update_run_progress(db_path, run_id, "Scanning Global Science Hot Topics (30d / 3m / 6m / 12m)...", 74)
         global_topics: list[dict[str, Any]] = []
-        for g_win in ("7d", "30d", "3m", "6m", "12m"):
+        for g_win in ("30d", "3m", "6m", "12m"):
             g_rows, g_meta = _fetch_global_hot_topics(window=g_win, api_key=api_key, email=email, ref_date=today)
             global_topics.extend(g_rows)
             window_meta_rows.append(g_meta)
@@ -972,11 +967,11 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
             "cns", cns_seed, api_key=api_key, email=email, ref_date=today
         )
 
-        _update_run_progress(db_path, run_id, f"Pulling CNS papers (7d / 30d / 3m / 6m / 12m / {ytd_year - 2}–{ytd_year})...", 92)
+        _update_run_progress(db_path, run_id, "Pulling CNS papers (30d / 3m / 6m / 12m / 3-Year)...", 92)
         cns_only = [s for s in BENCHMARK_SOURCES if not s["is_innovation"]]
         paper_specs = _build_paper_window_specs(today)
         top_papers: list[dict[str, Any]] = []
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             p_futs = [
                 pool.submit(
                     _fetch_cns_top_papers_for_source,
@@ -1188,6 +1183,25 @@ def _run_cns_sync_job(run_id: int, db_path: Path | str, api_key: str | None, ema
                 _ACTIVE_CNS_RUN_ID = None
 
 
+def close_interrupted_cns_runs(db_path: Path | str) -> int:
+    """Mark any orphaned 'running' CNS sync rows as 'interrupted'."""
+    target = Path(db_path)
+    if not target.exists():
+        return 0
+    with get_connection(target) as conn:
+        cur = conn.execute(
+            """
+            UPDATE cns_sync_runs
+            SET status = 'interrupted',
+                step_label = 'Interrupted',
+                error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                finished_at = datetime('now')
+            WHERE status = 'running'
+            """
+        )
+        return int(cur.rowcount or 0)
+
+
 def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True) -> dict[str, Any]:
     """Start an isolated CNS exact-census sync via OpenAlex (async thread or blocking)."""
     global _ACTIVE_CNS_RUN_ID
@@ -1200,6 +1214,16 @@ def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True
             return {"status": "already_running", "run_id": _ACTIVE_CNS_RUN_ID}
 
         with get_connection(target_db) as conn:
+            conn.execute(
+                """
+                UPDATE cns_sync_runs
+                SET status = 'interrupted',
+                    step_label = 'Interrupted',
+                    error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                    finished_at = datetime('now')
+                WHERE status = 'running'
+                """
+            )
             cur = conn.execute(
                 "INSERT INTO cns_sync_runs (status, step_label, progress_pct) VALUES ('running', 'Starting exact CNS census...', 5)"
             )
@@ -1219,32 +1243,22 @@ def start_cns_sync(db_path: Path | str | None = None, *, background: bool = True
 
 
 def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
-    """Return True if an automatic CNS + Global Science sync is due."""
+    """Return True if an automatic CNS + Global Science sync is due for today's fixed slot."""
     if interval_hours <= 0 or not db_path.exists() or is_cns_sync_running():
         return False
     from backend.services.citations.sync import is_sync_running
+    from backend.services.schedule import is_daily_slot_due, parse_daily_hhmm, parse_sqlite_utc
 
     if is_sync_running():
         return False
 
+    settings = get_settings()
+    hour, minute = parse_daily_hhmm(settings.auto_sync_time)
     with get_connection(db_path) as conn:
-        recent_done = conn.execute(
-            """
-            SELECT 1 FROM cns_sync_runs
-            WHERE status = 'completed'
-              AND finished_at IS NOT NULL
-              AND (julianday('now') - julianday(finished_at)) * 24.0 < ?
-            LIMIT 1
-            """,
-            (float(interval_hours),),
-        ).fetchone()
-        if recent_done:
-            return False
-
         recent_failed = conn.execute(
             """
             SELECT 1 FROM cns_sync_runs
-            WHERE status = 'failed'
+            WHERE status IN ('failed', 'partial')
               AND finished_at IS NOT NULL
               AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
             LIMIT 1
@@ -1253,12 +1267,26 @@ def _should_run_cns_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
         if recent_failed:
             return False
 
-        return True
+        completed = conn.execute(
+            """
+            SELECT finished_at FROM cns_sync_runs
+            WHERE status = 'completed' AND finished_at IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        last_completed = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        return is_daily_slot_due(
+            last_completed,
+            hour=hour,
+            minute=minute,
+            offset_minutes=5,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
 
 
 def _cns_scheduler_loop(db_path: Path, interval_hours: float) -> None:
-    # Staggered 60s after the daily citation scheduler so OpenAlex / SQLite never collide at boot
-    if _CNS_SCHEDULER_STOP.wait(120):
+    # Staggered after Citations (+60s) so OpenAlex / SQLite never collide at boot
+    if _CNS_SCHEDULER_STOP.wait(90):
         return
     while not _CNS_SCHEDULER_STOP.is_set():
         try:
@@ -1266,7 +1294,7 @@ def _cns_scheduler_loop(db_path: Path, interval_hours: float) -> None:
                 start_cns_sync(db_path=db_path, background=True)
         except Exception:
             pass
-        if _CNS_SCHEDULER_STOP.wait(900):
+        if _CNS_SCHEDULER_STOP.wait(60):
             return
 
 

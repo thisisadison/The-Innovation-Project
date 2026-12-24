@@ -12,7 +12,7 @@ from typing import Any
 from backend.config import get_settings
 from backend.services.citations.repository import get_citation_cache_stats, get_latest_sync_run
 from backend.services.citations.sync import is_sync_running
-from backend.services.publications.analytics import DashboardFilter, _build_where, _pct
+from backend.services.publications.analytics import DashboardFilter, _build_where, _parse_ym_int, _pct
 
 CITABLE_MACROS = {"Original Research", "Review & Synthesis"}
 
@@ -158,6 +158,20 @@ def _detect_reference_years(rows: list[sqlite3.Row]) -> tuple[int, int]:
     return full_year, ytd_year
 
 
+# A paper counts as "mature" for the uncited rate once it is 365 days old. A calendar rule
+# ("last year or earlier") made every paper from the year just ended count on 1 Jan,
+# including those published days before, and pushed the uncited rate up several-fold.
+MATURE_AGE_DAYS = 365
+
+
+def _mature_cutoff(today: date | None = None) -> str:
+    return ((today or datetime.now(timezone.utc).date()) - timedelta(days=MATURE_AGE_DAYS)).isoformat()
+
+
+def _is_mature(r: sqlite3.Row, cutoff: str) -> bool:
+    return not r["is_planned"] and r["issue_date"] is not None and str(r["issue_date"])[:10] <= cutoff
+
+
 def _detect_catalog_reference_years(conn: sqlite3.Connection) -> tuple[int, int]:
     """Detect (latest_full_year, current_ytd_year) across the full matched catalog."""
     rows = conn.execute(
@@ -190,27 +204,22 @@ def get_citation_status(conn: sqlite3.Connection) -> dict[str, Any]:
     enabled = bool(settings.auto_sync_daily)
     auto_sync: dict[str, Any] = {"enabled": enabled, "next_sync_at": None, "due_soon": False}
     if enabled and cache["catalog_dois"] > 0:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        today_utc = now_utc.date().isoformat()
-        has_today_snap = (
-            conn.execute("SELECT 1 FROM citation_snapshots WHERE snapshot_date = ? LIMIT 1", (today_utc,)).fetchone()
-            is not None
-        )
+        from backend.services.schedule import compute_next_daily_sync, parse_daily_hhmm
+
+        hour, minute = parse_daily_hhmm(settings.auto_sync_time)
         completed = conn.execute(
             "SELECT finished_at FROM citation_sync_runs WHERE status = 'completed' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
         ).fetchone()
-        earliest_day = (
-            datetime.combine(now_utc.date() + timedelta(days=1), datetime.min.time()) if has_today_snap else now_utc
-        )
-        earliest_cd = now_utc
         fin_dt = parse_utc_timestamp(completed["finished_at"]) if completed else None
-        if fin_dt is not None:
-            earliest_cd = fin_dt + timedelta(hours=20)
-        next_dt = max(earliest_day, earliest_cd)
-        if next_dt <= now_utc:
-            auto_sync["due_soon"] = True
-        else:
-            auto_sync["next_sync_at"] = next_dt.strftime("%Y-%m-%d %H:%M:%S")
+        next_sync_at, due_soon = compute_next_daily_sync(
+            fin_dt,
+            hour=hour,
+            minute=minute,
+            offset_minutes=0,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
+        auto_sync["next_sync_at"] = next_sync_at
+        auto_sync["due_soon"] = due_soon
 
     return {
         "is_running": running,
@@ -231,7 +240,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         f"""
         SELECT p.id, p.journal_id, p.journal_name, p.journal_code,
                j.display_order, j.is_flagship, j.launch_year,
-               p.issue_year, p.is_planned, p.category, p.macro_category,
+               p.issue_year, p.issue_date, p.is_planned, p.category, p.macro_category,
                p.wechat_status,
                COALESCE(pc.matched, 0) AS matched,
                COALESCE(pc.cited_by_count, 0) AS cited_by_count,
@@ -261,10 +270,8 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
     highly_cited_50 = sum(1 for c in cite_values if c >= 50)
     highly_cited_100 = sum(1 for c in cite_values if c >= 100)
 
-    mature_rows = [
-        r for r in matched_rows
-        if r["issue_year"] is not None and r["issue_year"] <= full_year and not r["is_planned"]
-    ]
+    mature_cutoff = _mature_cutoff()
+    mature_rows = [r for r in matched_rows if _is_mature(r, mature_cutoff)]
     uncited_mature = sum(1 for r in mature_rows if r["cited_by_count"] == 0)
 
     affiliated_rows = [r for r in matched_rows if len(_safe_json_list(r["countries_json"])) > 0]
@@ -326,10 +333,7 @@ def get_citation_overview(conn: sqlite3.Connection, f: DashboardFilter) -> dict[
         j_cites_ytd = sum(_safe_json_dict(r["counts_by_year_json"]).get(ytd_key, 0) for r in j_matched)
         j_cites_prev = sum(_safe_json_dict(r["counts_by_year_json"]).get(full_key, 0) for r in j_matched)
         j_high50 = sum(1 for c in j_cites if c >= 50)
-        j_mature = [
-            r for r in j_matched
-            if r["issue_year"] is not None and r["issue_year"] <= full_year and not r["is_planned"]
-        ]
+        j_mature = [r for r in j_matched if _is_mature(r, mature_cutoff)]
         j_uncited_mature = sum(1 for r in j_mature if r["cited_by_count"] == 0)
         j_affil = [r for r in j_matched if len(_safe_json_list(r["countries_json"])) > 0]
         j_intl = sum(1 for r in j_affil if r["is_international"] == 1)
@@ -595,6 +599,7 @@ def get_citation_spikes(
     f: DashboardFilter,
     *,
     window: str = "14d",
+    pub_age: str = "all",
     q: str | None = None,
     category: str | None = None,
     international_only: bool = False,
@@ -605,6 +610,8 @@ def get_citation_spikes(
     win = "7d" if window == "7d" else "14d"
     days = 7 if win == "7d" else 14
     col = "cites_7d" if win == "7d" else "cites_14d"
+    age_days_map = {"24m": 730, "12m": 365, "6m": 183}
+    age_key = pub_age if pub_age in age_days_map else "all"
 
     meta = conn.execute(
         """
@@ -624,6 +631,8 @@ def get_citation_spikes(
         return {
             "mode": "uninitialized",
             "window": win,
+            "pub_age": age_key,
+            "pub_age_cutoff": None,
             "period": {
                 "start": None,
                 "end": None,
@@ -643,9 +652,38 @@ def get_citation_spikes(
             "items": [],
         }
 
-    # Filter strictly by journal scope + search/category/intl — never by Innovation publication date
+    # Filter by journal scope, published date range (consistent with other Impact & Reach tabs),
+    # optional pub_age (backward compat), macro_category, search/category/intl
     clauses: list[str] = ["COALESCE(pc.matched, 0) = 1", f"w.{col} > 0"]
     params: list[Any] = []
+    ym_from = _parse_ym_int(f.month_from)
+    ym_to = _parse_ym_int(f.month_to)
+    if ym_from is not None:
+        clauses.append("(p.issue_year * 100 + COALESCE(p.issue_month, 1)) >= ?")
+        params.append(ym_from)
+    elif f.year_from is not None:
+        clauses.append("p.issue_year >= ?")
+        params.append(f.year_from)
+    if ym_to is not None:
+        clauses.append("(p.issue_year * 100 + COALESCE(p.issue_month, 12)) <= ?")
+        params.append(ym_to)
+    elif f.year_to is not None:
+        clauses.append("p.issue_year <= ?")
+        params.append(f.year_to)
+    if f.macro_category:
+        clauses.append("p.macro_category = ?")
+        params.append(f.macro_category)
+    cutoff_iso: str | None = None
+    if age_key in age_days_map:
+        raw_end = meta["period_end"]
+        try:
+            end_dt = date.fromisoformat(str(raw_end)[:10]) if raw_end else datetime.now(timezone.utc).date()
+        except ValueError:
+            end_dt = datetime.now(timezone.utc).date()
+        cutoff_iso = (end_dt - timedelta(days=age_days_map[age_key])).isoformat()
+        clauses.append("COALESCE(p.is_planned, 0) = 0")
+        clauses.append("p.issue_date >= ?")
+        params.append(cutoff_iso)
     if f.journals:
         placeholders = ",".join("?" for _ in f.journals)
         clauses.append(f"p.journal_code IN ({placeholders})")
@@ -731,6 +769,8 @@ def get_citation_spikes(
     return {
         "mode": "citing_works",
         "window": win,
+        "pub_age": age_key,
+        "pub_age_cutoff": cutoff_iso,
         "period": {
             "start": period_start,
             "end": meta["period_end"],

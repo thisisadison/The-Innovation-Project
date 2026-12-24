@@ -251,6 +251,16 @@ def init_cns_tables(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (scope, topic_id, month)
         );
         CREATE INDEX IF NOT EXISTS idx_topic_monthly_scope_month ON topic_monthly_trends(scope, month);
+
+        CREATE TABLE IF NOT EXISTS topic_author_cache (
+            scope TEXT NOT NULL,
+            topic_id TEXT NOT NULL,
+            topic_name TEXT,
+            field_name TEXT,
+            payload_json TEXT NOT NULL,
+            fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (scope, topic_id)
+        );
         """
     )
 

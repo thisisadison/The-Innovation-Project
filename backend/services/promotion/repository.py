@@ -60,7 +60,38 @@ def init_promotion_tables(conn: sqlite3.Connection) -> None:
             finished_at TEXT
         );
 
+        -- Live timestamped mentions from Altmetric Explorer /research_outputs/mentions
+        CREATE TABLE IF NOT EXISTS promo_live_mentions (
+            mention_id TEXT PRIMARY KEY,
+            altmetric_id INTEGER,
+            doi TEXT,
+            post_type TEXT NOT NULL,
+            category TEXT NOT NULL,
+            posted_on TEXT NOT NULL,
+            title TEXT,
+            summary TEXT,
+            url TEXT,
+            author_name TEXT,
+            sentiment TEXT,
+            fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Official science media headlines (RSS/RDF/Atom) for newsjacking repost matcher
+        CREATE TABLE IF NOT EXISTS promo_media_headlines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_key TEXT NOT NULL,
+            source_name TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT,
+            url TEXT NOT NULL UNIQUE,
+            published_at TEXT,
+            fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
         CREATE INDEX IF NOT EXISTS idx_promo_citing_doi_date ON promo_citing_works(cited_doi, citing_date);
+        CREATE INDEX IF NOT EXISTS idx_promo_mentions_posted ON promo_live_mentions(posted_on DESC);
+        CREATE INDEX IF NOT EXISTS idx_promo_mentions_cat_posted ON promo_live_mentions(category, posted_on DESC);
+        CREATE INDEX IF NOT EXISTS idx_promo_headlines_pub ON promo_media_headlines(published_at DESC);
         """
     )
 

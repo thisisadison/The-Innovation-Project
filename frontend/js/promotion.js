@@ -11,10 +11,10 @@
   window.I18N.extend({
     en: {
       subtabPromoEffect: "Effectiveness",
-      subtabPromoPlatforms: "Platforms",
+      subtabPromoPlatforms: "Radar & Platforms",
       subtabPromoWechat: "WeChat",
       promoEffectSub: "Do papers promoted on WeChat get cited more than similar papers that weren't?",
-      promoPlatformsSub: "Where the journal family's papers were shared and discussed beyond WeChat, from Altmetric",
+      promoPlatformsSub: "Daily live mentions, breaking science headline matches, and all-time platform reach beyond WeChat",
       promoWin3m: "3 months",
       promoWin6m: "6 months",
       promoWin1y: "1 year",
@@ -24,6 +24,11 @@
       promoBtnSync: "Refresh Promotion Data",
       promoBtnSyncing: "Refreshing...",
       promoSyncDone: (dt) => `Promotion data refreshed ${dt}`,
+      promoSyncFailedAt: (dt) => `Latest promotion refresh failed ${dt} — click to retry`,
+      promoSyncPartialAt: (dt) => `Promotion partially refreshed ${dt} — auto-retry scheduled`,
+      promoSyncInterruptedAt: (dt) => `Last promotion refresh interrupted (${dt})`,
+      promoNextSync: (dt) => ` · Next auto-sync ${dt}`,
+      promoSyncDueSoon: " · Auto-sync due soon",
       promoNeverSynced: "Promotion data not refreshed yet",
       promoSyncRunning: (detail, done, total) => (total ? `${detail} (${done} / ${total})` : detail),
       promoSyncTip:
@@ -131,13 +136,47 @@
       promoWcNot: "Not promoted",
       promoWcPending: "Pending",
       promoWcUnrecorded: "Unrecorded",
+
+      // Live Radar (merged into Radar & Platforms)
+      radarKpiMentions: "Live Mentions",
+      radarKpiMentionsOther: (n, win) => `${n} in ${win}`,
+      radarKpiNews: "News / Blogs / Policy",
+      radarKpiNewsSub: "Mentions by news outlets, blogs and policy documents",
+      radarKpiUnpromoted: "Buzzing · Not on WeChat",
+      radarKpiUnpromotedSub: "Mentioned papers not yet promoted on WeChat",
+      radarKpiHeadlines: "News Matches Today",
+      radarKpiHeadlinesSub: (raw) => `From ${raw} recent science media headlines`,
+      radarMentionsTitle: "Live Mentions Feed",
+      radarMentionsDesc: "Timestamped News, X, Blog, Policy & Patent mentions of your papers from Altmetric Explorer",
+      radarWin24h: "24h",
+      radarWin7d: "7d",
+      radarWin30d: "30d",
+      radarCatAll: "All",
+      radarCatNews: "News",
+      radarCatX: "X",
+      radarCatSocial: "Blogs & Social",
+      radarCatPolicy: "Policy & Patents",
+      radarBtnRefresh: "Refresh Radar",
+      radarBtnRefreshing: "Refreshing...",
+      radarThSource: "Source & Time",
+      radarThMention: "Mention",
+      radarThPaper: "Your Paper",
+      radarMentionsEmpty: "No live mentions in this window/category yet.",
+      radarOpenPostX: "View post on X ↗",
+      radarOpenMention: "View mention ↗",
+      radarHeadlinesTitle: "Breaking Science Headlines vs Your Catalog",
+      radarHeadlinesDesc: "Recent stories from Nature, Science News, ScienceDaily, Phys.org, MedicalXpress & MIT Tech Review matched to existing Innovation papers",
+      radarAllSources: "All Sources",
+      radarMatchedPrefix: "Matched:",
+      radarHeadlinesEmpty: "No strong headline matches found yet. Click Refresh Radar to pull the latest feeds.",
+      radarCitesShort: (n) => `${n} cites`,
     },
     zh: {
       subtabPromoEffect: "推广成效",
-      subtabPromoPlatforms: "传播平台",
+      subtabPromoPlatforms: "实时雷达与平台",
       subtabPromoWechat: "微信推送",
       promoEffectSub: "微信推送过的论文是否比同类未推送论文获得更多引用？",
-      promoPlatformsSub: "期刊系列论文在微信以外的平台上被分享和讨论的情况（数据来自 Altmetric）",
+      promoPlatformsSub: "每日最新外部提及、国际科学新闻热点匹配与全量平台传播分布",
       promoWin3m: "3 个月",
       promoWin6m: "6 个月",
       promoWin1y: "1 年",
@@ -146,6 +185,11 @@
       promoBtnSync: "刷新推广数据",
       promoBtnSyncing: "正在刷新...",
       promoSyncDone: (dt) => `推广数据刷新于 ${dt}`,
+      promoSyncFailedAt: (dt) => `最近一次推广数据刷新失败（${dt}）— 点击重试`,
+      promoSyncPartialAt: (dt) => `推广数据部分刷新（${dt}）— 将自动重试`,
+      promoSyncInterruptedAt: (dt) => `上次推广数据刷新中断（${dt}）`,
+      promoNextSync: (dt) => ` · 下次自动同步 ${dt}`,
+      promoSyncDueSoon: " · 即将自动同步",
       promoNeverSynced: "推广数据尚未刷新",
       promoSyncRunning: (detail, done, total) => (total ? `${detail}（${done} / ${total}）` : detail),
       promoSyncTip:
@@ -250,6 +294,39 @@
       promoWcNot: "未推送",
       promoWcPending: "待推送",
       promoWcUnrecorded: "未记录",
+
+      radarKpiMentions: "实时提及",
+      radarKpiMentionsOther: (n, win) => `${win} ${n} 次`,
+      radarKpiNews: "新闻 / 博客 / 政策",
+      radarKpiNewsSub: "新闻媒体、博客与政策文件的提及",
+      radarKpiUnpromoted: "正在热议 · 未推微信",
+      radarKpiUnpromotedSub: "有外部提及但尚未推送微信的论文",
+      radarKpiHeadlines: "今日热点匹配",
+      radarKpiHeadlinesSub: (raw) => `从 ${raw} 条最新国际科学新闻中筛选`,
+      radarMentionsTitle: "最新外部提及动态",
+      radarMentionsDesc: "来自 Altmetric Explorer 的实时新闻、X、博客、政策及专利提及记录",
+      radarWin24h: "24小时",
+      radarWin7d: "7天",
+      radarWin30d: "30天",
+      radarCatAll: "全部",
+      radarCatNews: "新闻",
+      radarCatX: "X",
+      radarCatSocial: "博客/社交",
+      radarCatPolicy: "政策/专利",
+      radarBtnRefresh: "刷新雷达",
+      radarBtnRefreshing: "刷新中...",
+      radarThSource: "来源与时间",
+      radarThMention: "提及内容",
+      radarThPaper: "对应本刊论文",
+      radarMentionsEmpty: "当前时间窗或分类下暂无实时提及。",
+      radarOpenPostX: "在 X 查看原帖 ↗",
+      radarOpenMention: "查看来源 ↗",
+      radarHeadlinesTitle: "国际科学热点新闻 vs 本刊可借势论文",
+      radarHeadlinesDesc: "自动匹配 Nature、Science News、ScienceDaily、Phys.org、MedicalXpress 与 MIT Tech Review 最新报道与本刊已发论文",
+      radarAllSources: "全部来源",
+      radarMatchedPrefix: "匹配词：",
+      radarHeadlinesEmpty: "暂无强匹配热点新闻，可点击“刷新雷达”拉取最新 RSS。",
+      radarCitesShort: (n) => `${n} 被引`,
     },
   });
 
@@ -259,6 +336,13 @@
     status: null,
     effect: null,
     platforms: null,
+    radar: null,
+    radarDays: 7,
+    radarCategory: "all",
+    radarSource: "all",
+    radarPage: 1,
+    radarPageSize: 10,
+    radarReqSeq: 0,
     topPage: 1,
     topPageSize: 20,
     bound: false,
@@ -301,9 +385,31 @@
     btn.classList.remove("is-syncing");
     lbl.textContent = t("promoBtnSync");
     if (run.finished_at) {
-      dot.className = "live-dot";
-      text.textContent = t("promoSyncDone", formatUtc(run.finished_at));
+      const failed = run.status === "failed";
+      const partial = run.status === "partial";
+      const interrupted = run.status === "interrupted";
+      const warn = failed || partial || interrupted;
+      const stale = K().isSyncStale(run.finished_at);
+      dot.className = warn || stale ? "live-dot stale" : "live-dot";
+      text.title = run.error_message || "";
+      let nextEta = "";
+      if (status.auto_sync?.enabled) {
+        nextEta = status.auto_sync.next_run_at
+          ? t("promoNextSync", formatUtc(status.auto_sync.next_run_at))
+          : status.auto_sync.due_soon
+            ? t("promoSyncDueSoon")
+            : "";
+      }
+      const lead = failed
+        ? t("promoSyncFailedAt", formatUtc(run.finished_at))
+        : partial
+          ? t("promoSyncPartialAt", formatUtc(run.finished_at))
+          : interrupted
+            ? t("promoSyncInterruptedAt", formatUtc(run.finished_at))
+            : t("promoSyncDone", formatUtc(run.finished_at));
+      text.textContent = `${lead}${stale && !warn ? ` · ${t("syncOutOfDate")}` : ""}${nextEta}`;
     } else {
+      text.title = "";
       dot.className = "live-dot idle";
       text.textContent = t("promoNeverSynced");
     }
@@ -354,7 +460,7 @@
     const issues = running
       ? []
       : Object.values(stages)
-          .filter((s) => s.status === "failed" || s.status === "paused")
+          .filter((s) => s.status === "failed" || s.status === "paused" || s.status === "partial")
           .map((s) => s.detail);
     $$("[data-promo-sync]").forEach((el) => {
       el.innerHTML = `
@@ -687,18 +793,243 @@
       .join("");
   }
 
-  // ------------------------------------------------------------------ Platforms view (Altmetric)
+  // ------------------------------------------------------------------ Radar & Platforms view
+  function _radarTypeLabel(postType) {
+    const map = {
+      msm: "News",
+      tweet: "X",
+      blog: "Blog",
+      bluesky: "Bluesky",
+      rdt: "Reddit",
+      fbwall: "Facebook",
+      linkedin: "LinkedIn",
+      weibo: "Weibo",
+      policy: "Policy",
+      guideline: "Guideline",
+      patent: "Patent",
+      wikipedia: "Wikipedia",
+      video: "Video",
+      podcast: "Podcast",
+    };
+    return map[postType] || (postType ? postType.toUpperCase() : "Other");
+  }
+
+  function _wcStatusBadge(status) {
+    if (status === "promoted") return `<span class="tag tag-promoted">${esc(t("promoWcPromoted"))}</span>`;
+    if (status === "pending") return `<span class="tag tag-pending">${esc(t("promoWcPending"))}</span>`;
+    return `<span class="tag tag-not_promoted">${esc(t("promoWcNot"))}</span>`;
+  }
+
+  async function loadRadarOnly() {
+    const seq = ++st.radarReqSeq;
+    const tbody = $("#table-promo-mentions tbody");
+    if (tbody) tbody.classList.add("is-loading");
+    const p = K().buildFilterParams();
+    p.set("days", String(st.radarDays));
+    p.set("category", st.radarCategory);
+    p.set("source", st.radarSource);
+    p.set("page", String(st.radarPage));
+    p.set("page_size", String(st.radarPageSize));
+    try {
+      const radar = await K().apiGet(`${API}/radar`, p);
+      if (seq !== st.radarReqSeq) return;
+      st.radar = radar;
+      renderRadarKpis(radar);
+      renderRadarMentions(radar);
+      renderRadarHeadlines(radar);
+    } finally {
+      if (seq === st.radarReqSeq && tbody) tbody.classList.remove("is-loading");
+    }
+  }
+
   async function loadPlatforms() {
-    const [data] = await Promise.all([K().apiGet(`${API}/platforms`, K().buildFilterParams()), loadStatus()]);
+    const p = K().buildFilterParams();
+    const rp = K().buildFilterParams();
+    rp.set("days", String(st.radarDays));
+    rp.set("category", st.radarCategory);
+    rp.set("source", st.radarSource);
+    rp.set("page", String(st.radarPage));
+    rp.set("page_size", String(st.radarPageSize));
+
+    const [data, radar] = await Promise.all([
+      K().apiGet(`${API}/platforms`, p),
+      K().apiGet(`${API}/radar`, rp),
+      loadStatus(),
+    ]);
     st.platforms = data;
+    st.radar = radar;
+
     const banner = $("#promo-platforms-empty");
     const active = data.sources_active?.altmetric;
     banner.hidden = !!active;
     if (!active) banner.textContent = st.status?.configured?.altmetric ? t("promoPlatformsEmptySync") : t("promoPlatformsEmptyKey");
+
+    renderRadarKpis(radar);
+    renderRadarMentions(radar);
+    renderRadarHeadlines(radar);
+
     $("#promo-reach-desc").textContent = t("promoCardReachDesc", K().fmtNum(data.altmetric_checked || 0));
     renderReachChart(data);
     st.topPage = 1;
     renderTopTable(data);
+  }
+
+  function renderRadarKpis(radar) {
+    const el = $("#promo-radar-kpis");
+    if (!el) return;
+    const k = radar?.kpis || {};
+    const rawH = radar?.headlines?.raw_count || 0;
+    // The first three cards follow the Mentioned: 24h / 7d / 30d buttons in the top filter bar
+    const winKeys = { 1: "radarWin24h", 7: "radarWin7d", 30: "radarWin30d" };
+    const days = k.window_days || st.radarDays;
+    const byDays = { 1: k.mentions_24h, 7: k.mentions_7d, 30: k.mentions_30d };
+    const otherWins = [1, 7, 30]
+      .filter((d) => d !== days)
+      .map((d) => t("radarKpiMentionsOther", K().fmtNum(byDays[d] || 0), t(winKeys[d])))
+      .join(" · ");
+    el.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(t("radarKpiMentions"))}</div>
+        <div class="kpi-value">${K().fmtNum(k.mentions_window || 0)}</div>
+        <div class="kpi-sub">${esc(otherWins)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(t("radarKpiNews"))}</div>
+        <div class="kpi-value" style="color:var(--amber);">${K().fmtNum(k.news_policy_window || 0)}</div>
+        <div class="kpi-sub">${esc(t("radarKpiNewsSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(t("radarKpiUnpromoted"))}</div>
+        <div class="kpi-value" style="color:var(--blue-primary);">${K().fmtNum(k.buzzing_unpromoted_window || 0)}</div>
+        <div class="kpi-sub">${esc(t("radarKpiUnpromotedSub"))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(t("radarKpiHeadlines"))}</div>
+        <div class="kpi-value">${K().fmtNum(k.matched_headlines_count || 0)}</div>
+        <div class="kpi-sub">${esc(t("radarKpiHeadlinesSub", K().fmtNum(rawH)))}</div>
+      </div>
+    `;
+  }
+
+  function renderRadarMentions(radar) {
+    const tbody = $("#table-promo-mentions tbody");
+    const infoEl = $("#radar-mentions-page-info");
+    const prevBtn = $("#radar-mentions-prev");
+    const nextBtn = $("#radar-mentions-next");
+    if (!tbody) return;
+
+    const m = radar?.mentions || { total: 0, page: 1, total_pages: 1, items: [] };
+    st.radarPage = m.page || 1;
+    if (infoEl) infoEl.textContent = `${t("pageInfo", m.page || 1, m.total_pages || 1)} · ${K().fmtNum(m.total || 0)}`;
+    if (prevBtn) prevBtn.disabled = (m.page || 1) <= 1;
+    if (nextBtn) nextBtn.disabled = (m.page || 1) >= (m.total_pages || 1);
+
+    if (!m.items || !m.items.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="promo-empty-row">${esc(t("radarMentionsEmpty"))}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = m.items
+      .map((r) => {
+        const typeLbl = _radarTypeLabel(r.post_type);
+        const rawText = r.title || r.summary || (r.post_type === "tweet" ? t("radarOpenPostX") : t("radarOpenMention"));
+        const mentionHtml = r.url
+          ? `<a class="radar-mention-link" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(rawText)}</a>`
+          : `<span class="radar-mention-link">${esc(rawText)}</span>`;
+        const metaParts = [];
+        if (r.author_name) metaParts.push(`<span>${esc(r.author_name)}</span>`);
+        if (r.sentiment) metaParts.push(`<span class="radar-sentiment-pill">${esc(r.sentiment)}</span>`);
+        const doiUrl = r.doi ? `https://doi.org/${r.doi}` : null;
+        const paperTitleHtml = doiUrl
+          ? `<a href="${esc(doiUrl)}" target="_blank" rel="noopener">${esc(r.paper_title || r.doi)}</a>`
+          : esc(r.paper_title || "—");
+        return `
+          <tr>
+            <td>
+              <span class="radar-mention-pill cat-${esc(r.category || "other")}">${esc(typeLbl)}</span>
+              <div class="radar-time-sub">${esc(formatUtc(r.posted_on))}</div>
+            </td>
+            <td>
+              ${mentionHtml}
+              ${metaParts.length ? `<div class="radar-mention-meta">${metaParts.join("")}</div>` : ""}
+            </td>
+            <td>
+              <div class="radar-paper-ref">
+                <span class="journal-badge ${r.is_flagship ? "flagship" : ""}" style="font-size:10px;padding:1px 6px;">${esc(r.journal_code || "—")}</span>
+                <div>${paperTitleHtml}</div>
+              </div>
+            </td>
+            <td>${_wcStatusBadge(r.wechat_status)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function renderRadarHeadlines(radar) {
+    const listEl = $("#promo-headlines-list");
+    const selEl = $("#promo-headlines-source");
+    if (!listEl) return;
+
+    const hData = radar?.headlines || { available_sources: [], items: [] };
+    if (selEl) {
+      const cur = st.radarSource || "all";
+      const opts = [
+        `<option value="all">${esc(t("radarAllSources"))} (${K().fmtNum(hData.total_all || 0)})</option>`,
+        ...(hData.available_sources || []).map(
+          (s) => `<option value="${esc(s.key)}">${esc(s.name)} (${K().fmtNum(s.count)})</option>`
+        ),
+      ];
+      selEl.innerHTML = opts.join("");
+      selEl.value = (hData.available_sources || []).some((s) => s.key === cur) ? cur : "all";
+    }
+
+    const items = hData.items || [];
+    if (!items.length) {
+      listEl.innerHTML = `<div class="promo-empty-row" style="padding:24px;text-align:center;">${esc(t("radarHeadlinesEmpty"))}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = `<div class="radar-headlines-grid">${items
+      .map((h) => {
+        const chips = (h.matched_terms || [])
+          .map((term) => `<span class="radar-match-chip">${esc(term)}</span>`)
+          .join("");
+        const papersHtml = (h.papers || [])
+          .map((p) => {
+            const yr = p.issue_date ? String(p.issue_date).slice(0, 4) : "—";
+            const doiUrl = p.doi ? `https://doi.org/${p.doi}` : null;
+            return `
+              <div class="radar-paper-match-row">
+                <div class="radar-paper-match-left">
+                  <span class="journal-badge ${p.is_flagship ? "flagship" : ""}" style="font-size:10px;padding:1px 6px;">${esc(p.journal_code)}</span>
+                  ${doiUrl ? `<a href="${esc(doiUrl)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : `<span>${esc(p.title)}</span>`}
+                </div>
+                <div class="radar-paper-match-right">
+                  <span>${esc(yr)}</span>
+                  <span>·</span>
+                  <span>${esc(t("radarCitesShort", K().fmtNum(p.cited_by_count || 0)))}</span>
+                  ${_wcStatusBadge(p.wechat_status)}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        return `
+          <div class="radar-headline-card">
+            <div class="radar-headline-top">
+              <a class="radar-headline-title" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a>
+            </div>
+            <div class="radar-headline-meta">
+              <span class="radar-source-badge">${esc(h.source_name)}</span>
+              <span>${esc(formatUtc(h.published_at))}</span>
+              ${chips ? `<span>·</span><span>${esc(t("radarMatchedPrefix"))}</span>${chips}` : ""}
+            </div>
+            <div class="radar-paper-matches">${papersHtml}</div>
+          </div>
+        `;
+      })
+      .join("")}</div>`;
   }
 
   function renderReachChart(data) {
@@ -808,6 +1139,68 @@
       topNext.addEventListener("click", () => {
         st.topPage += 1;
         if (st.platforms) renderTopTable(st.platforms);
+      });
+    }
+    $$("#promo-mentions-days .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = Number(btn.dataset.days) || 7;
+        if (st.radarDays === d) return;
+        st.radarDays = d;
+        st.radarPage = 1;
+        $$("#promo-mentions-days .seg-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.days) === d));
+        loadRadarOnly();
+      });
+    });
+    $$("#promo-mentions-cat .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const c = btn.dataset.cat || "all";
+        if (st.radarCategory === c) return;
+        st.radarCategory = c;
+        st.radarPage = 1;
+        $$("#promo-mentions-cat .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.cat === c));
+        loadRadarOnly();
+      });
+    });
+    const mPrev = $("#radar-mentions-prev");
+    const mNext = $("#radar-mentions-next");
+    if (mPrev) {
+      mPrev.addEventListener("click", () => {
+        if (st.radarPage > 1) {
+          st.radarPage -= 1;
+          loadRadarOnly();
+        }
+      });
+    }
+    if (mNext) {
+      mNext.addEventListener("click", () => {
+        st.radarPage += 1;
+        loadRadarOnly();
+      });
+    }
+    const hSrc = $("#promo-headlines-source");
+    if (hSrc) {
+      hSrc.addEventListener("change", (e) => {
+        st.radarSource = e.target.value || "all";
+        loadRadarOnly();
+      });
+    }
+    const refreshRadarBtn = $("#btn-refresh-radar");
+    if (refreshRadarBtn) {
+      refreshRadarBtn.addEventListener("click", async () => {
+        refreshRadarBtn.disabled = true;
+        const orig = refreshRadarBtn.textContent;
+        refreshRadarBtn.textContent = t("radarBtnRefreshing");
+        try {
+          const res = await fetch(`${API}/radar/refresh`, { method: "POST" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          st.radarPage = 1;
+          await loadRadarOnly();
+        } catch (err) {
+          console.error("Radar refresh failed:", err);
+        } finally {
+          refreshRadarBtn.textContent = t("radarBtnRefresh") || orig;
+          refreshRadarBtn.disabled = false;
+        }
       });
     }
   }

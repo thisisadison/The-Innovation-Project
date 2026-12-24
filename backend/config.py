@@ -53,6 +53,18 @@ class Settings:
     auto_sync_cns_interval_hours: float = field(
         default_factory=lambda: _parse_float(os.getenv("AUTO_SYNC_CNS_INTERVAL_HOURS"), 24.0)
     )
+    auto_sync_promo: bool = field(
+        default_factory=lambda: (os.getenv("AUTO_SYNC_PROMO") or "true").strip().lower() not in {"0", "false", "no"}
+    )
+    auto_sync_promo_interval_hours: float = field(
+        default_factory=lambda: _parse_float(os.getenv("AUTO_SYNC_PROMO_INTERVAL_HOURS"), 24.0)
+    )
+    auto_sync_time: str = field(
+        default_factory=lambda: (os.getenv("AUTO_SYNC_TIME") or "06:00").strip()
+    )
+    auto_sync_tz_offset_hours: float = field(
+        default_factory=lambda: _parse_float(os.getenv("AUTO_SYNC_TZ_OFFSET_HOURS"), 8.0)
+    )
     # Pluggable deterministic NMT translation settings (auto: azure -> deepl -> mymemory)
     translate_provider: str = field(default_factory=lambda: (os.getenv("TRANSLATE_PROVIDER") or "auto").strip().lower())
     azure_translator_key: str | None = field(default_factory=lambda: os.getenv("AZURE_TRANSLATOR_KEY") or None)

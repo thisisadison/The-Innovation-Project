@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import openpyxl
@@ -215,6 +216,60 @@ def test_hardened_importer_column_shifts_and_bad_upload_guard(tmp_path: Path) ->
     assert pubs[0]["doi"] == "10.59717/j.xinn-clim.2027.100001"
 
 
+def _not_imported_issues(db_path: Path) -> list[dict]:
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        return [
+            dict(r)
+            for r in conn.execute("SELECT * FROM data_quality_issues WHERE issue_type = 'papers_not_imported'")
+        ]
+
+
+def test_journal_sheet_with_unreadable_header_raises_hygiene_error(tmp_path: Path) -> None:
+    """A mistyped header ('Volume 1' where 'Issue 1' belongs) must not drop a journal silently."""
+    path = _create_sample_workbook(tmp_path / "bad_header.xlsx")
+    wb = openpyxl.load_workbook(path)
+    wb["The Innovation Life"]["B1"] = "Volume 1"
+    # Neither a scratch sheet that lists DOIs nor a journal sheet with no papers yet is an error
+    notes = wb.create_sheet("Editor Notes")
+    notes.append(["Check", "https://doi.org/10.1016/j.xinn.2025.100001"])
+    wb.create_sheet("The Innovation Future").append(["Volume 1", "Volume 1", "Title", "Category", "Source", "DOI"])
+    wb.save(path)
+
+    db_path = tmp_path / "bad_header.db"
+    summary = import_excel_workbook(path, db_path=db_path)
+    assert summary.journal_count == 1
+    assert summary.publication_count == 2
+
+    issues = _not_imported_issues(db_path)
+    assert len(issues) == 1
+    assert issues[0]["severity"] == "error"
+    assert issues[0]["sheet_name"] == "The Innovation Life"
+    assert issues[0]["sheet_row"] == 1
+    assert issues[0]["raw_value"] == "Volume 1 | Volume 1"
+    assert issues[0]["message"].startswith("1 paper not imported")
+
+
+def test_papers_above_first_readable_header_raise_hygiene_error(tmp_path: Path) -> None:
+    path = _create_sample_workbook(tmp_path / "partial.xlsx")
+    wb = openpyxl.load_workbook(path)
+    til = wb["The Innovation Life"]
+    til["B1"] = "Volume 1"
+    til.append([None, 2, "Paper Without DOI Yet", "Review"])
+    til.append(["Volume 1", "Issue 2", "Title", "Category", "Source", "DOI", "Discipline", "WeChat", "中文标题"])
+    til.append(["Apr-1-2026", 1, "Paper Delta", "Review", "Citation D", "https://doi.org/10.59717/j.xinn-life.2026.100002"])
+    wb.save(path)
+
+    db_path = tmp_path / "partial.db"
+    summary = import_excel_workbook(path, db_path=db_path)
+    assert summary.journal_count == 2
+    assert summary.publication_count == 3
+
+    issues = _not_imported_issues(db_path)
+    assert len(issues) == 1
+    assert issues[0]["message"].startswith("2 papers not imported")
+
+
 def test_real_master_workbook_if_present(tmp_path: Path) -> None:
     real_xlsx = PROJECT_ROOT / "data" / "innovation_publications.xlsx"
     if not real_xlsx.exists():
@@ -390,3 +445,82 @@ def test_wechat_rate_consistent_across_overview_journals_collections_wechat_and_
         assert wc["summary"]["recorded_rate_pct"] == expected
         assert wc["by_journal"][0]["recorded_rate_pct"] == expected
         assert wb["summary"]["wechat_coverage_pct"] == expected
+
+
+def test_growth_compares_same_months_and_leaves_out_planned_issues(tmp_path: Path) -> None:
+    """Growth compares published papers over the same months of each year; planned issues never count."""
+    from backend.db.database import get_connection
+
+    client, db_path = _make_client(tmp_path)
+    with get_connection(db_path) as conn:
+        xinn = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation', 'XINN', 1, 1, 2020)"
+        ).lastrowid
+        til = conn.execute(
+            "INSERT INTO journals (name, short_code, display_order, is_flagship, launch_year) VALUES ('The Innovation Life', 'TIL', 2, 0, 2026)"
+        ).lastrowid
+        papers = (
+            [(xinn, "The Innovation", "XINN", 2025, m, 0) for m in range(1, 13)]  # one a month in 2025
+            + [(xinn, "The Innovation", "XINN", 2026, m, 0) for m in (1, 1, 2, 2, 3, 3)]  # two a month, Jan–Mar 2026
+            + [(til, "The Innovation Life", "TIL", 2026, 2, 0)] * 2  # new journal, nothing in 2025
+            + [(xinn, "The Innovation", "XINN", 2027, 1, 1)] * 3  # planned January 2027 issue
+        )
+        for n, (jid, jname, code, yr, mo, planned) in enumerate(papers, start=1):
+            conn.execute(
+                """
+                INSERT INTO publications (
+                    journal_id, journal_name, journal_code, sheet_row, volume, issue,
+                    issue_date, issue_year, issue_month, is_planned,
+                    title_raw, title, category, macro_category, doi, wechat_status
+                ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, 'Article', 'Original Research', ?, 'not_promoted')
+                """,
+                (jid, jname, code, n, f"{yr}-{mo:02d}-01", yr, mo, planned, f"P{n}", f"P{n}", f"10.1/x.{n}"),
+            )
+
+    # Jan–Mar 2026 (6 XINN + 2 TIL = 8) against Jan–Mar 2025 (3): the planned 2027 papers change nothing
+    for planned in ("true", "false"):
+        k = client.get("/api/dashboard/overview", params={"include_planned": planned}).json()["kpis"]
+        assert k["yoy_growth_pct"] == 166.7
+        assert k["yoy_label"] == "Jan–Mar 2026 vs Jan–Mar 2025"
+        assert k["yoy_period"] == {"year": 2026, "prev_year": 2025, "month_from": 1, "month_to": 3}
+
+    journals = {j["short_code"]: j for j in client.get("/api/dashboard/journals").json()["journals"]}
+    assert journals["XINN"]["yoy_growth_pct"] == 100.0  # 6 vs 3
+    assert (journals["TIL"]["yoy_growth_pct"], journals["TIL"]["yoy_new"]) == (None, True)
+
+    # A range that starts in February 2025 compares Feb–Mar in both years: 6 vs 2
+    k = client.get("/api/dashboard/overview", params={"month_from": "2025-02", "month_to": "2027-12"}).json()["kpis"]
+    assert (k["yoy_growth_pct"], k["yoy_label"]) == (200.0, "Feb–Mar 2026 vs Feb–Mar 2025")
+
+    # A range inside one year has no earlier year to compare with
+    k = client.get("/api/dashboard/overview", params={"month_from": "2026-01", "month_to": "2026-12"}).json()["kpis"]
+    assert (k["yoy_growth_pct"], k["yoy_label"]) == (None, None)
+
+
+def test_papers_without_issue_date_are_flagged_and_still_listed(tmp_path: Path) -> None:
+    client, db_path = _make_client(tmp_path)
+    xlsx_path = _create_sample_workbook(tmp_path / "undated.xlsx")
+    wb = openpyxl.load_workbook(xlsx_path)
+    til = wb["The Innovation Life"]
+    til.append(["Volume 1", "Issue 2", "Title", "Category", "Source", "DOI", "Discipline", "WeChat", "中文标题"])
+    til.append([None, 1, "Paper Undated", "Article", "Citation D", "https://doi.org/10.59717/j.xinn-life.2026.100002", "Life Science", None, "论文丁"])
+    wb.save(xlsx_path)
+    import_excel_workbook(xlsx_path, db_path=db_path)
+
+    issues = client.get("/api/dashboard/quality").json()["issues"]
+    flagged = [i for i in issues if i["issue_type"] == "missing_issue_date"]
+    assert len(flagged) == 1 and "Paper Undated" in flagged[0]["message"]
+
+    rng = {"month_from": "2025-01", "month_to": "2026-12"}
+    k = client.get("/api/dashboard/overview", params=rng).json()["kpis"]
+    assert (k["total_publications"], k["undated_count"]) == (3, 1)
+
+    # The Catalog keeps the undated paper whatever the date range, listed first
+    pubs = client.get("/api/dashboard/publications", params=rng).json()
+    assert pubs["total"] == 4
+    assert (pubs["items"][0]["title"], pubs["items"][0]["issue_year"]) == ("Paper Undated", None)
+    narrow = client.get("/api/dashboard/publications", params={"month_from": "2026-03", "month_to": "2026-03"}).json()
+    assert sorted(i["title"] for i in narrow["items"]) == ["Paper Gamma", "Paper Undated"]
+    # The journal side panel asks for date-range papers only, so its list matches its totals
+    panel = client.get("/api/dashboard/publications", params={**rng, "journals": "TIL", "include_undated": "false"}).json()
+    assert [i["title"] for i in panel["items"]] == ["Paper Gamma"]

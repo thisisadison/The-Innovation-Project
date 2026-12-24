@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.deps import get_db_path
@@ -14,6 +15,7 @@ from backend.services.cns.analytics import get_cns_head_to_head, get_cns_top_pap
 from backend.services.cns.sync import (
     _build_frontier_window_specs,
     _build_paper_window_specs,
+    _oa_get,
     get_current_ytd_year,
     get_years_range,
 )
@@ -86,16 +88,20 @@ def test_sync_year_specs_roll_over_in_2027() -> None:
     assert get_current_ytd_year(jan_2027) == 2027
     assert get_years_range(jan_2027) == [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]
 
+    # Rolling 1,095 days: on 2 Jan both windows still hold 3 full years of papers
+    # (calendar years would compare ~2 days of 2027 + 2025-2026 against all of 2022-2024)
     fr_3y = _build_frontier_window_specs(jan_2027)["3y"]
-    assert fr_3y["recent_filter"] == "publication_year:2025-2027"
-    assert fr_3y["prior_filter"] == "publication_year:2022-2024"
-    assert fr_3y["period_start"] == "2025-01-01"
-    assert fr_3y["period_end"] == "2027-12-31"
+    assert fr_3y["recent_filter"] == "from_publication_date:2024-01-03,to_publication_date:2027-01-02"
+    assert fr_3y["prior_filter"] == "from_publication_date:2021-01-02,to_publication_date:2024-01-02"
+    assert fr_3y["period_start"] == "2024-01-03"
+    assert fr_3y["period_end"] == "2027-01-02"
+    span = lambda a, b: (date.fromisoformat(b) - date.fromisoformat(a)).days
+    assert span(fr_3y["period_start"], fr_3y["period_end"]) == span(fr_3y["prior_start"], fr_3y["prior_end"]) == 1095
 
     paper_3y = _build_paper_window_specs(jan_2027)["3y"]
-    assert paper_3y["date_filter"] == "publication_year:2025-2027"
-    assert paper_3y["period_start"] == "2025-01-01"
-    assert paper_3y["period_end"] == "2027-12-31"
+    assert paper_3y["date_filter"] == "from_publication_date:2024-01-03,to_publication_date:2027-01-02"
+    assert paper_3y["period_start"] == "2024-01-03"
+    assert paper_3y["period_end"] == "2027-01-02"
 
 
 def test_head_to_head_and_top_papers_accept_2027(tmp_path: Path) -> None:
@@ -133,3 +139,21 @@ def test_head_to_head_and_top_papers_accept_2027(tmp_path: Path) -> None:
         r_top = client.get("/api/cns/top-papers", params={"window": "3y", "year": 2027})
         assert r_top.status_code == 200
         assert r_top.json()["total"] == 1
+
+
+def test_oa_get_raises_on_persistent_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+    import time as time_mod
+
+    class Dummy429:
+        status_code = 429
+        headers: dict[str, str] = {}
+
+        def raise_for_status(self) -> None:
+            raise RuntimeError("429")
+
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: Dummy429())
+    monkeypatch.setattr(time_mod, "sleep", lambda *_a, **_kw: None)
+
+    with pytest.raises(RuntimeError, match="OpenAlex HTTP 429"):
+        _oa_get("https://api.openalex.org/works", {"filter": "test"}, api_key=None, email=None)

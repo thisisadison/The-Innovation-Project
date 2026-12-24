@@ -16,9 +16,11 @@
   </script>
   <link rel="stylesheet" href="/css/styles.css" />
   <link rel="stylesheet" href="/css/ai-detection.css" />
+  <link rel="stylesheet" href="/css/ethics.css" />
   <script src="/vendor/echarts.min.js" defer></script>
   <script src="/js/i18n.js" defer></script>
   <script src="/js/ai-detection.js" defer></script>
+  <script src="/js/ethics.js" defer></script>
   <script src="/js/promotion.js" defer></script>
   <script src="/js/x_analytics.js" defer></script>
   <script src="/js/app.js" defer></script>
@@ -47,7 +49,7 @@
       <nav class="nav-group">
         <div class="nav-label" data-i18n="navSectionMain">THE INNOVATION</div>
 
-        <button class="nav-item active" data-pillar="innovation">
+        <button class="nav-item active" aria-expanded="true" aria-controls="nav-sub-innovation" data-pillar="innovation">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
@@ -57,9 +59,16 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarInnovation">Portfolio</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-innovation">
+          <button class="nav-subitem active" aria-current="page" data-subtab="overview" data-i18n="subtabOverview">Overview</button>
+          <button class="nav-subitem" data-subtab="journals" data-i18n="subtabJournals">Journals</button>
+          <button class="nav-subitem" data-subtab="collections" data-i18n="subtabCollections">Themes &amp; Collections</button>
+          <button class="nav-subitem" data-subtab="catalog"><span data-i18n="subtabCatalog">Catalog</span><span class="nav-sub-count" data-dq-count>—</span></button>
+        </div>
 
-        <button class="nav-item" data-pillar="citations">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-citations" data-pillar="citations">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
@@ -67,7 +76,14 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarCitations">Impact &amp; Reach</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-citations" hidden>
+          <button class="nav-subitem" data-subtab="cit-overview" data-i18n="subtabCitOverview">Scorecard</button>
+          <button class="nav-subitem" data-subtab="cit-drivers" data-i18n="subtabCitDrivers">Impact Drivers</button>
+          <button class="nav-subitem" data-subtab="cit-papers" data-i18n="subtabCitPapers">Top Cited</button>
+          <button class="nav-subitem" data-subtab="cit-geography" data-i18n="subtabCitGeography">Global Reach</button>
+        </div>
 
         <button class="nav-item" data-pillar="weekly-brief">
           <span class="nav-svg" aria-hidden="true">
@@ -85,7 +101,7 @@
       <nav class="nav-group">
         <div class="nav-label" data-i18n="navSectionTrends">TRENDS</div>
 
-        <button class="nav-item" data-pillar="trends">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-trends" data-pillar="trends">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
@@ -93,9 +109,16 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarTrends">Research Topics</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-trends" hidden>
+          <button class="nav-subitem" data-subtab="trend-preprints" data-i18n="subtabTrendPreprints">Preprints</button>
+          <button class="nav-subitem" data-subtab="trend-global" data-i18n="subtabTrendGlobal">Global Science</button>
+          <button class="nav-subitem" data-subtab="trend-cns" data-i18n="subtabTrendCns">Cell / Nature / Science</button>
+          <button class="nav-subitem" data-subtab="trend-internal" data-i18n="subtabTrendInternal">The Innovation</button>
+        </div>
 
-        <button class="nav-item" data-pillar="promotion">
+        <button class="nav-item" aria-expanded="false" aria-controls="nav-sub-promotion" data-pillar="promotion">
           <span class="nav-svg" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M22 2L11 13"></path>
@@ -103,7 +126,13 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarPromotion">Promotion</span>
+          <span class="nav-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
         </button>
+        <div class="nav-sub" id="nav-sub-promotion" hidden>
+          <button class="nav-subitem" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Radar &amp; Platforms</button>
+          <button class="nav-subitem" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
+          <button class="nav-subitem" data-subtab="promo-x" data-i18n="subtabPromoX">X (Twitter)</button>
+        </div>
       </nav>
 
       <nav class="nav-group">
@@ -141,6 +170,17 @@
             </svg>
           </span>
           <span class="nav-text" data-i18n="pillarAiDetection">AI Detection</span>
+        </button>
+
+        <button class="nav-item" data-pillar="ethics-check">
+          <span class="nav-svg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <polyline points="9 14 11 16 15 12"></polyline>
+            </svg>
+          </span>
+          <span class="nav-text" data-i18n="pillarEthicsCheck">Ethics Check</span>
         </button>
       </nav>
 
@@ -313,13 +353,23 @@
 
             <!-- Sub-tabs for Promotion -->
             <div class="pillar-subtabs" id="subtabs-promotion" role="tablist" hidden>
-              <button class="subtab-pill-btn active" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
-              <button class="subtab-pill-btn" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Platforms</button>
+              <button class="subtab-pill-btn active" data-subtab="promo-platforms" data-i18n="subtabPromoPlatforms">Radar &amp; Platforms</button>
+              <button class="subtab-pill-btn" data-subtab="wechat" data-i18n="subtabPromoWechat">WeChat</button>
               <button class="subtab-pill-btn" data-subtab="promo-x" data-i18n="subtabPromoX">X (Twitter)</button>
             </div>
           </div>
 
           <div class="filter-pill-bar" id="global-filter-bar">
+            <!-- Promotion -> Radar & Platforms only: when the mentions were posted (cards + feed) -->
+            <span class="filter-date-group" id="flt-mentions-group" hidden>
+              <span class="filter-prefix" data-i18n="filterMentionedPrefix">Mentioned:</span>
+              <div class="segmented" id="promo-mentions-days" role="group" aria-label="Mention Window">
+                <button type="button" class="seg-btn" data-days="1" data-i18n="radarWin24h">24h</button>
+                <button type="button" class="seg-btn active" data-days="7" data-i18n="radarWin7d">7d</button>
+                <button type="button" class="seg-btn" data-days="30" data-i18n="radarWin30d">30d</button>
+              </div>
+              <span class="filter-divider"></span>
+            </span>
             <span class="filter-date-group" id="flt-date-range-group">
               <span class="filter-prefix" id="flt-date-prefix" data-i18n="filterPublishedPrefix" hidden>Published:</span>
               <label class="filter-field">
@@ -377,8 +427,8 @@
           <!-- Isolated Filter Bar (Trends -> Preprint Radar) -->
           <div class="filter-pill-bar" id="trend-preprints-filter-bar" hidden>
             <div class="segmented" id="preprint-window-toggle" role="group" aria-label="Preprint Window">
-              <button type="button" class="seg-btn" data-window="14d" data-i18n="segCnsWin14d">Last 14 Days</button>
-              <button type="button" class="seg-btn active" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
+              <button type="button" class="seg-btn active" data-window="14d" data-i18n="segCnsWin14d">Last 14 Days</button>
+              <button type="button" class="seg-btn" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
             </div>
             <span class="filter-divider"></span>
             <div class="segmented" id="preprint-sort-toggle" role="group" aria-label="Preprint Sort">
@@ -411,9 +461,9 @@
           <!-- Isolated Filter Bar (Trends -> Global Science) -->
           <div class="filter-pill-bar" id="trend-global-filter-bar" hidden>
             <div class="segmented" id="cns-global-window-toggle" role="group" aria-label="Global Window">
-              <button type="button" class="seg-btn" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
+              <button type="button" class="seg-btn active" data-window="30d" data-i18n="segCnsWin30d">Last 30 Days</button>
               <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
-              <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+              <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
               <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
             </div>
             <span class="filter-divider"></span>
@@ -466,12 +516,13 @@
           <!-- Isolated Filter Bar (Promotion -> X / Twitter) -->
           <div class="filter-pill-bar" id="x-filter-bar" hidden>
             <div class="segmented" id="x-window-toggle" role="group" aria-label="X Date Window">
-              <button type="button" class="seg-btn" data-window="7d" data-i18n="xWin7d">7D</button>
+              <button type="button" class="seg-btn active" data-window="7d" data-i18n="xWin7d">7D</button>
               <button type="button" class="seg-btn" data-window="14d" data-i18n="xWin14d">14D</button>
-              <button type="button" class="seg-btn active" data-window="30d" data-i18n="xWin30d">30D</button>
+              <button type="button" class="seg-btn" data-window="30d" data-i18n="xWin30d">30D</button>
               <button type="button" class="seg-btn" data-window="90d" data-i18n="xWin90d">90D</button>
               <button type="button" class="seg-btn" data-window="all" data-i18n="xWinAll">All</button>
             </div>
+            <span class="kpi-chip chip-amber" id="x-stale-badge" role="status" hidden></span>
             <span class="filter-divider"></span>
             <label class="filter-field">
               <span data-i18n="filterFrom">From</span>
@@ -493,6 +544,7 @@
         <!-- VIEW 1: OVERVIEW -->
         <section class="tab-panel active" id="panel-overview">
           <div class="kpi-grid kpi-grid-5" id="overview-kpis"></div>
+          <p class="data-note" id="overview-undated-note" role="status" hidden></p>
 
           <div class="card card-elevated">
             <div class="card-header">
@@ -572,6 +624,7 @@
                 </div>
               </div>
               <div class="chart-box chart-tall" id="chart-journal-left"></div>
+              <p class="chart-note" id="journal-trajectories-note" hidden></p>
             </div>
 
             <div class="card card-elevated">
@@ -926,8 +979,8 @@
                     <button type="button" class="seg-btn" data-mode="all_time" data-i18n="segCitAllTime">All-Time Top Cited</button>
                   </div>
                   <div class="segmented" id="cit-spike-window-toggle" role="group" aria-label="Spike Window">
-                    <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                     <button type="button" class="seg-btn" data-window="7d" data-i18n="segSpike7d">Last 7 Days</button>
+                    <button type="button" class="seg-btn active" data-window="14d" data-i18n="segSpike14d">Last 14 Days</button>
                   </div>
                 </div>
                 <div class="explorer-meta" id="cit-paper-count-label">—</div>
@@ -1074,11 +1127,67 @@
         </section>
 
         <!-- ==================== PILLAR 3: PROMOTION (js/promotion.js) ==================== -->
-        <!-- VIEW 9A: PROMOTION -> PLATFORMS -->
+        <!-- VIEW 9A: PROMOTION -> RADAR & PLATFORMS -->
         <section class="tab-panel" id="panel-promo-platforms">
           <div class="promo-sync-strip" data-promo-sync></div>
 
           <div class="promo-empty-banner" id="promo-platforms-empty" hidden></div>
+
+          <div class="kpi-grid kpi-grid-4" id="promo-radar-kpis"></div>
+
+          <!-- Live Mentions Feed (Altmetric Explorer /mentions) -->
+          <div class="card card-elevated" id="card-promo-mentions">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="radarMentionsTitle">Live Mentions Feed</h2>
+                <p class="card-desc" data-i18n="radarMentionsDesc">Timestamped News, X, Blog, Policy &amp; Patent mentions of your papers from Altmetric Explorer</p>
+              </div>
+              <div class="card-controls">
+                <div class="segmented segmented-sm" id="promo-mentions-cat" role="group" aria-label="Mention Category">
+                  <button type="button" class="seg-btn active" data-cat="all" data-i18n="radarCatAll">All</button>
+                  <button type="button" class="seg-btn" data-cat="news" data-i18n="radarCatNews">News</button>
+                  <button type="button" class="seg-btn" data-cat="x" data-i18n="radarCatX">X</button>
+                  <button type="button" class="seg-btn" data-cat="social" data-i18n="radarCatSocial">Blogs &amp; Social</button>
+                  <button type="button" class="seg-btn" data-cat="policy_patent" data-i18n="radarCatPolicy">Policy &amp; Patents</button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-radar" data-i18n="radarBtnRefresh">Refresh Radar</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="table-promo-mentions">
+                <thead>
+                  <tr>
+                    <th data-i18n="radarThSource">Source &amp; Time</th>
+                    <th data-i18n="radarThMention">Mention</th>
+                    <th data-i18n="radarThPaper">Your Paper</th>
+                    <th data-i18n="thPromoWechat">WeChat</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <button type="button" class="btn btn-ghost btn-sm" id="radar-mentions-prev" data-i18n="btnPrev">← Prev</button>
+              <span id="radar-mentions-page-info">—</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="radar-mentions-next" data-i18n="btnNext">Next →</button>
+            </div>
+          </div>
+
+          <!-- Breaking Science Headlines -> Catalog Repost Matcher -->
+          <div class="card card-elevated" id="card-promo-headlines">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="radarHeadlinesTitle">Breaking Science Headlines vs Your Catalog</h2>
+                <p class="card-desc" data-i18n="radarHeadlinesDesc">Recent stories from Nature, Science News, ScienceDaily, Phys.org, MedicalXpress &amp; MIT Tech Review matched to existing Innovation papers</p>
+              </div>
+              <div class="card-controls">
+                <select id="promo-headlines-source" class="inline-select" aria-label="Media source">
+                  <option value="all" data-i18n="radarAllSources">All Sources</option>
+                </select>
+              </div>
+            </div>
+            <div id="promo-headlines-list"></div>
+          </div>
 
           <div class="card card-elevated">
             <div class="card-header">
@@ -1374,7 +1483,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardPreprintTableTitle">Preprint Frontiers vs. All 15 Innovation Journals</h2>
-                <p class="card-desc" data-i18n="cardPreprintTableDesc">Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals</p>
+                <p class="card-desc" data-i18n="cardPreprintTableDesc">Identify unreviewed preprint surges early to commission Reviews, Perspectives, or Special Issues ahead of peer-reviewed journals · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1439,7 +1548,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" data-i18n="cardGlobalTableTitle">Global Science Hot Topics vs. All 15 Innovation Journals</h2>
-                <p class="card-desc" data-i18n="cardGlobalTableDesc">Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters)</p>
+                <p class="card-desc" data-i18n="cardGlobalTableDesc">Cross-checked live against every journal in your Innovation catalog (Flagship + 14 Sisters) · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1498,7 +1607,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" id="cns-fr-table-title" data-i18n="cardCnsTopicsTableTitle">Research Frontiers &amp; Commissioning Opportunities</h2>
-                <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare Cell, Nature &amp; Science volume and momentum against The Innovation Flagship coverage</p>
+                <p class="card-desc" id="cns-fr-table-desc" data-i18n="cardCnsTopicsTableDesc">Compare Cell, Nature &amp; Science volume and momentum against The Innovation Flagship coverage · Click any row to view top active authors</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -1531,8 +1640,8 @@
             <div class="card-header explorer-controls">
               <div class="cns-papers-toolbar">
                 <div class="segmented" id="cns-paper-window-toggle" role="group" aria-label="Recency Window">
-                  <button type="button" class="seg-btn" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
-                  <button type="button" class="seg-btn active" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
+                  <button type="button" class="seg-btn active" data-window="3m" data-i18n="segCnsWin3m">Last 3 Months</button>
+                  <button type="button" class="seg-btn" data-window="6m" data-i18n="segCnsWin6m">Last 6 Months</button>
                   <button type="button" class="seg-btn" data-window="12m" data-i18n="segCnsWin12m">Last 12 Months</button>
                   <button type="button" class="seg-btn" data-window="3y" data-i18n="segCnsWin3yShort">Last 3 Years</button>
                 </div>
@@ -1798,6 +1907,89 @@
             <div id="aid-detail-body"></div>
           </div>
         </section>
+
+        <!-- ==================== EDITORIAL INTEGRITY: ETHICS CHECK (js/ethics.js) ==================== -->
+        <section class="tab-panel" id="panel-ethics-check">
+          <div id="eth-home">
+            <div class="card card-elevated">
+              <form class="eth-form" id="eth-form">
+                <div class="eth-inputs" id="eth-inputs">
+                  <textarea class="form-textarea eth-textarea" id="eth-text" data-i18n-placeholder="ethPastePlaceholder" placeholder="Paste manuscript text (Methods, Ethics, Declarations, Data/Code Availability)..." aria-label="Manuscript text"></textarea>
+                  <label class="eth-drop">
+                    <input type="file" id="eth-file" accept=".pdf,.docx,.tex,.latex,.txt,.md" />
+                    <svg class="eth-drop-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span class="eth-drop-title" data-i18n="ethDropTitle">Drop a manuscript file, or click to browse</span>
+                    <span class="eth-drop-hint" data-i18n="ethDropHint">.pdf · .docx · .tex · .txt</span>
+                  </label>
+                </div>
+
+                <div class="eth-selected-file" id="eth-selected-file" hidden>
+                  <span class="eth-selected-name" id="eth-selected-name"></span>
+                  <button type="button" class="eth-selected-clear" id="eth-selected-clear" aria-label="Remove file">✕</button>
+                </div>
+
+                <div class="eth-form-foot">
+                  <input type="text" class="form-input eth-title-input" id="eth-title-input" data-i18n-placeholder="ethTitlePlaceholder" placeholder="Optional manuscript label / title" maxlength="200" />
+                  <button type="submit" class="btn btn-primary btn-pill" id="eth-submit" data-i18n="ethRunCheck">Run Ethics Pre-Check</button>
+                  <span class="eth-form-msg" id="eth-form-msg" role="status"></span>
+                  <span class="eth-badge-local" data-i18n="ethLocalNote">100% local · no API key required</span>
+                </div>
+              </form>
+
+              <div class="eth-reuse-bar" id="eth-reuse-bar" hidden>
+                <span class="eth-reuse-label" data-i18n="ethReuseLabel">Or reuse from AI Detection:</span>
+                <select class="inline-select eth-reuse-select" id="eth-reuse-select" aria-label="Reuse uploaded AI Detection manuscript"></select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-eth-reuse" data-i18n="ethReuseBtn">Check Selected</button>
+              </div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" data-i18n="ethHistoryTitle">Recent Ethics Pre-Checks</h2>
+                  <p class="card-desc" data-i18n="ethHistoryDesc">Click any row to review extracted quotes, override statuses, or copy an author revision request.</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="eth-history-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="ethThManuscript">Manuscript</th>
+                      <th data-i18n="ethThSource">Source</th>
+                      <th data-i18n="ethThSummary">Checklist</th>
+                      <th data-i18n="ethThReadiness">Status</th>
+                      <th data-i18n="ethThChecked">Checked</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="eth-report" hidden>
+            <div class="eth-report-top">
+              <button type="button" class="btn btn-secondary btn-sm btn-pill" id="eth-back" data-i18n="ethBack">← Back</button>
+              <div class="eth-report-actions">
+                <span class="eth-toast" id="eth-report-toast" role="status"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="eth-copy-en" data-i18n="ethCopyEn">Copy Request (EN)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="eth-copy-zh" data-i18n="ethCopyZh">Copy Request (ZH)</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="eth-export-csv" data-i18n="ethExportCsv">Export CSV</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" id="eth-delete" data-i18n="ethDelete">Delete</button>
+              </div>
+            </div>
+
+            <div class="card card-elevated eth-report-head-card" id="eth-report-head"></div>
+            <div class="eth-warning-banner" id="eth-report-warnings" hidden></div>
+            <div class="kpi-grid kpi-grid-4" id="eth-kpis"></div>
+            <div id="eth-checklist-body"></div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -1833,6 +2025,46 @@
         <span id="drawer-page-info">—</span>
         <button class="btn btn-ghost btn-sm" id="drawer-next" data-i18n="btnNext">Next →</button>
       </div>
+    </aside>
+  </div>
+
+  <!-- Topic Author Finder Slide-Over Drawer -->
+  <div class="drawer-backdrop" id="topic-authors-drawer" hidden>
+    <aside class="drawer drawer-wide" role="dialog" aria-modal="true" aria-labelledby="ta-drawer-title">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title-row">
+            <span class="journal-badge" id="ta-drawer-scope">—</span>
+            <h3 id="ta-drawer-title">—</h3>
+          </div>
+          <p class="drawer-sub" id="ta-drawer-sub">—</p>
+        </div>
+        <div class="drawer-header-actions">
+          <a class="btn btn-ghost btn-sm" id="btn-ta-openalex" target="_blank" rel="noopener" hidden>OpenAlex ↗</a>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-topic-authors" data-i18n="btnRefreshAuthors">Refresh</button>
+          <button class="icon-btn" id="btn-close-topic-authors" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-stats drawer-stats-3" id="ta-drawer-stats"></div>
+
+      <div class="ta-toolbar" id="ta-drawer-toolbar" hidden>
+        <div class="segmented segmented-sm" id="ta-filter-toggle">
+          <button type="button" class="seg-btn active" data-filter="all" data-i18n="taFilterAll">All</button>
+          <button type="button" class="seg-btn" data-filter="new" data-i18n="taFilterNew">New Targets</button>
+          <button type="button" class="seg-btn" data-filter="past" data-i18n="taFilterPast">Published w/ Us</button>
+        </div>
+        <div class="ta-toolbar-right">
+          <select id="ta-sort-select" class="inline-select inline-select-sm" aria-label="Sort authors">
+            <option value="topic_citations" data-i18n="taSortTopicCites">Sort: Topic Cites</option>
+            <option value="h_index" data-i18n="taSortHIndex">Sort: h-index</option>
+            <option value="career_citations" data-i18n="taSortCareerCites">Sort: Career Cites</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-export-topic-authors" data-i18n="taExportCsv">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="drawer-body" id="ta-drawer-list"></div>
     </aside>
   </div>
 

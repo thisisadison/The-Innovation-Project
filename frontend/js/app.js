@@ -51,6 +51,7 @@
     "cns-h2h",
     "cns-papers",
     "ai-detection",
+    "ethics-check",
   ];
 
   const VIEW_TO_PILLAR = {
@@ -73,6 +74,7 @@
     "cns-h2h": "cns-h2h",
     "cns-papers": "cns-papers",
     "ai-detection": "ai-detection",
+    "ethics-check": "ethics-check",
   };
 
   const CNS_VIEWS = new Set(["cns-h2h", "trend-preprints", "trend-global", "trend-cns", "cns-papers"]);
@@ -89,12 +91,13 @@
     activeSubtab: {
       innovation: "overview",
       citations: "cit-overview",
-      promotion: "wechat",
+      promotion: "promo-platforms",
       trends: "trend-global",
       "weekly-brief": "weekly-brief",
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
       "ai-detection": "ai-detection",
+      "ethics-check": "ethics-check",
     },
     activeView: "overview",
     filterOptions: null,
@@ -153,6 +156,7 @@
     citPaperState: {
       mode: "spikes",
       window: "14d",
+      pubAge: "all",
       q: "",
       category: "",
       internationalOnly: false,
@@ -174,6 +178,19 @@
       page: 1,
       pageSize: 20,
     },
+    topicAuthors: {
+      topicId: "",
+      topicName: "",
+      fieldName: "",
+      scope: "global",
+      authors: [],
+      summary: {},
+      filter: "all",
+      sortBy: "topic_citations",
+      cached: false,
+      fetchedAt: "",
+      worksScanned: 0,
+    },
     editor: {
       editId: null,
       mode: "single",
@@ -192,7 +209,7 @@
       competitors: ["CELL", "NATURE", "SCIENCE"],
     },
     trendPreprintsFilters: {
-      window: "30d",
+      window: "14d",
       sortBy: "momentum",
       server: "ALL",
       field: "",
@@ -202,7 +219,7 @@
       data: null,
     },
     trendGlobalFilters: {
-      window: "6m",
+      window: "30d",
       sortBy: "momentum",
       field: "",
       onlyGaps: false,
@@ -221,7 +238,7 @@
       data: null,
     },
     cnsPaperState: {
-      window: "6m",
+      window: "3m",
       q: "",
       journal: "ALL",
       year: "",
@@ -261,8 +278,20 @@
       const isAct = th.dataset.sort === activeKey;
       th.classList.toggle("sort-asc", isAct && activeDir === "asc");
       th.classList.toggle("sort-desc", isAct && activeDir === "desc");
+      th.setAttribute("aria-sort", isAct ? (activeDir === "asc" ? "ascending" : "descending") : "none");
     });
   }
+
+  // Keyboard access: sort headers, clickable rows and insight cards take Tab focus,
+  // and Enter or Space on them does what a click does
+  const KEY_CLICK_SEL = "th[data-sort], tr.clickable[tabindex], .insight-card[data-insight]";
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const el = e.target;
+    if (!(el instanceof Element) || !el.matches(KEY_CLICK_SEL)) return;
+    e.preventDefault();
+    el.click();
+  });
 
   function isDarkTheme() {
     return document.documentElement.dataset.theme === "dark";
@@ -648,9 +677,99 @@
     return params;
   }
 
+  // ---- Motion: sidebar lists slide open and shut, the page header fades in with the page ----
+  const MOTION_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const prefersReducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  function isNavSubOpen(el) {
+    return el.dataset.open ? el.dataset.open === "true" : !el.hidden;
+  }
+
+  // Open or close one sidebar list of sub-tabs; a list already moving turns around from where it is
+  function setNavSubOpen(el, open) {
+    if (!el || isNavSubOpen(el) === open) return;
+    el.dataset.open = String(open);
+    const still = prefersReducedMotion() || !el.animate || $("#app-shell").classList.contains("sidebar-collapsed");
+    const fromHeight = el.hidden ? 0 : el.getBoundingClientRect().height;
+    if (el._navAnim) {
+      el._navAnim.cancel();
+      el._navAnim = null;
+    }
+    if (still) {
+      el.hidden = !open;
+      return;
+    }
+    el.hidden = false;
+    const cs = getComputedStyle(el);
+    const full = { height: `${el.scrollHeight}px`, marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: 1 };
+    const shut = { height: "0px", marginTop: "0px", marginBottom: "0px", opacity: 0 };
+    const start = { ...(open ? shut : full), height: `${fromHeight}px` };
+    el.style.overflow = "hidden";
+    const anim = el.animate([start, open ? full : shut], { duration: 220, easing: MOTION_EASE });
+    el._navAnim = anim;
+    anim.onfinish = () => {
+      el._navAnim = null;
+      el.style.overflow = "";
+      if (!open) el.hidden = true;
+    };
+  }
+
+  function fadeInEl(el) {
+    if (!el || !el.animate || prefersReducedMotion()) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: MOTION_EASE });
+  }
+
+  // Journal codes inside the current Scope (all journals when Scope is All)
+  function scopeJournalCodes() {
+    const all = state.filterOptions?.journals || [];
+    const scope = state.filters.scope || "ALL";
+    if (scope === "ALL") return all.map((j) => j.short_code);
+    if (scope === "FLAGSHIP") return all.filter((j) => j.is_flagship).map((j) => j.short_code);
+    if (scope === "SISTER") return all.filter((j) => !j.is_flagship).map((j) => j.short_code);
+    return all.some((j) => j.short_code === scope) ? [scope] : [];
+  }
+
+  // Catalog journal dropdown lists only journals inside the Scope; a choice outside it goes back to "All"
+  function fillPubJournalFilter() {
+    const sel = $("#pub-journal-filter");
+    if (!sel || !state.filterOptions) return;
+    const codes = new Set(scopeJournalCodes());
+    if (state.pubState.journal && !codes.has(state.pubState.journal)) state.pubState.journal = "";
+    sel.innerHTML =
+      `<option value="">${esc(t("optAllJournals"))}</option>` +
+      state.filterOptions.journals
+        .filter((j) => codes.has(j.short_code))
+        .map((j) => `<option value="${esc(j.short_code)}">${esc(j.short_code)} — ${esc(j.name.replace("The Innovation ", ""))}</option>`)
+        .join("");
+    sel.value = state.pubState.journal;
+  }
+
+  // Clear the Catalog's own filters (journal, category, collection, WeChat status)
+  function clearCatalogFilters() {
+    Object.assign(state.pubState, { journal: "", category: "", collection: "", wechatStatus: "", page: 1 });
+    ["#pub-journal-filter", "#pub-cat-filter", "#pub-vc-filter", "#pub-wechat-filter"].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.value = "";
+    });
+  }
+
+  // Escape closes only the window on top (pop-ups sit above side panels; a later panel sits above an earlier one)
+  const escapeLayers = [];
+  function closeOnEscape(el, close) {
+    escapeLayers.push({ el, close });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const open = escapeLayers.filter((l) => !l.el.hidden);
+    if (!open.length) return;
+    const z = (el) => Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
+    open.sort((a, b) => z(a.el) - z(b.el) || (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    open[open.length - 1].close();
+  });
+
   async function apiGet(path, params) {
     const qs = params ? `?${params.toString()}` : "";
-    const resp = await fetch(`${path}${qs}`);
+    const resp = await fetch(`${path}${qs}`, { cache: "no-store" });
     if (!resp.ok) {
       const txt = await resp.text();
       throw new Error(`API ${path} failed (${resp.status}): ${txt}`);
@@ -726,6 +845,9 @@
     } else if (v === "ai-detection") {
       titleEl.textContent = t("aidTitle");
       subEl.textContent = t("aidSubtitle");
+    } else if (v === "ethics-check") {
+      titleEl.textContent = t("ethTitle");
+      subEl.textContent = t("ethSubtitle");
     }
   }
 
@@ -781,9 +903,14 @@
       renderJournalDrawerHeader(state.drawer.journal);
       loadDrawerPublications();
     }
+    if (!$("#topic-authors-drawer").hidden && state.topicAuthors.authors.length) {
+      renderTopicAuthorsHeader();
+      renderTopicAuthorsList();
+    }
     if (!$("#settings-drawer").hidden) {
       loadSettingsI18nStatus();
     }
+    if (window.EthicsCheck?.refreshLanguage) window.EthicsCheck.refreshLanguage();
   }
 
   function setSidebarCollapsed(collapsed) {
@@ -823,6 +950,10 @@
   }
 
   async function init() {
+    $$("th[data-sort]").forEach((th) => {
+      th.tabIndex = 0;
+    });
+
     // Restore theme preference before rendering charts
     const themePref = getThemePref();
     applyTheme(themePref, { rerender: false });
@@ -856,9 +987,7 @@
     $("#settings-drawer").addEventListener("click", (e) => {
       if (e.target === $("#settings-drawer")) closeSettingsDrawer();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("#settings-drawer").hidden) closeSettingsDrawer();
-    });
+    closeOnEscape($("#settings-drawer"), closeSettingsDrawer);
 
     // Theme segmented control inside Settings
     $$("#theme-toggle .seg-btn").forEach((btn) => {
@@ -872,15 +1001,31 @@
     // Sidebar top-level pillar navigation
     $$(".nav-item[data-pillar]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const list = btn.hasAttribute("aria-controls") ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+        // Clicking the page you are already on opens or closes its list of sub-tabs, without changing the view
+        if (list && state.activePillar === btn.dataset.pillar) {
+          const open = !isNavSubOpen(list);
+          setNavSubOpen(list, open);
+          btn.setAttribute("aria-expanded", String(open));
+          return;
+        }
         switchPillar(btn.dataset.pillar);
-        $("#sidebar").classList.remove("open");
+        if (!list) $("#sidebar").classList.remove("open");
       });
     });
 
-    // Horizontal sub-tabs inside each pillar
+    // Horizontal sub-tabs inside each pillar (shown on top only while the sidebar is collapsed to icons)
     $$(".subtab-pill-btn[data-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchView(btn.dataset.subtab);
+      });
+    });
+
+    // The same sub-tabs listed under their page in the sidebar
+    $$(".nav-subitem[data-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchView(btn.dataset.subtab);
+        $("#sidebar").classList.remove("open");
       });
     });
 
@@ -892,6 +1037,7 @@
     $("#quick-search-input").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const q = e.target.value.trim();
+        clearCatalogFilters();
         state.pubState.q = q;
         state.pubState.page = 1;
         $("#pub-search").value = q;
@@ -932,6 +1078,7 @@
     $("#flt-journal-scope").addEventListener("change", (e) => {
       state.filters.scope = e.target.value;
       state.internalTopics.field = "";
+      fillPubJournalFilter();
       invalidateAllAndRender();
     });
     $("#flt-include-planned").addEventListener("change", (e) => {
@@ -944,7 +1091,7 @@
       state.filters.monthTo = months.length ? months[months.length - 1] : "";
       state.filters.scope = "ALL";
       state.filters.includePlanned = true;
-      state.pubState.journal = "";
+      clearCatalogFilters();
       state.pubState.q = "";
       state.internalTopics.field = "";
       state.trendPreprintsFilters.field = "";
@@ -954,7 +1101,7 @@
       $("#flt-month-to").value = state.filters.monthTo;
       $("#flt-journal-scope").value = "ALL";
       $("#flt-include-planned").checked = true;
-      $("#pub-journal-filter").value = "";
+      fillPubJournalFilter();
       $("#pub-search").value = "";
       $("#quick-search-input").value = "";
       invalidateAllAndRender();
@@ -1310,6 +1457,7 @@
 
     bindTooltips();
     bindJournalDrawer();
+    bindTopicAuthorsDrawer();
     bindExcelMenu();
     bindPaperEditorModal();
     bindCnsControls();
@@ -1327,6 +1475,14 @@
     $("#catalog-hygiene-view").hidden = mode !== "hygiene";
   }
 
+  // Catalog data-quality count: on the top sub-tab and on the sidebar item
+  function setDqCount(n) {
+    $("#subtab-dq-pill").textContent = n;
+    $$("[data-dq-count]").forEach((el) => {
+      el.textContent = n;
+    });
+  }
+
   function switchPillar(pillar) {
     state.activePillar = pillar;
     const defaults = {
@@ -1338,6 +1494,7 @@
       "cns-h2h": "cns-h2h",
       "cns-papers": "cns-papers",
       "ai-detection": "ai-detection",
+      "ethics-check": "ethics-check",
     };
     const sub = state.activeSubtab[pillar] || defaults[pillar] || "overview";
     switchView(sub);
@@ -1345,15 +1502,24 @@
 
   function switchView(view) {
     const pillar = VIEW_TO_PILLAR[view] || "innovation";
+    const viewChanged = state.activeView !== view;
     state.activePillar = pillar;
     state.activeSubtab[pillar] = view;
     state.activeView = view;
 
     const isCns = CNS_VIEWS.has(view);
     const isBrief = view === "weekly-brief";
-    const isAid = view === "ai-detection"; // Editorial Integrity: no catalog filters or citation sync widgets
+    const isAid = view === "ai-detection" || view === "ethics-check"; // Editorial Integrity: no catalog filters or citation sync widgets
 
     $$(".nav-item[data-pillar]").forEach((b) => b.classList.toggle("active", b.dataset.pillar === pillar));
+    $$(".nav-item[aria-controls]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.pillar === pillar)));
+    $$(".nav-sub").forEach((el) => setNavSubOpen(el, el.id === `nav-sub-${pillar}`));
+    $$(".nav-subitem[data-subtab]").forEach((b) => {
+      const on = b.dataset.subtab === view;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
     $("#subtabs-innovation").hidden = pillar !== "innovation";
     $("#subtabs-citations").hidden = pillar !== "citations";
     $("#subtabs-trends").hidden = pillar !== "trends";
@@ -1386,18 +1552,23 @@
 
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${view}`));
     updateHeroHeader();
+    if (viewChanged) fadeInEl($(".hero-banner")); // the header and filters change with the page, not before it
     return renderActiveView();
   }
 
   function syncGlobalFilterBarMode() {
     const isCitPillar = VIEW_TO_PILLAR[state.activeView] === "citations";
     const isCitSpikes = state.activeView === "cit-papers" && (state.citPaperState.mode || "spikes") === "spikes";
-    const hidePlanned = isCitSpikes || state.activeView === "promo-platforms";
+    const isRadar = state.activeView === "promo-platforms";
+    const hidePlanned = isCitSpikes || isRadar;
     const prefixEl = $("#flt-date-prefix");
     const dateGroupEl = $("#flt-date-range-group");
     const plannedGroupEl = $("#flt-planned-group");
-    if (prefixEl) prefixEl.hidden = !isCitPillar;
-    if (dateGroupEl) dateGroupEl.hidden = isCitSpikes;
+    const mentionsGroupEl = $("#flt-mentions-group");
+    // On Radar & Platforms two dates sit side by side, so name both: when mentioned, when published
+    if (prefixEl) prefixEl.hidden = !isCitPillar && !isRadar;
+    if (mentionsGroupEl) mentionsGroupEl.hidden = !isRadar;
+    if (dateGroupEl) dateGroupEl.hidden = false;
     if (plannedGroupEl) plannedGroupEl.hidden = hidePlanned;
   }
 
@@ -1479,9 +1650,7 @@
     backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) closeDrawer();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !backdrop.hidden) closeDrawer();
-    });
+    closeOnEscape(backdrop, closeDrawer);
 
     let drawerSearchTimer = null;
     $("#drawer-pub-search").addEventListener("input", (e) => {
@@ -1554,11 +1723,36 @@
     `;
   }
 
+  // After a paper is saved or deleted: reload this journal's totals so the panel's header matches its list
+  async function refreshJournalDrawer() {
+    const cur = state.drawer.journal;
+    if (!cur || $("#journal-drawer").hidden) return;
+    try {
+      const jr = await apiGet("/api/dashboard/journals", buildFilterParams());
+      const fresh = jr.journals.find((j) => j.short_code === cur.short_code);
+      // A journal with no papers left in the range is not in the reply: show zeros, not the old totals
+      state.drawer.journal = fresh || {
+        ...cur,
+        total_publications: 0,
+        issue_count: 0,
+        avg_per_issue: 0,
+        original_research_pct: 0,
+        review_pct: 0,
+        wechat_rate_pct: 0,
+      };
+      renderJournalDrawerHeader(state.drawer.journal);
+    } catch (err) {
+      console.error(err);
+    }
+    loadDrawerPublications();
+  }
+
   async function loadDrawerPublications() {
     const j = state.drawer.journal;
     if (!j) return;
     const p = buildFilterParams();
     p.set("journals", j.short_code);
+    p.set("include_undated", "false"); // match the header's date-range totals
     if (state.drawer.q) p.set("q", state.drawer.q);
     p.set("page", String(state.drawer.page));
     p.set("page_size", String(state.drawer.pageSize));
@@ -1588,7 +1782,7 @@
             <div class="drawer-pub-meta">
               <span>V${r.volume}·I${r.issue}</span>
               <span>·</span>
-              <span>${esc(r.issue_date || "—")}</span>
+              ${r.issue_year == null ? `<span class="tag tag-warning">${esc(t("badgeNoDate"))}</span>` : `<span>${esc(r.issue_date || "—")}</span>`}
               ${r.is_planned ? `<span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}
               <span class="tag">${esc(r.category)}</span>
               <span class="tag tag-${esc(r.wechat_status)}">${esc(wcLabel)}</span>
@@ -1606,6 +1800,372 @@
     listEl.querySelectorAll(".btn-edit-pub").forEach((btn) => {
       btn.addEventListener("click", () => openEditPaperModal(Number(btn.dataset.pubId)));
     });
+  }
+
+  function bindTopicAuthorsDrawer() {
+    const backdrop = $("#topic-authors-drawer");
+    if (!backdrop) return;
+    const clearSelection = () => {
+      $$("#table-cns-frontiers tbody tr, #table-trend-preprints tbody tr, #table-trend-global tbody tr").forEach((tr) =>
+        tr.classList.remove("row-selected")
+      );
+    };
+    const close = () => {
+      backdrop.hidden = true;
+      clearSelection();
+    };
+    $("#btn-close-topic-authors").addEventListener("click", close);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) close();
+    });
+    closeOnEscape(backdrop, close);
+    $("#btn-refresh-topic-authors").addEventListener("click", () => {
+      if (state.topicAuthors.topicId) {
+        openTopicAuthorsDrawer({ ...state.topicAuthors, refresh: true });
+      }
+    });
+    const filterWrap = $("#ta-filter-toggle");
+    if (filterWrap) {
+      filterWrap.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        state.topicAuthors.filter = btn.dataset.filter || "all";
+        $$("#ta-filter-toggle .seg-btn").forEach((b) =>
+          b.classList.toggle("active", b.dataset.filter === state.topicAuthors.filter)
+        );
+        renderTopicAuthorsList();
+      });
+    }
+    const sortSel = $("#ta-sort-select");
+    if (sortSel) {
+      sortSel.addEventListener("change", (e) => {
+        state.topicAuthors.sortBy = e.target.value || "topic_citations";
+        renderTopicAuthorsList();
+      });
+    }
+    const exportBtn = $("#btn-export-topic-authors");
+    if (exportBtn) {
+      exportBtn.addEventListener("click", exportTopicAuthorsCsv);
+    }
+    ["#table-cns-frontiers", "#table-trend-preprints", "#table-trend-global"].forEach((sel) => {
+      const tbl = $(sel);
+      if (!tbl) return;
+      tbl.addEventListener("click", (e) => {
+        const row = e.target.closest("tr.topic-author-row");
+        if (!row) return;
+        tbl.querySelectorAll("tbody tr").forEach((tr) => tr.classList.remove("row-selected"));
+        row.classList.add("row-selected");
+        openTopicAuthorsDrawer({
+          topicId: row.dataset.topicId,
+          topicName: row.dataset.topicName,
+          fieldName: row.dataset.fieldName,
+          scope: row.dataset.scope || "global",
+          refresh: false,
+        });
+      });
+    });
+  }
+
+  function _getFilteredSortedTopicAuthors() {
+    const authors = state.topicAuthors.authors || [];
+    const filter = state.topicAuthors.filter || "all";
+    const sortBy = state.topicAuthors.sortBy || "topic_citations";
+    const filtered = authors.filter((a) => {
+      if (filter === "new") return Boolean(a.is_new_target);
+      if (filter === "past") return !a.is_new_target;
+      return true;
+    });
+    return filtered.slice().sort((a, b) => {
+      if (sortBy === "h_index") {
+        return (b.h_index ?? -1) - (a.h_index ?? -1) || (b.topic_citations || 0) - (a.topic_citations || 0);
+      }
+      if (sortBy === "career_citations") {
+        return (b.career_citations || 0) - (a.career_citations || 0) || (b.h_index ?? -1) - (a.h_index ?? -1);
+      }
+      return (
+        (b.topic_citations || 0) - (a.topic_citations || 0) ||
+        (b.topic_works_count || 0) - (a.topic_works_count || 0) ||
+        (b.h_index ?? -1) - (a.h_index ?? -1)
+      );
+    });
+  }
+
+  function _taSkeletonHtml() {
+    return Array.from({ length: 3 })
+      .map(
+        () => `
+          <div class="ta-skeleton-card" aria-hidden="true">
+            <div class="ta-skel-line w-45"></div>
+            <div class="ta-skel-line w-65"></div>
+            <div class="ta-skel-grid">
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+              <div class="ta-skel-box"></div>
+            </div>
+            <div class="ta-skel-line" style="width:90%"></div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  function renderTopicAuthorsHeader() {
+    const ta = state.topicAuthors;
+    const scopeKey = ta.scope === "cns" ? "taScopeCns" : ta.scope === "preprints" ? "taScopePreprints" : "taScopeGlobal";
+    $("#ta-drawer-scope").textContent = t(scopeKey);
+    $("#ta-drawer-title").textContent = window.I18N.dyn(ta.topicName || ta.topicId);
+    const fetchedLabel = ta.fetchedAt ? formatLocalSyncTime(ta.fetchedAt) : "";
+    const months = ta.lookbackMonths || (ta.scope === "preprints" ? 12 : 24);
+    $("#ta-drawer-sub").textContent = ta.cached
+      ? t("taSubCached", fmtNum(ta.worksScanned || 0), fetchedLabel, months)
+      : t("taSubLive", fmtNum(ta.worksScanned || 0), months);
+    const oaLink = $("#btn-ta-openalex");
+    if (oaLink) {
+      const isUrl = ta.topicId && String(ta.topicId).startsWith("http");
+      oaLink.hidden = !isUrl;
+      if (isUrl) oaLink.href = ta.topicId;
+    }
+
+    const sum = ta.summary || {};
+    const totalCount = sum.total_authors ?? ta.authors.length;
+    const newCount = sum.new_targets ?? ta.authors.filter((a) => a.is_new_target).length;
+    const pastCount = sum.past_innovation_authors ?? ta.authors.filter((a) => !a.is_new_target).length;
+
+    $("#ta-drawer-stats").innerHTML = `
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatAuthors"))}</div>
+        <div class="drawer-stat-val">${fmtNum(totalCount)}</div>
+      </div>
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatNew"))}</div>
+        <div class="drawer-stat-val drawer-stat-val-amber">${fmtNum(newCount)}</div>
+      </div>
+      <div class="drawer-stat">
+        <div class="drawer-stat-label">${esc(t("taStatPast"))}</div>
+        <div class="drawer-stat-val drawer-stat-val-blue">${fmtNum(pastCount)}</div>
+      </div>
+    `;
+
+    $$("#ta-filter-toggle .seg-btn").forEach((b) => {
+      const f = b.dataset.filter;
+      const base = f === "new" ? t("taFilterNew") : f === "past" ? t("taFilterPast") : t("taFilterAll");
+      const cnt = f === "new" ? newCount : f === "past" ? pastCount : totalCount;
+      b.textContent = `${base} (${fmtNum(cnt)})`;
+      b.classList.toggle("active", f === ta.filter);
+    });
+    const sortSel = $("#ta-sort-select");
+    if (sortSel) sortSel.value = ta.sortBy || "topic_citations";
+  }
+
+  function renderTopicAuthorsList() {
+    const listEl = $("#ta-drawer-list");
+    if (!state.topicAuthors.authors.length) {
+      listEl.innerHTML = `<div class="author-status-msg">${esc(t("taEmpty"))}</div>`;
+      return;
+    }
+    const items = _getFilteredSortedTopicAuthors();
+    if (!items.length) {
+      listEl.innerHTML = `<div class="author-status-msg">${esc(t("taFilterEmpty"))}</div>`;
+      return;
+    }
+    listEl.innerHTML = items
+      .map((a, idx) => {
+        const jChips = (a.innovation_journals || [])
+          .slice(0, 3)
+          .map((jc) => `<span class="journal-badge ta-journal-chip ${jc === "XINN" ? "flagship" : ""}">${esc(jc)}</span>`)
+          .join("");
+        const badge = a.is_new_target
+          ? `<span class="tag tag-signal-gap">${esc(t("taBadgeNew"))}</span>`
+          : `<span class="tag tag-signal-strong_presence">${esc(t("taBadgePast", a.innovation_papers))}</span>${jChips}`;
+        const nameHtml = a.author_id
+          ? `<a href="${esc(a.author_id)}" target="_blank" rel="noopener">${esc(a.name)}</a>`
+          : esc(a.name);
+        const orcidHtml = a.orcid
+          ? `<a href="${esc(a.orcid)}" target="_blank" rel="noopener" class="ta-orcid-link">ORCID ↗</a>`
+          : "";
+        const affilText = a.institution || "—";
+        const countryHtml = a.country ? `<span class="ta-country-pill">${esc(a.country)}</span>` : "";
+        const hVal = a.h_index !== null && a.h_index !== undefined ? fmtNum(a.h_index) : "—";
+        const careerVal = a.career_citations ? fmtNum(a.career_citations) : "—";
+        const papersHtml = (a.recent_papers || [])
+          .map((rp) => {
+            const titleHtml = rp.doi_url
+              ? `<a href="${esc(rp.doi_url)}" target="_blank" rel="noopener">${esc(rp.title)}</a>`
+              : esc(rp.title);
+            const venueYear = [rp.venue, rp.year].filter(Boolean).join(" · ");
+            const citesChip = `<span class="ta-cite-chip">${esc(t("taCitesSuffix", fmtNum(rp.cited_by_count || 0)))}</span>`;
+            return `
+              <div class="author-paper-row">
+                <div class="author-paper-title">${titleHtml}</div>
+                <div class="author-paper-meta">${venueYear ? `<span>${esc(venueYear)}</span>` : ""}${citesChip}</div>
+              </div>
+            `;
+          })
+          .join("");
+        return `
+          <div class="author-invite-card">
+            <div class="author-card-head">
+              <div class="author-card-identity">
+                <span class="ta-rank-badge">#${idx + 1}</span>
+                <div class="author-card-name">${nameHtml}</div>
+                ${orcidHtml}
+              </div>
+              <div class="author-card-badges">${badge}</div>
+            </div>
+            <div class="author-card-affil">
+              <span>${esc(affilText)}</span>
+              ${countryHtml}
+            </div>
+            <div class="ta-metrics-grid">
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricPapers"))}</div>
+                <div class="ta-metric-val">${fmtNum(a.topic_works_count || 0)}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricTopicCites"))}</div>
+                <div class="ta-metric-val">${fmtNum(a.topic_citations || 0)}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricHIndex"))}</div>
+                <div class="ta-metric-val">${hVal}</div>
+              </div>
+              <div class="ta-metric-box">
+                <div class="ta-metric-label">${esc(t("taMetricCareerCites"))}</div>
+                <div class="ta-metric-val">${careerVal}</div>
+              </div>
+            </div>
+            ${papersHtml ? `<div class="author-paper-list"><div class="ta-papers-heading">${esc(t("taRecentPapersLabel"))}</div>${papersHtml}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function exportTopicAuthorsCsv() {
+    const items = _getFilteredSortedTopicAuthors();
+    if (!items.length) return;
+    const csvEsc = (v) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = [
+      "Rank",
+      "Name",
+      "Institution",
+      "Country",
+      "Status",
+      "Innovation Papers",
+      "Innovation Journals",
+      "Topic Papers",
+      "Topic Citations",
+      "h-index",
+      "Career Citations",
+      "ORCID",
+      "OpenAlex URL",
+      "Top Paper Title",
+      "Top Paper DOI",
+    ];
+    const rows = items.map((a, idx) => {
+      const top = (a.recent_papers || [])[0] || {};
+      return [
+        idx + 1,
+        a.name || "",
+        a.institution || "",
+        a.country || "",
+        a.is_new_target ? "New Target" : "Published w/ Innovation",
+        a.innovation_papers || 0,
+        (a.innovation_journals || []).join("; "),
+        a.topic_works_count || 0,
+        a.topic_citations || 0,
+        a.h_index ?? "",
+        a.career_citations || 0,
+        a.orcid || "",
+        a.author_id || "",
+        top.title || "",
+        top.doi_url || "",
+      ]
+        .map(csvEsc)
+        .join(",");
+    });
+    const csvContent = "\uFEFF" + [headers.map(csvEsc).join(","), ...rows].join("\n");
+    const slug = (state.topicAuthors.topicName || state.topicAuthors.topicId || "topic")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "topic";
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `topic-authors-${slug}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function openTopicAuthorsDrawer({ topicId, topicName, fieldName, scope, refresh = false }) {
+    const backdrop = $("#topic-authors-drawer");
+    if (!backdrop || !topicId) return;
+    const prevFilter = refresh ? state.topicAuthors.filter || "all" : "all";
+    const prevSort = refresh ? state.topicAuthors.sortBy || "topic_citations" : "topic_citations";
+    state.topicAuthors = {
+      topicId,
+      topicName,
+      fieldName,
+      scope,
+      authors: [],
+      summary: {},
+      filter: prevFilter,
+      sortBy: prevSort,
+      cached: false,
+      fetchedAt: "",
+      worksScanned: 0,
+    };
+    const scopeKey = scope === "cns" ? "taScopeCns" : scope === "preprints" ? "taScopePreprints" : "taScopeGlobal";
+    $("#ta-drawer-scope").textContent = t(scopeKey);
+    $("#ta-drawer-title").textContent = window.I18N.dyn(topicName || topicId);
+    $("#ta-drawer-sub").textContent = t("taLoading");
+    const oaLink = $("#btn-ta-openalex");
+    if (oaLink) {
+      const isUrl = topicId && String(topicId).startsWith("http");
+      oaLink.hidden = !isUrl;
+      if (isUrl) oaLink.href = topicId;
+    }
+    $("#ta-drawer-stats").innerHTML = "";
+    const toolbar = $("#ta-drawer-toolbar");
+    if (toolbar) toolbar.hidden = true;
+    $("#ta-drawer-list").innerHTML = _taSkeletonHtml();
+    $("#btn-refresh-topic-authors").disabled = true;
+    backdrop.hidden = false;
+
+    try {
+      const p = new URLSearchParams({
+        topic_id: topicId,
+        scope: scope || "global",
+      });
+      if (topicName) p.set("topic_name", topicName);
+      if (fieldName) p.set("field_name", fieldName);
+      if (refresh) p.set("refresh", "true");
+      const data = await apiGet("/api/cns/topic-authors", p);
+      state.topicAuthors.authors = data.authors || [];
+      state.topicAuthors.summary = data.summary || {};
+      state.topicAuthors.cached = Boolean(data.cached);
+      state.topicAuthors.fetchedAt = data.fetched_at || "";
+      state.topicAuthors.worksScanned = data.works_scanned || 0;
+      state.topicAuthors.lookbackMonths = data.lookback_months || 0;
+
+      renderTopicAuthorsHeader();
+      if (toolbar) toolbar.hidden = !state.topicAuthors.authors.length;
+      renderTopicAuthorsList();
+    } catch (err) {
+      $("#ta-drawer-sub").textContent = "—";
+      if (toolbar) toolbar.hidden = true;
+      $("#ta-drawer-list").innerHTML = `<div class="author-status-msg" style="color:var(--rose)">${esc(t("taError", err.message || String(err)))}</div>`;
+    } finally {
+      $("#btn-refresh-topic-authors").disabled = false;
+    }
   }
 
   function bindUploadModal() {
@@ -1724,13 +2284,7 @@
     ].join("");
     scopeSel.value = currentScope;
 
-    const curPubJ = state.pubState.journal;
-    $("#pub-journal-filter").innerHTML =
-      `<option value="">${esc(t("optAllJournals"))}</option>` +
-      data.journals
-        .map((j) => `<option value="${esc(j.short_code)}">${esc(j.short_code)} — ${esc(j.name.replace("The Innovation ", ""))}</option>`)
-        .join("");
-    $("#pub-journal-filter").value = curPubJ;
+    fillPubJournalFilter();
 
     const curCat = state.pubState.category;
     const catOptionsHtml =
@@ -1763,7 +2317,7 @@
         <div>${esc(t("sidebarMeta", live.journals, live.collections))}</div>
         ${imp ? `<div>${esc(t("sidebarCollecting", imp.collecting_date || "N/A"))}</div>` : ""}
       `;
-      $("#subtab-dq-pill").textContent = imp ? imp.quality_issue_count : 0;
+      setDqCount(imp ? imp.quality_issue_count : 0);
       $("#hygiene-count-inline").textContent = imp ? imp.quality_issue_count : 0;
     } else if (imp) {
       $("#sidebar-dataset-meta").innerHTML = `
@@ -1771,11 +2325,11 @@
         <div>${esc(t("sidebarMeta", imp.journal_count, imp.collection_count))}</div>
         <div>${esc(t("sidebarCollecting", imp.collecting_date || "N/A"))}</div>
       `;
-      $("#subtab-dq-pill").textContent = imp.quality_issue_count;
+      setDqCount(imp.quality_issue_count);
       $("#hygiene-count-inline").textContent = imp.quality_issue_count;
     } else {
       $("#sidebar-dataset-meta").innerHTML = `<strong>${esc(t("sidebarNoWorkbook"))}</strong><div>${esc(t("sidebarUploadHint"))}</div>`;
-      $("#subtab-dq-pill").textContent = "0";
+      setDqCount("0");
       $("#hygiene-count-inline").textContent = "0";
     }
   }
@@ -1842,7 +2396,7 @@
 
   async function renderActiveView() {
     const v = state.activeView;
-    if (!state.dirtyViews.has(v)) {
+    if (v !== "weekly-brief" && !state.dirtyViews.has(v)) {
       setTimeout(() => Object.values(state.charts).forEach((c) => c && c.resize()), 30);
       return;
     }
@@ -1869,6 +2423,7 @@
       else if (v === "cns-h2h") await loadCnsH2hPanel();
       else if (v === "cns-papers") await loadCnsTopPapersPanel();
       else if (v === "ai-detection" && window.AIDetection) await window.AIDetection.load();
+      else if (v === "ethics-check" && window.EthicsCheck) await window.EthicsCheck.load();
     } catch (err) {
       console.error(err);
     }
@@ -1892,9 +2447,11 @@
     state.categoryData = cat;
 
     const k = ov.kpis;
-    $("#subtab-dq-pill").textContent = k.quality_issues_total;
+    setDqCount(k.quality_issues_total);
     $("#hygiene-count-inline").textContent = k.quality_issues_total;
 
+    const yp = k.yoy_period;
+    const yoyPeriodText = yp ? t("yoyPeriod", yp.year, yp.prev_year, yp.month_from, yp.month_to) : "";
     const yoyBadge =
       k.yoy_growth_pct !== null
         ? `<span class="kpi-chip ${k.yoy_growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${k.yoy_growth_pct >= 0 ? "↗ +" : "↘ "}${k.yoy_growth_pct}%</span>`
@@ -1907,9 +2464,13 @@
     const sparkWechat = wc.by_year.map((y) => y.recorded_rate_pct || 0);
     const sparkMultiCollection = tr.annual.map((d) => d.multi_collection_pct || 0);
 
+    const undatedNote = $("#overview-undated-note");
+    undatedNote.hidden = !k.undated_count;
+    undatedNote.textContent = k.undated_count ? t("undatedNote", k.undated_count) : "";
+
     const kpiContainer = $("#overview-kpis");
     kpiContainer.innerHTML = `
-      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipTotalPubs"))}">
+      <div class="kpi-card kpi-card-featured" data-tip="${esc(t("tipTotalPubs", yoyPeriodText))}">
         <div class="kpi-label"><span>${esc(t("kpiTotalPubs"))}<i class="info-dot">i</i></span>${yoyBadge}</div>
         <div class="kpi-value" data-count-to="${k.total_publications}" data-count-decimals="0">${fmtNum(k.total_publications)}</div>
         <div class="kpi-sub">${esc(t("kpiIssuesSub", fmtNum(k.total_issues), k.avg_articles_per_issue, k.planned_count))}</div>
@@ -2003,23 +2564,24 @@
   function renderEditorialInsights(k, jr, wc, cols) {
     const sisters = jr.journals.filter((j) => !j.is_flagship).sort((a, b) => b.total_publications - a.total_publications);
     const topSister = sisters[0] || jr.journals[0];
+    const topIsFlagship = Boolean(topSister && topSister.is_flagship);
     const topVc = [...(cols?.collections || [])].sort((a, b) => b.count - a.count)[0];
 
     const grid = $("#overview-insights");
     grid.innerHTML = `
-      <article class="insight-card" data-insight="top-sister">
+      <article class="insight-card" role="button" tabindex="0" data-insight="top-sister">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
           </span>
-          <span class="insight-tag">${esc(t("insTopSisterTag"))}</span>
+          <span class="insight-tag">${esc(t(topIsFlagship ? "insFlagshipTag" : "insTopSisterTag"))}</span>
         </div>
         <h3 class="insight-title">${esc(topSister ? t("insTopSisterTitle", topSister.name) : "—")}</h3>
         <p class="insight-desc">${esc(topSister ? t("insTopSisterDesc", fmtNum(topSister.total_publications), topSister.avg_per_issue, fmtPct(topSister.wechat_rate_pct)) : "")}</p>
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="momentum">
+      <article class="insight-card" role="button" tabindex="0" data-insight="momentum">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
@@ -2031,7 +2593,7 @@
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="top-vc">
+      <article class="insight-card" role="button" tabindex="0" data-insight="top-vc">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
@@ -2043,7 +2605,7 @@
         <div class="insight-cta">${esc(t("insActionInspect"))}</div>
       </article>
 
-      <article class="insight-card" data-insight="attention">
+      <article class="insight-card" role="button" tabindex="0" data-insight="attention">
         <div class="insight-top">
           <span class="insight-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 2L11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
@@ -2082,6 +2644,8 @@
   function renderLeftJournalChart() {
     const data = state.journalData;
     const ch = getChart("chart-journal-left");
+    const trajNote = $("#journal-trajectories-note");
+    if (trajNote) trajNote.hidden = true;
     if (state.leftJournalMode === "ranking") {
       const selEl = $("#journal-metric-select");
       const metric = selEl.value;
@@ -2132,10 +2696,21 @@
       }, true);
     } else {
       const includeFlagship = $("#toggle-include-flagship-lines").checked;
-      const seriesList = data.annual_series
-        .filter((s) => includeFlagship || !s.is_flagship)
-        .filter((s) => s.counts.reduce((acc, v) => acc + v, 0) >= 20);
+      const MIN_PAPERS = 20;
+      const total = (s) => s.counts.reduce((acc, v) => acc + v, 0);
+      const shown = data.annual_series.filter((s) => includeFlagship || !s.is_flagship);
+      const seriesList = shown.filter((s) => total(s) >= MIN_PAPERS);
+      const hidden = shown.filter((s) => total(s) < MIN_PAPERS);
+      if (trajNote) {
+        trajNote.hidden = !hidden.length;
+        trajNote.textContent = hidden.length
+          ? t("trajHiddenNote", hidden.map((s) => `${s.short_code} (${fmtNum(total(s))})`).join(", "), MIN_PAPERS)
+          : "";
+      }
       ch.setOption({
+        title: seriesList.length
+          ? { show: false }
+          : { text: t(includeFlagship ? "trajEmpty" : "trajEmptySister", MIN_PAPERS), left: "center", top: "middle", textStyle: { fontSize: 13, fontWeight: 500, color: "#6C7D99" } },
         tooltip: { trigger: "axis" },
         legend: { type: "scroll", bottom: 0, textStyle: { fontSize: 11.5, color: "#475874" } },
         toolbox: toolboxSave("journal_trajectories"),
@@ -2242,13 +2817,14 @@
     const tbody = $("#table-journal-scorecard tbody");
     tbody.innerHTML = rows
       .map((j) => {
-        const yoyHtml =
-          j.yoy_growth_pct === null
+        const yoyHtml = j.yoy_new
+          ? `<span class="kpi-chip chip-blue" title="${esc(t("yoyNewTip"))}">${esc(t("yoyNew"))}</span>`
+          : j.yoy_growth_pct === null
             ? `<span style="color:#94a3b8">—</span>`
             : `<span class="kpi-chip ${j.yoy_growth_pct >= 0 ? "chip-blue" : "chip-rose"}">${j.yoy_growth_pct >= 0 ? "+" : ""}${j.yoy_growth_pct}%</span>`;
 
         return `
-          <tr class="clickable" data-journal-code="${esc(j.short_code)}" title="${esc(t("rowClickInspect", j.name))}">
+          <tr class="clickable" tabindex="0" data-journal-code="${esc(j.short_code)}" title="${esc(t("rowClickInspect", j.name))}">
             <td>
               <span class="journal-badge ${j.is_flagship ? "flagship" : ""}">${esc(j.short_code)}</span>
               <strong>${esc(j.is_flagship ? j.name : j.short_name)}</strong>
@@ -2825,7 +3401,7 @@
   // ==================== VIEW 4: CATALOG (EXPLORER + HYGIENE) ====================
   async function loadPublications() {
     const p = buildFilterParams();
-    if (state.pubState.journal) p.set("journals", state.pubState.journal);
+    if (state.pubState.journal && scopeJournalCodes().includes(state.pubState.journal)) p.set("journals", state.pubState.journal);
     if (state.pubState.q) p.set("q", state.pubState.q);
     if (state.pubState.category) p.set("category", state.pubState.category);
     if (state.pubState.collection) p.set("collection", state.pubState.collection);
@@ -2871,7 +3447,7 @@
             </td>
             <td style="white-space:nowrap">
               <div>V${r.volume}·I${r.issue}</div>
-              <div class="pub-zh">${esc(r.issue_date || "—")}${r.is_planned ? ` <span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}</div>
+              <div class="pub-zh">${r.issue_year == null ? `<span class="tag tag-warning">${esc(t("badgeNoDate"))}</span>` : esc(r.issue_date || "—")}${r.is_planned ? ` <span class="tag tag-planned">${esc(t("badgePlanned"))}</span>` : ""}</div>
             </td>
             <td>
               <div class="pub-title">
@@ -2903,7 +3479,7 @@
       state.qualityData = await apiGet("/api/dashboard/quality");
     }
     const data = state.qualityData;
-    $("#subtab-dq-pill").textContent = data.total;
+    setDqCount(data.total);
     $("#hygiene-count-inline").textContent = data.total;
 
     $("#quality-kpis").innerHTML = `
@@ -2988,6 +3564,24 @@
     }
   }
 
+  // Every sync runs daily, so data older than 36 h means at least one scheduled run was missed
+  const STALE_SYNC_HOURS = 36;
+  function isSyncStale(rawUtc) {
+    if (!rawUtc) return false;
+    const iso = rawUtc.includes("T") ? rawUtc : `${rawUtc.replace(" ", "T")}Z`;
+    const d = new Date(iso);
+    return !Number.isNaN(d.getTime()) && Date.now() - d.getTime() > STALE_SYNC_HOURS * 3600 * 1000;
+  }
+
+  // Amber dot plus a short reason when the shown data is old or the latest run failed
+  function syncWarnSuffix(lastSyncedAt, run) {
+    if (run && run.status === "failed") return ` · ${t("syncLatestFailed")}`;
+    if (run && run.status === "partial") return ` · ${t("syncLatestPartial")}`;
+    if (run && run.status === "interrupted") return ` · ${t("syncLatestInterrupted")}`;
+    if (isSyncStale(lastSyncedAt)) return ` · ${t("syncOutOfDate")}`;
+    return "";
+  }
+
   function formatNextSyncSuffix(autoSync) {
     if (!autoSync) return "";
     if (!autoSync.enabled) return ` · ${t("syncAutoOff")}`;
@@ -3029,14 +3623,17 @@
     btn.classList.remove("is-syncing");
     btnLbl.textContent = t("btnRefreshLive");
     strip.hidden = true;
+    statusText.title = run?.error_message || "";
 
     if (run && run.status === "failed" && !cache.matched_dois) {
       dot.className = "live-dot idle";
       statusText.textContent = t("syncStatusFailed");
     } else if (cache.last_synced_at && cache.matched_dois > 0) {
-      dot.className = "live-dot";
+      const warn = syncWarnSuffix(cache.last_synced_at, run);
+      dot.className = warn ? "live-dot stale" : "live-dot";
       statusText.textContent =
         t("syncStatusSynced", formatLocalSyncTime(cache.last_synced_at), cache.coverage_pct) +
+        warn +
         formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
@@ -3134,10 +3731,6 @@
     const citedMaturePct = hasMature ? Number((100 - k.uncited_mature_pct).toFixed(1)) : null;
     const uncitedChipTxt = hasMature ? t("kpiUncitedChip", Number(k.uncited_mature_pct).toFixed(1)) : t("badgeNewJournal", ytdYr);
     const avgCitesSubTxt = hasMature ? t("kpiAvgCitesSub", k.median_citations, citedMaturePct) : t("kpiAvgCitesSubNew", k.median_citations, ytdYr);
-    const yoyChip =
-      k.cites_yoy_pct !== null && k.cites_yoy_pct !== undefined
-        ? `<span class="kpi-chip ${k.cites_yoy_pct >= 0 ? "chip-blue" : "chip-amber"}">${k.cites_yoy_pct >= 0 ? "↗ +" : ""}${k.cites_yoy_pct}%</span>`
-        : `<span class="kpi-chip chip-blue">${ytdYr}</span>`;
 
     const annual = data.citations_by_year || [];
     let runningTotal = 0;
@@ -3156,7 +3749,7 @@
         ${buildSparklineSvg(sparkCumulative, { stroke: "#93C5FD", fill: "rgba(147, 197, 253, 0.22)" })}
       </div>
       <div class="kpi-card" data-tip="${esc(t("tipCitYtd"))}">
-        <div class="kpi-label"><span>${esc(t("kpiYtdCitesLabel", ytdYr))}<i class="info-dot">i</i></span>${yoyChip}</div>
+        <div class="kpi-label"><span>${esc(t("kpiYtdCitesLabel", ytdYr))}<i class="info-dot">i</i></span></div>
         <div class="kpi-value" data-count-to="${k.cites_ytd}" data-count-decimals="0">${fmtNum(k.cites_ytd)}</div>
         <div class="kpi-sub">${esc(t("kpiYtdCitesSub", fullYr, fmtNum(k.cites_prev_year)))}</div>
         ${buildSparklineSvg(sparkAnnual, { stroke: "#1E4FD8", fill: "rgba(30, 79, 216, 0.12)" })}
@@ -3424,7 +4017,7 @@
             : `<span style="color:#94a3b8">—</span>`;
 
         return `
-          <tr class="clickable" data-cit-journal-code="${esc(j.short_code)}">
+          <tr class="clickable" tabindex="0" data-cit-journal-code="${esc(j.short_code)}">
             <td>
               <span class="journal-badge ${j.is_flagship ? "flagship" : ""}">${esc(j.short_code)}</span>
               <strong>${esc(j.is_flagship ? j.name : j.short_name)}</strong>
@@ -3558,15 +4151,9 @@
     const isSpikes = mode === "spikes";
     syncGlobalFilterBarMode();
 
-    let p;
+    const p = buildFilterParams();
     if (isSpikes) {
-      // Spikes ignore the publication-date range; only the journal scope applies (same journal list as every other view)
-      p = new URLSearchParams();
-      const journals = buildFilterParams().get("journals");
-      if (journals) p.set("journals", journals);
       p.set("window", state.citPaperState.window || "14d");
-    } else {
-      p = buildFilterParams();
     }
     if (state.citPaperState.q) p.set("q", state.citPaperState.q);
     if (state.citPaperState.category) p.set("category", state.citPaperState.category);
@@ -4114,9 +4701,7 @@
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !modal.hidden) closeModal();
-    });
+    closeOnEscape(modal, closeModal);
 
     $$("#editor-mode-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => setEditorMode(btn.dataset.mode));
@@ -4230,9 +4815,7 @@
 
         await loadFilterOptions();
         invalidateAllAndRender();
-        if (state.drawer.journal && !$("#journal-drawer").hidden) {
-          loadDrawerPublications();
-        }
+        refreshJournalDrawer();
         closeModal();
       } catch (err) {
         statusEl.hidden = false;
@@ -4261,9 +4844,7 @@
       }
       await loadFilterOptions();
       invalidateAllAndRender();
-      if (state.drawer.journal && !$("#journal-drawer").hidden) {
-        loadDrawerPublications();
-      }
+      refreshJournalDrawer();
       closeModal();
     });
 
@@ -4582,14 +5163,21 @@
       $("#table-wechat-queue")?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    // Weekly Brief PDF export
-    $("#btn-export-weekly-pdf").addEventListener("click", () => {
+    // Weekly Brief PDF export — always re-fetch latest DB state before printing
+    $("#btn-export-weekly-pdf").addEventListener("click", async () => {
+      const btn = $("#btn-export-weekly-pdf");
+      btn.disabled = true;
       const prevTitle = document.title;
-      document.title = state.weeklyBrief.weekCode
-        ? `The_Innovation_Weekly_Brief_${state.weeklyBrief.weekCode}`
-        : "The_Innovation_Weekly_Brief";
-      window.print();
-      document.title = prevTitle;
+      try {
+        await loadWeeklyBriefPanel();
+        document.title = state.weeklyBrief.weekCode
+          ? `The_Innovation_Weekly_Brief_${state.weeklyBrief.weekCode}`
+          : "The_Innovation_Weekly_Brief";
+        window.print();
+      } finally {
+        document.title = prevTitle;
+        btn.disabled = false;
+      }
     });
 
     // Cell / Nature / Science Frontiers filters
@@ -4702,12 +5290,14 @@
     btn.classList.remove("is-syncing");
     btnLbl.textContent = t("btnRefreshCns");
     strip.hidden = true;
+    statusText.title = run?.error_message || "";
 
     if (run && run.status === "failed" && !cache.journals_count) {
       dot.className = "live-dot idle";
       statusText.textContent = t("cnsSyncFailed");
     } else if (cache.last_synced_at && cache.journals_count > 0) {
-      dot.className = "live-dot";
+      const warn = syncWarnSuffix(cache.last_synced_at, run);
+      dot.className = warn ? "live-dot stale" : "live-dot";
       statusText.textContent =
         t(
           "cnsSyncSynced",
@@ -4715,7 +5305,9 @@
           fmtNum(cache.census_papers_count || 0),
           cache.topics_count,
           cache.top_papers_count
-        ) + formatNextSyncSuffix(st.auto_sync);
+        ) +
+        warn +
+        formatNextSyncSuffix(st.auto_sync);
     } else {
       dot.className = "live-dot idle";
       statusText.textContent = t("cnsSyncNever") + formatNextSyncSuffix(st.auto_sync);
@@ -4991,15 +5583,17 @@
       if (toTranslate.length) await window.I18N.translateTexts(toTranslate);
     }
 
-    const curYr = new Date().getFullYear();
+    // 3y is the last 1,095 days, so show its months, not calendar years
     const meta3y = activeWin === "3y" ? data.window_meta : null;
+    const monthYear = (iso) =>
+      new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(isZh ? "zh-CN" : "en-US", {
+        year: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      });
     const span3y = meta3y?.period_start && meta3y?.period_end
-      ? `${meta3y.period_start.slice(0, 4)}–${meta3y.period_end.slice(0, 4)}`
-      : `${curYr - 2}–${curYr}`;
-    const btnFr3y = $("#cns-fr-window-toggle [data-window='3y']");
-    if (btnFr3y && meta3y?.period_start && meta3y?.period_end) {
-      btnFr3y.textContent = isZh ? `3 年 (${span3y})` : `3-Year (${span3y})`;
-    }
+      ? `${monthYear(meta3y.period_start)} – ${monthYear(meta3y.period_end)}`
+      : t("segCnsWin3yShort");
     const frCfgMap = {
       "3m": {
         title: "cardCnsTopicsTitle3m",
@@ -5186,9 +5780,9 @@
         const tLabel = window.I18N.dyn(r.topic_name);
         const showEnSub = isZh && tLabel !== r.topic_name;
         return `
-          <tr>
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="cns" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5196,7 +5790,7 @@
             <td class="num">${gHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.cell_count} / ${r.nature_count} / ${r.science_count}</td>
             <td class="num"><strong>${r.xinn_count}</strong></td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })
@@ -5388,9 +5982,9 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr>
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="preprints" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5398,7 +5992,7 @@
             <td class="num">${momHtml}</td>
             <td class="num" style="color:var(--text-secondary);font-size:12px;">${r.arxiv_count} / ${r.biorxiv_count} / ${r.medrxiv_count} / ${r.chemrxiv_count}</td>
             <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })
@@ -5601,9 +6195,9 @@
           .join("");
         const extraJ = (r.innovation_journals || []).length > 3 ? `<span class="tag">+${r.innovation_journals.length - 3}</span>` : "";
         return `
-          <tr>
+          <tr class="clickable topic-author-row" tabindex="0" data-topic-id="${esc(r.topic_id || "")}" data-topic-name="${esc(r.topic_name || "")}" data-field-name="${esc(r.field_name || "")}" data-scope="global" title="${esc(t("rowClickTopicAuthors", tLabel))}">
             <td>
-              <strong>${_topicLinkHtml(r.topic_id, tLabel)}</strong>
+              <strong class="topic-name-cell">${esc(tLabel)}</strong>
               ${showEnSub ? `<div class="pub-zh">${esc(r.topic_name)}</div>` : ""}
             </td>
             <td><span class="tag">${esc(window.I18N.dyn(r.field_name))}</span></td>
@@ -5611,7 +6205,7 @@
             <td class="num">${momHtml}</td>
             <td class="num">${r.recent_share_pct}%</td>
             <td class="num"><strong>${fmtNum(r.innovation_papers)}</strong> ${jTags}${extraJ}</td>
-            <td><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span></td>
+            <td><div class="signal-cell-inner"><span class="tag tag-signal-${esc(r.signal)}">${esc(cnsSignalLabel(r.signal))}</span><span class="row-chevron" aria-hidden="true">›</span></div></td>
           </tr>
         `;
       })
@@ -5660,7 +6254,7 @@
     const ytdYr = data.ytd_year || new Date().getFullYear();
     const spanLabel = meta?.period_start && meta?.period_end
       ? `${meta.period_start} – ${meta.period_end}`
-      : (win === "3y" ? `${ytdYr - 2}–${ytdYr}` : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`));
+      : t(`segCnsWin${win.charAt(0).toUpperCase()}${win.slice(1)}`);
     $("#th-cns-paper-ytd").textContent = t("thYtdCites", ytdYr);
     $("#cns-paper-count-label").textContent = t("cnsShowingWindow", data.items.length, fmtNum(data.total), spanLabel);
     $("#cns-paper-page-info").textContent = t("pageInfo", data.page, data.pages);
@@ -5880,6 +6474,7 @@
   // Shared helpers for feature modules that render inside a dashboard view (e.g. js/promotion.js)
   window.DashboardKit = {
     PALETTE,
+    isSyncStale,
     t,
     esc,
     fmtNum,

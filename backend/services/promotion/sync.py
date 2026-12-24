@@ -22,7 +22,7 @@ from backend.services.promotion import altmetric as altmetric_src
 from backend.services.promotion import openalex as openalex_src
 from backend.services.promotion.crossref import fetch_crossref_dates
 
-ALL_STAGES = ("crossref", "openalex", "altmetric")
+ALL_STAGES = ("crossref", "openalex", "altmetric", "radar")
 # A paper's citations only count within its first year online; after that year plus six months for OpenAlex to
 # index late citing works, its numbers are final and refreshes skip it
 CITATIONS_SETTLE_DAYS = 365 + 183
@@ -31,6 +31,8 @@ ALTMETRIC_MAX_PER_RUN = 3000
 
 _LOCK = threading.Lock()
 _ACTIVE_RUN_ID: int | None = None
+_PROMO_SCHEDULER_STOP = threading.Event()
+_PROMO_SCHEDULER_THREAD: threading.Thread | None = None
 
 
 def is_promo_sync_running() -> bool:
@@ -310,6 +312,7 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
     settings = get_settings()
     run = _Run(db_path, run_id)
     status = "completed"
+    error_msg: str | None = None
     try:
         if "crossref" in stages:
             try:
@@ -327,20 +330,71 @@ def _run_job(run_id: int, db_path: Path, stages: tuple[str, ...]) -> dict[str, A
                 _stage_altmetric(run, settings.altmetric_api_key, settings.altmetric_api_secret)
             except Exception as exc:
                 run.stage("altmetric", "failed", str(exc)[:300])
+        if "radar" in stages:
+            try:
+                from backend.services.promotion.radar import sync_radar_data
+
+                run.stage("radar", "running", "Refreshing live mentions & science media headlines")
+                res = sync_radar_data(db_path=db_path)
+                msg = f"{res['mentions_saved']} live mentions, {res['headlines_saved']} media headlines"
+                if res.get("feed_errors"):
+                    msg += f" ({len(res['feed_errors'])} feed errors)"
+                if res.get("mentions_capped"):
+                    msg = "Live mentions hit the Altmetric page limit, so some mentions from the last 30 days were not fetched · " + msg
+                run.stage(
+                    "radar",
+                    "partial" if res.get("mentions_capped") else "done",
+                    msg,
+                    count=res["mentions_saved"] + res["headlines_saved"],
+                )
+            except Exception as exc:
+                run.stage("radar", "failed", str(exc)[:300])
+
+        failed_stages = [k for k, v in run.stages.items() if v.get("status") == "failed"]
+        if failed_stages:
+            status = "failed" if len(failed_stages) == len(run.stages) else "partial"
+            error_msg = "; ".join(
+                f"{k}: {run.stages[k].get('detail') or 'failed'}" for k in failed_stages
+            )[:500]
     except Exception as exc:
         status = "failed"
-        with get_connection(db_path) as conn:
-            conn.execute("UPDATE promo_sync_runs SET error_message = ? WHERE id = ?", (str(exc)[:500], run_id))
+        error_msg = str(exc)[:500]
     finally:
         with get_connection(db_path) as conn:
             conn.execute(
-                "UPDATE promo_sync_runs SET status = ?, stage = NULL, finished_at = datetime('now') WHERE id = ?",
-                (status, run_id),
+                """
+                UPDATE promo_sync_runs
+                SET status = ?,
+                    stage = NULL,
+                    error_message = COALESCE(?, error_message),
+                    finished_at = datetime('now')
+                WHERE id = ?
+                """,
+                (status, error_msg, run_id),
             )
         with _LOCK:
             if _ACTIVE_RUN_ID == run_id:
                 _ACTIVE_RUN_ID = None
     return {"run_id": run_id, "status": status, "stages": run.stages}
+
+
+def close_interrupted_promo_runs(db_path: Path | str) -> int:
+    """Mark any orphaned 'running' promotion sync rows as 'interrupted'."""
+    target = Path(db_path)
+    if not target.exists():
+        return 0
+    with get_connection(target) as conn:
+        cur = conn.execute(
+            """
+            UPDATE promo_sync_runs
+            SET status = 'interrupted',
+                stage = NULL,
+                error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                finished_at = datetime('now')
+            WHERE status = 'running'
+            """
+        )
+        return int(cur.rowcount or 0)
 
 
 def start_promotion_sync(
@@ -359,7 +413,14 @@ def start_promotion_sync(
         with get_connection(target) as conn:
             # A run left 'running' by a killed process is closed off first
             conn.execute(
-                "UPDATE promo_sync_runs SET status = 'interrupted', finished_at = datetime('now') WHERE status = 'running'"
+                """
+                UPDATE promo_sync_runs
+                SET status = 'interrupted',
+                    stage = NULL,
+                    error_message = COALESCE(error_message, 'Interrupted by server restart'),
+                    finished_at = datetime('now')
+                WHERE status = 'running'
+                """
             )
             run_id = int(conn.execute("INSERT INTO promo_sync_runs (status) VALUES ('running')").lastrowid)
         _ACTIVE_RUN_ID = run_id
@@ -373,3 +434,91 @@ def start_promotion_sync(
 def data_through_date(today: date | None = None) -> date:
     """Citations are counted up to two weeks ago: OpenAlex is still adding the most recent ones."""
     return (today or datetime.now(timezone.utc).date()) - timedelta(days=14)
+
+
+def _should_run_promotion_sync(db_path: Path, interval_hours: float = 24.0) -> bool:
+    """Return True if an automatic Promotion / Altmetric refresh is due for today's fixed slot."""
+    if interval_hours <= 0 or not db_path.exists() or is_promo_sync_running():
+        return False
+    from backend.services.citations.sync import is_sync_running
+    from backend.services.cns.sync import is_cns_sync_running
+    from backend.services.schedule import is_daily_slot_due, parse_daily_hhmm, parse_sqlite_utc
+
+    if is_sync_running() or is_cns_sync_running():
+        return False
+
+    settings = get_settings()
+    hour, minute = parse_daily_hhmm(settings.auto_sync_time)
+    with get_connection(db_path) as conn:
+        has_dois = conn.execute(
+            "SELECT 1 FROM publications WHERE doi IS NOT NULL AND TRIM(doi) != '' LIMIT 1"
+        ).fetchone()
+        if not has_dois:
+            return False
+
+        recent_failed = conn.execute(
+            """
+            SELECT 1 FROM promo_sync_runs
+            WHERE status IN ('failed', 'partial')
+              AND finished_at IS NOT NULL
+              AND (julianday('now') - julianday(finished_at)) * 24.0 < 1.0
+            LIMIT 1
+            """,
+        ).fetchone()
+        if recent_failed:
+            return False
+
+        completed = conn.execute(
+            """
+            SELECT finished_at FROM promo_sync_runs
+            WHERE status = 'completed' AND finished_at IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        last_completed = parse_sqlite_utc(completed["finished_at"]) if completed else None
+        return is_daily_slot_due(
+            last_completed,
+            hour=hour,
+            minute=minute,
+            offset_minutes=10,
+            tz_offset_hours=settings.auto_sync_tz_offset_hours,
+        )
+
+
+def _promo_scheduler_loop(db_path: Path, interval_hours: float) -> None:
+    # Staggered after Citations (+60s) and CNS (+90s) so SQLite and OpenAlex never collide at boot
+    if _PROMO_SCHEDULER_STOP.wait(120):
+        return
+    while not _PROMO_SCHEDULER_STOP.is_set():
+        try:
+            if _should_run_promotion_sync(db_path, interval_hours=interval_hours):
+                start_promotion_sync(db_path=db_path, background=True)
+        except Exception:
+            pass
+        if _PROMO_SCHEDULER_STOP.wait(60):
+            return
+
+
+def start_promotion_auto_scheduler(db_path: Path, interval_hours: float = 24.0) -> None:
+    """Start a quiet daemon thread that refreshes Promotion & Altmetric data on schedule."""
+    global _PROMO_SCHEDULER_THREAD
+    if _PROMO_SCHEDULER_THREAD and _PROMO_SCHEDULER_THREAD.is_alive():
+        return
+    _PROMO_SCHEDULER_STOP.clear()
+    _PROMO_SCHEDULER_THREAD = threading.Thread(
+        target=_promo_scheduler_loop,
+        args=(Path(db_path), float(interval_hours)),
+        daemon=True,
+        name="auto-promo-sync",
+    )
+    _PROMO_SCHEDULER_THREAD.start()
+
+
+def stop_promotion_auto_scheduler() -> None:
+    """Signal the Promotion background auto-scheduler to exit cleanly."""
+    global _PROMO_SCHEDULER_THREAD
+    _PROMO_SCHEDULER_STOP.set()
+    t = _PROMO_SCHEDULER_THREAD
+    _PROMO_SCHEDULER_THREAD = None
+    if t and t.is_alive():
+        t.join(timeout=2)

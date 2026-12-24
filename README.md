@@ -1,27 +1,34 @@
 # The Innovation Dashboard
 
-Editorial analytics for The Innovation journal family: publications, citations, research trends, promotion and AI
-detection. One FastAPI server serves the web page and the API, and keeps its data in one SQLite file.
+Editorial analytics for The Innovation journal family: publications, citations, research trends, promotion, AI
+detection and ethics pre-check. One FastAPI server serves the web page and the API, and keeps its data in one SQLite
+file.
 
 ## Architecture
 
 ![The Innovation Dashboard architecture](docs/architecture.svg)
 
-The red path is the daily refresh: while the server runs, the background jobs fetch new data from OpenAlex and save it
-in the database. Paths in the server box are under `backend/`. To change the picture, edit
-`docs/render_architecture_diagram.py` and run `python docs/render_architecture_diagram.py`.
+The red path is the daily refresh: while the server runs, the background jobs fetch new data from OpenAlex, Crossref,
+Altmetric and official science media RSS feeds, then save it in the database. Paths in the server box are under
+`backend/`. To change the picture, edit `docs/render_architecture_diagram.py` and run
+`python docs/render_architecture_diagram.py`.
 
 - **One server, one database.** The FastAPI app serves the web page and the `/api` endpoints at the same address and
   stores everything in `data/innovation.db`. The page has no build step: edit a file in `frontend/` and refresh.
 - **The catalogue comes first.** The publications workbook is imported on the first start (from
   `data/innovation_publications.xlsx`) and can be uploaded again from the page. Every other view builds on it.
 - **Outside data.** Citation counts, research topics and the Cell / Nature / Science comparison come from OpenAlex.
-  Promotion adds Crossref dates and Altmetric mentions. X figures come from X Analytics exports uploaded on the page.
-- **Background jobs.** While the server runs, it saves a citation snapshot once a day and refreshes the Cell / Nature /
-  Science and research topic data every 24 hours (`AUTO_SYNC_CNS_INTERVAL_HOURS`). Promotion data only refreshes when
-  someone clicks **Refresh Promotion Data**.
-- **AI Detection runs on this PC.** Manuscript text is scored by the two models in `models/` and isn't sent anywhere.
-  Only reference entries are looked up online.
+  Promotion adds Crossref dates, Altmetric mentions and Promotion Radar (Altmetric Explorer live mentions plus official
+  science media RSS feeds matched against the catalog). X figures come from X Analytics exports uploaded on the page.
+- **Background jobs.** While the server runs, background jobs follow a fixed daily clock schedule (`AUTO_SYNC_TIME`,
+  default `06:00` UTC+8 via `AUTO_SYNC_TZ_OFFSET_HOURS=8`): **06:00** Citations, **06:05** Research Topics & CNS,
+  **06:10** Promotion & Radar. Failed or partial runs retry automatically after a 1-hour cooldown, and each section also
+  has a manual refresh button.
+- **Automatic backups.** WAL-safe SQLite backups are written automatically to `data/backups/` once per day (keeps 14)
+  and before every Excel workbook upload (keeps 10).
+- **Editorial Integrity runs on this PC.** AI Detection scores manuscript text locally with the two models in `models/`
+  (only reference entries are looked up online). Ethics Pre-Check runs local deterministic checks on `.pdf`, `.docx`,
+  `.tex`, `.txt` files (or reuses an AI Detection upload) with nothing sent externally.
 
 ## Project structure
 
@@ -30,8 +37,10 @@ innovation-dashboard/
 ├── backend/
 │   ├── main.py                  # FastAPI app: mounts the routers, serves frontend/, starts the background jobs
 │   ├── config.py                # Environment & path settings (.env)
-│   ├── db/database.py           # Shared SQLite connection (WAL mode) & init_db()
-│   ├── api/routers/             # health, dashboard, citations, cns, papers, promotion, x_analytics, i18n, ai_detection
+│   ├── db/
+│   │   ├── database.py          # Shared SQLite connection (WAL mode) & init_db()
+│   │   └── backup.py            # WAL-safe online SQLite backups & retention rotation
+│   ├── api/routers/             # health, dashboard, citations, cns, papers, promotion, x_analytics, i18n, ai_detection, ethics
 │   ├── schemas/                 # Pydantic request/response models
 │   └── services/                # One folder per feature (see the diagram)
 ├── frontend/                    # Web UI (plain HTML, CSS and JavaScript; no build step)
@@ -42,14 +51,14 @@ innovation-dashboard/
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
-├── data/                        # Local SQLite database and uploads (gitignored)
+├── data/                        # Local SQLite database, automatic backups and uploads (gitignored)
 ├── models/                      # AI Detection models, from the GitHub release (gitignored)
 └── downloads/                   # Downloaded PDFs & Excel batches (gitignored)
 ```
 
 ## Setup (once)
 
-You need [Python 3.12](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/downloads). For AI
+You need [Python 3.12+](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/downloads). For AI
 Detection, also 8 GB of memory, about 5 GB of free disk space and about 1.5 GB to download. No graphics card is needed.
 
 **1. Get the code**
@@ -88,7 +97,7 @@ If the download is very slow, stop it with `Ctrl+C` and add `-i https://pypi.tun
 cp .env.example .env          # Windows: copy .env.example .env
 ```
 
-Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Platforms. Replace the
+Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Radar & Platforms. Replace the
 sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
 
 **4. AI Detection models** (optional, 2.1 GB, two files) from the
@@ -154,6 +163,22 @@ Open <http://127.0.0.1:8000>. The API docs are at <http://127.0.0.1:8000/docs>.
   (`ipconfig` shows the address). They only need a browser; the AI models run on that PC.
 - To let only that PC open the dashboard, leave out `--host 0.0.0.0`.
 - Keep the PowerShell window open. `Ctrl+C` in it stops the dashboard.
+
+## Backups & restore
+
+The server creates WAL-safe online SQLite backups automatically inside `data/backups/` (gitignored):
+
+- **Daily:** `innovation_YYYY-MM-DD_HHMMSS_daily.db` — created once per day on server start and before the daily
+  citation sync (keeps the newest **14**).
+- **Pre-upload:** `innovation_YYYY-MM-DD_HHMMSS_pre_upload.db` — created before every Excel workbook upload on
+  `POST /api/dashboard/import` (keeps the newest **10**).
+
+To restore a backup:
+
+1. Stop the running server.
+2. Copy the chosen `.db` file from `data/backups/` over `data/innovation.db` and delete any stale
+   `data/innovation.db-wal` / `data/innovation.db-shm` files.
+3. Restart the server.
 
 ## Update
 
@@ -222,11 +247,20 @@ current version. If the dashboard is stopped while a paper is being checked, it 
 
 How the detector was built, its accuracy and its limits: [docs/ai-detection/MODEL_REPORT.md](docs/ai-detection/MODEL_REPORT.md).
 
+## Ethics Pre-Check
+
+Under **Editorial Integrity**, the Ethics Pre-Check runs a local deterministic checklist on `.pdf`, `.docx`, `.tex` or
+`.txt` manuscripts (or reuses an uploaded AI Detection manuscript). Nothing is sent to external services, and saved
+records can be deleted directly from the list.
+
 ## Running tests
 
 ```bash
-.venv/bin/pytest          # Windows: .venv\Scripts\python.exe -m pytest
+.venv/bin/pytest -m "not models"   # fast suite without loading the 1.1 GB AI models
+.venv/bin/pytest                   # full suite including local AI model tests
 ```
+
+On Windows, replace `.venv/bin/pytest` with `.venv\Scripts\python.exe -m pytest`.
 
 ## Paper PDF downloader CLI
 
