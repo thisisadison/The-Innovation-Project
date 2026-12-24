@@ -320,6 +320,9 @@ points against v2. R0 is v2's data with another random start and shows what chan
   scored highest (R4, `build_hard_humans.py`) gave nothing on the whole and caught less newer OpenAI text than R3 (-1.0, 95% interval -1.8 to -0.2).
 - **Size:** with the same text, large beats base by 2.7 points on the mean of the weak groups, mostly Opus (+11.0, interval +3.3 to +19.3) and
   Llama (+5.3, +3.6 to +6.9).
-- **Next:** L2 repeats L1 with another random start. Fixed before L2 was scored: L1 is the candidate if L2 also beats R3 on the mean of
-  the weak groups and is no worse on AI_Polish. The better of the two is not picked, because that would favour a lucky run.
+- **Repeat:** L2 is L1 with another random start. The rule was fixed before L2 was scored: L1 is the candidate if L2 also beats R3 on the mean of
+  the weak groups and is no worse on AI_Polish; the better of the two is not picked, because that would favour a lucky run.
+  L2 beats R3 by 3.5 points on that mean (L1: 2.7) and has +1.7 on AI_Polish (L1: +1.4), so **L1 is the candidate**.
+  Against v2, L2 has Sonnet +7.8, Opus +13.2, GPT-5.1 +4.8, GPT-6 astra +2.6, GPT-6 polished +3.1, Llama +12.0, Haiku and DeepSeek
+  polished +3.2, mean +6.7; newer OpenAI +1.9, AI_Polish +1.9, translated human abstracts flagged 46.8%.
 - **To watch:** more human text translated by AI is flagged (48.0% against 43.3%).
