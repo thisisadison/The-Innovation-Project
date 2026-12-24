@@ -11,9 +11,9 @@ Full evaluation, with part-AI papers, messy text and what a flag means: [EVALUAT
 - **False flags.** 0.5% of 199 human arXiv papers and 4.0% of 696 human biomedical papers.
 - **Against GPTZero,** on 39 ChatGPT and Claude passages: about level. We caught 29, GPTZero 27; both got the exact type right
   on 22.
-- **Newer models.** v2 is still the live detector. A December 2026 "v3" update for Claude Sonnet caught 5 points more Sonnet
-  text but 15 points less AI-polished text, so it was rejected. Writing-habit rules were tested as part of the score and not
-  adopted. See [Future AI models](#future-ai-models).
+- **Newer models.** v2 is still the live detector. A fully retrained v3 passed its final test on 24 December 2026: it catches 5 to 14
+  points more Claude Sonnet, newer OpenAI and Llama text with no more human papers flagged. Whether it replaces v2 is still to be
+  decided. A quick update and writing-habit rules were tried before and not adopted. See [Future AI models](#future-ai-models).
 - **Use.** A reason to look closer, never proof. Non-commercial use only.
 
 ## What we built
@@ -161,8 +161,8 @@ Beyond the AI check, our system also scores by section, checks references, and k
 ## Future AI models
 
 The live detector is still **v2**. In December 2026 we tested two ways of keeping up with new AI models: giving writing-habit
-rules a weight in the score, and a quick "v3" update of the detector. Neither was adopted. This section gives the results and
-the reasons, and what to do next.
+rules a weight in the score, and a quick "v3" update of the detector. Neither was adopted. A full retraining then passed its final
+test and awaits a decision. This section gives the results and the reasons.
 
 ### Rules about AI writing: why they get no weight in the score
 
@@ -271,15 +271,30 @@ known source of false flags (see "Known limits").
 The two trial detectors (`ai-detector-sci-v3-modernbert` and `-v3a-`) exist only on the development laptop and were not
 released.
 
-### What a real v3 needs
+### v3: a full retraining (passed its final test, not yet live)
 
-A full retraining, not a quick update:
-- Passages from several new models at once: Claude Sonnet (699 available), Claude Opus 5.5 and whatever else is new. Variety
-  helps more than volume.
-- No AI-translated text labelled as human.
-- About 80 minutes of training on the development laptop's graphics card, plus a few hours of testing and setting cut-offs.
-- It replaces v2 only if it beats v2 on the same tests as above: the new models caught clearly better, no more human papers
-  flagged, and no loss on AI-polished text or the known models.
+v3 was trained again from the start on more research text, more AI models and other subjects, with a larger model (ModernBERT-large,
+395 million parameters instead of 149 million). It never trained on AI-translated text labelled as human. On 24 December 2026 it was compared with v2
+once, on texts not used before, except AI_Polish, which had been used for choosing. **It passed all nine marks fixed before training.** v2 stays live until the switch is decided.
+
+| | v2 | v3 |
+|---|---|---|
+| Claude Sonnet caught (360) | 69.7% | **79.2%** |
+| Newer OpenAI models caught (1,270) | 85.8% | **91.0%** |
+| Llama caught (751) | 67.8% | **81.4%** |
+| Claude Opus caught (105) | 59.0% | 66.7% |
+| AI-polished biomedical passages caught, AI_Polish (638) | 83.4% | **89.0%** |
+| All other AI models caught (5,278) | 93.3% | **96.0%** |
+| Human biomedical papers flagged (702) | 29 | 26 |
+| Human arXiv papers flagged (299) | 6 | 6 |
+| Short human passages flagged (3,469) | 2.7% | 3.4% |
+| Human abstracts translated by AI, flagged (1,744, older test set) | 29.3% | 35.3% |
+
+- **Better:** nearly every group of AI models, with no more human papers flagged.
+- **Worse:** more AI-translated human text and slightly more short human passages are flagged.
+- **The same:** a paper with only one AI passage is still mostly missed.
+
+All figures, checks and limits are in [EVALUATION.md](EVALUATION.md#final-test-result-24-december-2026-all-nine-marks-passed).
 
 ### When a major model comes out (or every three months)
 
@@ -298,8 +313,9 @@ A full retraining, not a quick update:
 - Text under 150 words is less reliable, and only English is scored. Scanned PDFs need OCR first.
 - Very old AI text (GPT-3, 2020-22) is mostly missed: 14% caught.
 - Outside biomedicine, AI text was tested as abstracts and paragraphs, not as whole AI-written papers.
-- AI models keep changing. A quick update did not give a better detector, so the next step is a full retraining with several
-  new models (see "Future AI models").
+- AI models keep changing. A quick update did not give a better detector; a full retraining did (see "Future AI models").
+- Most recent papers may be flagged. Of 171 machine-learning and related papers from 2025, v2 flags 81%, against 4% of 68 from before
+  ChatGPT. AI-assisted writing is the likely reason, but it is not proven.
 
 ## Licence
 

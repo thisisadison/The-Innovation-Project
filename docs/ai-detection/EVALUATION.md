@@ -246,7 +246,8 @@ re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new
 ## What is still unknown
 
 1. **Real manuscripts.** Everything uses published papers and AI text made for testing. No submission to The Innovation with a known
-   history has been tested.
+   history has been tested. Both detectors flag most recent machine-learning papers (81% of those from 2025), and no one knows how those were written
+   (see the final test of v3).
 2. **Whole AI-written papers** from outside biomedicine, and by commercial models.
 3. **Real co-writing**, where an author edits AI text or the reverse.
 4. **GPTZero's false flags** on human papers.
@@ -254,10 +255,9 @@ re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new
 
 ## What to do next, in order
 
-1. **Retrain with several new models** (planned as v3). Aim at Claude Opus and Sonnet, and at text polished by DeepSeek Flash and
-   Claude Haiku 5.5, where today's gaps are largest.
-2. **Collect a fresh test set** before judging v3, which also needs its own paper rule: new human papers in all fields, and 30-50 manuscripts of known history.
-3. **Test reading the whole passage** (a higher token limit or shorter passages). This changes scores, so the cut-offs must be set again.
+1. **Decide whether v3 replaces v2.** It is trained and passed its final test on 24 December 2026 (last section).
+2. **Collect 30-50 manuscripts of known history**, above all recent ones. Only they can show how many flags on current papers are right.
+3. **Build a new final test** before any later detector is judged. This one has been used.
 
 ## Detector v3: goals and final test, fixed before training
 
@@ -326,3 +326,61 @@ points against v2. R0 is v2's data with another random start and shows what chan
   Against v2, L2 has Sonnet +7.8, Opus +13.2, GPT-5.1 +4.8, GPT-6 astra +2.6, GPT-6 polished +3.1, Llama +12.0, Haiku and DeepSeek
   polished +3.2, mean +6.7; newer OpenAI +1.9, AI_Polish +1.9, translated human abstracts flagged 46.8%.
 - **To watch:** more human text translated by AI is flagged (48.0% against 43.3%).
+
+### Final test result (24 December 2026): all nine marks passed
+
+Opened once, for L1 (`scripts/ai_detection/exam_v3.py --open`). **v2 stays live until the switch is decided.**
+
+Settings fixed beforehand: 768 tokens instead of 512 (no group worse on the development sets), its own cut-offs from the same 681
+calibration papers, and v2's paper rule unchanged (it flags 3.2% of those papers for L1; the limit is 5%).
+
+| | Tested | v2 | L1 | Difference in points (95%) | Mark |
+|---|---|---|---|---|---|
+| 1. Claude Sonnet | 360 | 69.7% | 79.2% | **+9.4** (+6.0 to +13.1) | at least +5: passed |
+| 2. Newer OpenAI models, pooled | 1,270 | 85.8% | 91.0% | **+5.2** (+3.6 to +6.8) | at least +2: passed |
+| 3. Llama | 751 | 67.8% | 81.4% | **+13.6** (+10.9 to +16.3) | at least +4: passed |
+| 4. Claude Opus | 105 | 59.0% | 66.7% | +7.6 (0.0 to +16.2) | not worse: passed |
+| 5. GPT-5.1 | 182 | 83.0% | 92.9% | +9.9 (+5.5 to +14.8) | not worse: passed |
+| 5. GPT-6 astra | 73 | 60.3% | 72.6% | +12.3 (+1.4 to +23.3) | not worse: passed |
+| 5. Polished by GPT-6 | 222 | 73.4% | 79.3% | +5.9 (+0.9 to +10.8) | not worse: passed |
+| 6. AI_Polish (development set) | 638 | 83.4% | 89.0% | +5.6 (+3.3 to +7.8) | at most -2: passed |
+| 7. All other AI models, pooled | 5,278 | 93.3% | 96.0% | +2.7 (+2.1 to +3.3) | at most -1: passed |
+| 8. Human biomedical papers flagged | 702 | 4.1% (29) | 3.7% (26) | -0.4 (-1.9 to +0.9) | at most +0.5: passed |
+| 9. Human arXiv papers flagged | 299 | 2.0% (6) | 2.0% (6) | 0.0 (-1.7 to +1.7) | at most +1: passed |
+
+Without a mark:
+
+| | Tested | v2 | L1 |
+|---|---|---|---|
+| Human biomedical papers, Elevated | 702 | 1.4% (10) | 1.1% (8) |
+| Human arXiv papers, Elevated | 299 | 0.7% (2) | 0.3% (1) |
+| **Short human passages (50-79 words) flagged** | 3,469 | 2.7% | **3.4%** (+0.7, +0.1 to +1.3) |
+| Polished by Haiku and DeepSeek Flash | 41 | 61.0% | 58.5% (-14.6 to +9.8 points: too few to tell) |
+| Whole AI-written papers flagged | 390 | 99.7% | 100% |
+
+**Checks**
+
+- **Recount:** a separate script gives the same shares and paper counts from the raw scores.
+- **Equal false flags:** L1 flags slightly more short human passages. With both detectors set to flag 2.7% of them, the gains are smaller but
+  marks 1-3 would still be met: Sonnet +7.2, newer OpenAI +3.5, Llama +11.9 (Opus +4.8, GPT-6 astra +4.1).
+- **Training text:** of the 30,024 passages behind the marks on new texts, 6 share 30% or more of their 8-word runs with L1's training data, none 80%.
+
+**What the marks do not cover**
+
+- **Human text translated by AI:** 35.3% of abstracts flagged, against 29.3% for v2 (development set).
+- **Papers partly written by AI:** about the same as v2 (development set). With a tenth of the passages by AI, 60-76% are flagged; with a single
+  one, 24-30%.
+- **Recent papers.** The whole AI-written papers come with 383 recent papers labelled human, mostly on machine learning. Both
+  detectors flag about 60% of them, depending on the year of the paper:
+
+  | First on arXiv | Papers | v2 flags | L1 flags |
+  |---|---|---|---|
+  | up to November 2022 (before ChatGPT) | 68 | 4% (3) | 1% (1) |
+  | December 2022 to 2023 | 37 | 35% (13) | 30% (11) |
+  | 2024 | 67 | 54% (36) | 51% (34) |
+  | 2025 | 171 | 81% (139) | 81% (138) |
+  | 2026 | 40 | 98% (39) | 95% (38) |
+
+  The subject alone is not the cause, because the older papers are hardly flagged. AI-assisted writing is the likely reason, but it is not proven:
+  no one recorded how these papers were written, topics changed too, and another detector (Pangram) had found almost no AI text in 197 of
+  them, of which L1 flags 82%. **In use, expect far more current manuscripts to be flagged than the 2-4% of older human papers.** This is true of v2 as well.
