@@ -5,7 +5,7 @@ training runs only: the final test (exam_v3) is not read here.
         --systems r0 --batch 16 --no-report                                        (and the same for eval_v3.jsonl)
     .venv-train/Scripts/python scripts/ai_detection/compare_detectors.py --base sci-v2 --new sci-r0
 
-A system is a folder name without "ai-detector-" and "-modernbert" (run_eval.py). Each detector gets its own cut-off per
+A system is a folder name without "ai-detector-" and "-modernbert" (run_eval.py); sci-l1@768 reads eval/tokens768/. Each detector gets its own cut-off per
 source, the one that flags FPR of that source's human passages, so no calibration is needed. Differences are paired by
 passage; intervals resample whole papers.
 
@@ -46,7 +46,8 @@ def read(path: Path) -> list[dict]:
 
 
 def load(devset: str, system: str) -> dict[str, float]:
-    path = AI / "eval" / devset / f"{system}.jsonl"
+    name, _, tokens = system.partition("@")  # sci-l1@768: scored with a limit of 768 tokens instead of 512
+    path = AI / "eval" / (f"tokens{tokens}" if tokens else "") / devset / f"{name}.jsonl"
     if not path.exists():
         raise SystemExit(f"not scored yet: {path}")
     return {r["id"]: r["score"] for r in read(path)}

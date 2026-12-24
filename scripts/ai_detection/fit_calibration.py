@@ -236,9 +236,10 @@ def main() -> None:
                     help="The dashboard uses the newest file in the default folder: keep a candidate's baseline elsewhere")
     ap.add_argument("--install", action="store_true", help="Write the baseline into aid_baselines (active)")
     ap.add_argument("--db", type=Path, default=None)
+    ap.add_argument("--scores", type=Path, default=EVAL_DIR, help="Folder with the score files of run_eval.py, one folder per set")
     args = ap.parse_args()
-    rows = load(args.dev, EVAL_DIR / args.dev.stem, args.encoder)
-    sec_rows = load(args.sections, EVAL_DIR / args.sections.stem, args.encoder)
+    rows = load(args.dev, args.scores / args.dev.stem, args.encoder)
+    sec_rows = load(args.sections, args.scores / args.sections.stem, args.encoder)
     cal_splits = tuple(args.cal_splits.split(","))
     if cal_splits == ("calib",):  # the fit papers trained the encoder: leave them out completely
         sec_rows = [r for r in sec_rows if r["split"] != "fit"]
@@ -290,7 +291,7 @@ def main() -> None:
     # 3. Paper-level calibration
     th, qs = calibrate(cal)
     if args.body_humans:
-        other = load(args.body_humans, EVAL_DIR / args.body_humans.stem, args.encoder)
+        other = load(args.body_humans, args.scores / args.body_humans.stem, args.encoder)
         vals = sorted(round(model.predict(r["raw"]), 4) for r in other if has(r, feats))
         for level in TARGETS:
             t = cut(vals, qs[level])
@@ -452,7 +453,7 @@ def main() -> None:
     out_json = args.out_dir / f"{args.version}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps({"version": args.version, "rows": baseline_rows}, indent=1), encoding="utf-8")
-    rep_path = EVAL_DIR / args.dev.stem / f"calibration_{args.version}.json"
+    rep_path = args.scores / args.dev.stem / f"calibration_{args.version}.json"
     rep_path.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     print(f"\nbaseline: {out_json}\nreport:   {rep_path}")
     if args.install:

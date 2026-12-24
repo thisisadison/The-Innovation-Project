@@ -3,6 +3,7 @@
     .venv-train/Scripts/python scripts/ai_detection/eval_arxiv_papers.py download   # ~200 PDFs, one request per 3 s
     .venv-train/Scripts/python scripts/ai_detection/eval_arxiv_papers.py score      # both models, resumable (AI_DEVICE=cuda)
     .venv/Scripts/python scripts/ai_detection/eval_arxiv_papers.py report
+    .venv/Scripts/python scripts/ai_detection/eval_arxiv_papers.py passages   # -> passages.jsonl, for run_eval.py: no scoring
     # a second set of papers, none of them in the first: add  --dir data/ai_detection/arxiv_papers_v3 --scale 1.5 --seed 97
 
 Papers are drawn from random weeks of 2016-2021, by primary category. Excluded: papers in the v2 training set, papers
@@ -154,6 +155,42 @@ def score() -> None:
                     print(f"{name} {i}/{len(papers)}", flush=True)
 
 
+def passages() -> None:
+    """The passages the pipeline would score, in the row format of the development sets, so that several detectors can
+    be run on them without reading the PDFs again. The same steps as analyze_document."""
+    from backend.services.ai_detection.chunker import chunk_section
+    from backend.services.ai_detection.ingest import extract
+    from backend.services.ai_detection.sections import split_sections
+    from backend.services.ai_detection.settings import get_ai_settings
+    from backend.services.ai_detection.textutils import ENGLISH_MIN_SHARE, english_share
+
+    s, rows, failed = get_ai_settings(), [], []
+    papers = [json.loads(x) for x in META.read_text(encoding="utf-8").split("\n") if x]
+    for p in papers:
+        n = len(rows)
+        try:
+            doc = extract(DIR / "pdf" / p["file"], "pdf")
+        except Exception as exc:
+            failed.append(f"{p['id']}: {str(exc)[:80]}")
+            continue
+        for i, sec in enumerate(split_sections(doc.blocks, doc.headings)):
+            share = english_share(sec.text)
+            if not sec.scored_type or (share is not None and share < ENGLISH_MIN_SHARE):
+                continue
+            chunks = chunk_section(sec.paragraphs, target_words=s.chunk_target_words, max_words=s.chunk_max_words,
+                                   min_words=s.chunk_min_words)
+            for j, c in enumerate(c for c in chunks if c.scored):
+                rows.append({"id": f"arxivpdf:{p['id']}:{i}:{j}", "source": "arxiv_pdf", "group": p["id"], "paper": p["id"],
+                             "section_key": f"{p['id']}:{i}", "section_type": sec.section_type, "split": "test",
+                             "kind": "human", "label": 0, "generator": "human", "discipline": p["field"],
+                             "words": c.word_count, "text": c.text})
+        if len(rows) == n:
+            failed.append(f"{p['id']}: nothing to score")
+    (DIR / "passages.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    print(f"{len({r['paper'] for r in rows})} of {len(papers)} papers, {len(rows)} passages -> {DIR / 'passages.jsonl'}")
+    print("\n".join(failed))
+
+
 def report() -> None:
     def interval(k: int, n: int) -> str:  # Wilson 95%
         p, z = k / n, 1.96
@@ -185,7 +222,7 @@ def report() -> None:
 def main() -> None:
     global DIR, META
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=("download", "score", "report"))
+    ap.add_argument("mode", choices=("download", "score", "report", "passages"))
     ap.add_argument("--dir", type=Path, default=DIR, help="Folder of this set of papers")
     ap.add_argument("--scale", type=float, default=1.0, help="download: times the usual number of papers")
     ap.add_argument("--seed", type=int, default=41)
@@ -194,7 +231,7 @@ def main() -> None:
     if args.mode == "download":
         download(args.scale, args.seed)
     else:
-        {"score": score, "report": report}[args.mode]()
+        {"score": score, "report": report, "passages": passages}[args.mode]()
 
 
 if __name__ == "__main__":
