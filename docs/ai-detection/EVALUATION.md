@@ -1,7 +1,35 @@
-# AI Detection: full evaluation of the live detector
+# AI Detection: full evaluation of the detector
 
-21 December 2026. Detector `ai-detector-sci-v2-modernbert`, cut-offs `pmc-20261216`, paper rule `paper-rule-v1`. What the system is and how it was built:
-[MODEL_REPORT.md](MODEL_REPORT.md).
+**Detector v3 (`ai-detector-sci-v3-full-modernbert`, cut-offs `pmc-20261224`, paper rule `paper-rule-v2`) replaced v2 on 24 December 2026.**
+Its final test is in the [last part](#final-test-result-24-december-2026-all-nine-marks-passed). The table below repeats the main tests of this page for v3. The verdict and
+sections 1 to 10 were written on 21 December 2026 for v2 (`ai-detector-sci-v2-modernbert`, cut-offs `pmc-20261216`) and are kept as they were. What the system is and how it was built: [MODEL_REPORT.md](MODEL_REPORT.md).
+
+## v3 on the same tests
+
+These sets were used to choose v3, so its figures here are slightly optimistic. The final test is the fairer comparison.
+
+| Test (section) | v2 | v3 |
+|---|---|---|
+| Ranking AI above human text, AUROC, eight comparisons (1) | 0.984-0.999 | 0.987-1.000 |
+| Human biomedical papers flagged, 696 (2) | 4.0% | 2.9% |
+| Human arXiv papers flagged, 199 (2) | 0.5% | 0% |
+| Human papers with a Low result but a passage highlighted (2) | 21% | 17% |
+| Human abstracts translated by AI, flagged (2) | 29.3% | **35.3%** |
+| Claude Sonnet / Claude Opus 5.5 caught (3) | 73% / 59% | 80% / 75% |
+| Polished by DeepSeek Flash / Claude Haiku 5.5 caught (3) | 49% / 72% | 58% / 81% |
+| Papers flagged with one AI passage (4) | 24-32% | 24-30% |
+| Papers flagged with a tenth of the passages by AI (4) | 60-76% | 60-76% |
+| Papers flagged with one whole AI section (4) | 90-99% | 90-98% |
+| Changed text, AI caught: as is / 10% typos / first 50 words only (6) | 95% / 86% / 82% | 99% / 95% / 91% |
+| A quarter / half / three quarters of the sentences replaced by human ones (6) | 75% / 38% / 15% | 82% / 47% / 21% |
+| "Written" or "polished" label right (7) | 96.0% | 96.0% |
+| 39 ChatGPT and Claude passages: caught / exact type right (8) | 29 / 22 | 29 / 21 |
+| Test text found in the training data (9) | 37 passages, no effect | 37 passages, no effect |
+| Text never read because of the token limit (9) | 5% | 0.4% |
+| Same result on processor and graphics card, 60 passages (9) | yes | yes |
+
+One pass mark of the paper rule fails for v3 as it did for v2: with one whole AI section, the rule catches 1.6 to 4.2 points fewer papers than
+section averages alone. It was kept for the same reason (section 10).
 
 ## Verdict
 
@@ -240,7 +268,7 @@ decision. The rule was not adjusted to pass, because that would have meant tunin
 still mostly missed.
 
 **To go back:** put `AI_PAPER_RULE=0` in `.env` and restart. Results made with the other setting are marked as outdated and can be
-re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new detector needs its own, set in `PAPER_RULES`
+re-run. Each detector has its own entry, which applies only with its calibrated cut-offs; a new detector needs one too, set in `PAPER_RULES`
 (`backend/services/ai_detection/scoring/aggregate.py`).
 
 ## What is still unknown
@@ -255,9 +283,8 @@ re-run. The rule applies only to detector v2 with its calibrated cut-offs; a new
 
 ## What to do next, in order
 
-1. **Decide whether v3 replaces v2.** It is trained and passed its final test on 24 December 2026 (last section).
-2. **Collect 30-50 manuscripts of known history**, above all recent ones. Only they can show how many flags on current papers are right.
-3. **Build a new final test** before any later detector is judged. This one has been used.
+1. **Collect 30-50 manuscripts of known history**, above all recent ones. Only they can show how many flags on current papers are right.
+2. **Build a new final test** before any later detector is judged. This one has been used.
 
 ## Detector v3: goals and final test, fixed before training
 
@@ -329,7 +356,7 @@ points against v2. R0 is v2's data with another random start and shows what chan
 
 ### Final test result (24 December 2026): all nine marks passed
 
-Opened once, for L1 (`scripts/ai_detection/exam_v3.py --open`). **v2 stays live until the switch is decided.**
+Opened once, for L1 (`scripts/ai_detection/exam_v3.py --open`). **L1 then replaced v2, under the name `ai-detector-sci-v3-full-modernbert`.**
 
 Settings fixed beforehand: 768 tokens instead of 512 (no group worse on the development sets), its own cut-offs from the same 681
 calibration papers, and v2's paper rule unchanged (it flags 3.2% of those papers for L1; the limit is 5%).

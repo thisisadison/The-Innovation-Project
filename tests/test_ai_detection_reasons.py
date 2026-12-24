@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from tests.test_ai_detection_api import env  # noqa: F401  (fixture)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai_detection"
 API = "/api/ai-detection"
-WEIGHTS = rs.load_weights(OWN_ENCODER)
+WEIGHTS = rs.load_weights("ai-detector-sci-v2-modernbert")  # a fixed list of patterns, to test how reasons work
 PLAIN = "We took water from the lake in May and kept it cold. The fish ate less as it got warm. " * 8
 STYLED = (
     "The model was trained on lake data, highlighting the need for care, and it ran for a day, offering a clear view. "
@@ -31,6 +32,20 @@ STYLED = (
 ])
 def test_patterns_point_at_the_right_words(key, text, found) -> None:
     assert [text[a:b] for a, b in rs.BY_KEY[key].find(text)] == found
+
+
+def test_the_live_detector_has_reasons_and_the_page_can_word_them() -> None:
+    live = rs.load_weights(OWN_ENCODER)
+    assert live and len(live["weights"]) >= 4
+    js = (Path(__file__).parents[1] / "frontend" / "js" / "ai-detection.js").read_text(encoding="utf-8")
+    wordings = re.findall(r"aidWhy: \{(.*?)\},\n", js)
+    assert len(wordings) == 2  # English and Chinese
+    facts = re.search(r"const fact = t\(\{(.*?)\}", js).group(1)
+    for key in live["weights"]:
+        assert all(f"{key}:" in w for w in wordings), key
+        assert rs.BY_KEY[key].find or f"{key}:" in facts, key  # a measured pattern is not a count
+        assert all(key in usual for usual in live["usual"].values())
+    assert rs.explain(STYLED + PLAIN, "methods", live)
 
 
 def test_reasons_are_the_strongest_three_and_spans_match_the_count() -> None:

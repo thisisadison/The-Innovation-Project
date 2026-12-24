@@ -11,7 +11,7 @@ import threading
 
 from backend.services.ai_detection.detectors.registry import _missing
 from backend.services.ai_detection.runners.base import ModelRunner
-from backend.services.ai_detection.settings import AIDetectionSettings
+from backend.services.ai_detection.settings import DEFAULT_MAX_TOKENS, AIDetectionSettings
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def _build(settings: AIDetectionSettings) -> AiTypeClassifier | str:
     if reason := missing_local_model(settings.type_model):
         return reason
     runner = LocalEncoderRunner(settings.type_model, device=settings.device, threads=settings.torch_threads,
-                                batch_size=settings.batch_size, max_tokens=settings.max_tokens, ai_label=WRITTEN)
+                                batch_size=settings.batch_size, max_tokens=settings.max_tokens or DEFAULT_MAX_TOKENS, ai_label=WRITTEN)
     return AiTypeClassifier(runner, *limits)
 
 

@@ -17,12 +17,24 @@ from fastapi.testclient import TestClient
 from backend.services.ai_detection.detectors.base import DetectorContext
 from backend.services.ai_detection.detectors.neural import BinocularsDetector, EncoderDetector
 from backend.services.ai_detection.detectors.registry import build_runner
+from backend.services.ai_detection.pipeline import packaged_baseline
 from backend.services.ai_detection.runners.remote import RemoteRunner
 from backend.services.ai_detection.runners.server import create_inference_app
 from backend.services.ai_detection.settings import load_settings
 
 pytestmark = pytest.mark.models
 FIXTURES = Path(__file__).parent / "fixtures" / "ai_detection"
+# Certainly human: the opening of Darwin's On the Origin of Species, 1859 (public domain). human_style.txt is an invented text,
+# and our detectors rate it as AI.
+DARWIN = (
+    "When on board H.M.S. 'Beagle,' as naturalist, I was much struck with certain facts in the distribution of the inhabitants "
+    "of South America, and in the geological relations of the present to the past inhabitants of that continent. These facts "
+    "seemed to me to throw some light on the origin of species, that mystery of mysteries, as it has been called by one of our "
+    "greatest philosophers. On my return home, it occurred to me, in 1837, that something might perhaps be made out on this "
+    "question by patiently accumulating and reflecting on all sorts of facts which could possibly have any bearing on it. After "
+    "five years' work I allowed myself to speculate on the subject, and drew up some short notes; these I enlarged in 1844 into "
+    "a sketch of the conclusions, which then seemed to me probable: from that period to the present day I have steadily pursued "
+    "the same object.")
 
 
 def _intro(name: str) -> str:
@@ -51,11 +63,12 @@ def binoculars_runner(settings):
     return runner
 
 
-def test_encoder_scores_ai_sample_higher(encoder_runner) -> None:
+def test_encoder_tells_human_from_ai_at_its_own_cut_offs(encoder_runner, settings) -> None:
     det = EncoderDetector(encoder_runner)
-    human, ai = det.score([_intro("human_style.txt"), _intro("ai_style.txt")], DetectorContext("introduction"))
-    assert 0.0 <= human.score <= 1.0 and 0.0 <= ai.score <= 1.0
-    assert ai.score > human.score
+    human, ai = det.score([DARWIN, _intro("ai_style.txt")], DetectorContext("introduction"))
+    base = packaged_baseline(settings.encoder_model)
+    cuts = base.thresholds(None, "introduction", settings)
+    assert [cuts.band(base.fusion.predict({"encoder.p_ai": x.features["p_ai"]})) for x in (human, ai)] == ["low", "elevated"]
 
 
 def test_binoculars_ratio_lower_for_ai_sample(binoculars_runner, settings) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from backend.services.ai_detection.ingest.text import extract_text
 from backend.services.ai_detection.pipeline import analyze_document
 from backend.services.ai_detection.scoring.aggregate import Thresholds, bootstrap_ci, fuse, max_band
 from backend.services.ai_detection.sections import classify_heading, is_prose, split_sections
-from backend.services.ai_detection.settings import PROFILES, load_settings
+from backend.services.ai_detection.settings import OWN_ENCODER, PROFILES, load_settings
 from backend.services.ai_detection.textutils import sentences
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai_detection"
@@ -266,6 +267,23 @@ def test_profiles_and_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AI_PROFILE", "nope")
     with pytest.raises(ValueError):
         load_settings()
+
+
+def test_each_detector_reads_as_much_as_its_cut_offs_were_set_with(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AI_MAX_TOKENS", raising=False)
+    monkeypatch.delenv("AI_ENCODER_MODEL", raising=False)
+    s = load_settings()
+    assert s.encoder_model == OWN_ENCODER and s.encoder_max_tokens == 768
+    assert replace(s, encoder_model=f"C:\\models\\{OWN_ENCODER}").encoder_max_tokens == 768
+    assert replace(s, encoder_model="ai-detector-sci-v2-modernbert").encoder_max_tokens == 512
+    monkeypatch.setenv("AI_MAX_TOKENS", "256")
+    assert load_settings().encoder_max_tokens == 256
+
+
+def test_pc_gpu_profile_scores_like_the_laptop_profile() -> None:
+    pc, laptop = PROFILES["pc-gpu"], PROFILES["laptop"]
+    assert pc["AI_DEVICE"] == "cuda"
+    assert {k for k in laptop if pc[k] != laptop[k]} == {"AI_DEVICE", "AI_BATCH_SIZE"}
 
 
 def test_analyze_document_end_to_end() -> None:

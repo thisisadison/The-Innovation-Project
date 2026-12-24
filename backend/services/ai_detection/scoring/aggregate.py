@@ -102,6 +102,7 @@ class PaperRule:
 # (scripts/ai_detection/evaluate.py paper). A detector without an entry uses the highest section band.
 PAPER_RULES: dict[str, PaperRule] = {
     "ai-detector-sci-v2-modernbert": PaperRule("paper-rule-v1", min_elevated=2, min_share=0.08),
+    "ai-detector-sci-v3-full-modernbert": PaperRule("paper-rule-v2", min_elevated=2, min_share=0.08),  # 22 flagged, 3.2%
 }
 
 

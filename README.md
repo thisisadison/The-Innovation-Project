@@ -91,31 +91,43 @@ cp .env.example .env          # Windows: copy .env.example .env
 Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Platforms. Replace the
 sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
 
-**4. AI Detection models** (optional, 1.1 GB) from the
-[ai-models-v2 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2).
+**4. AI Detection models** (optional, 2.1 GB, two files) from the
+[ai-models-v3 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3).
 
 macOS / Linux:
 
 ```bash
 mkdir -p models
-curl -L -C - -o models/ai-detection-models.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v2/ai-detection-models.zip
-unzip models/ai-detection-models.zip -d models
+for f in ai-detector-v3 ai-type-v1; do
+  curl -L -C - -o models/$f.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v3/$f.zip
+  unzip models/$f.zip -d models
+done
 ```
 
 Windows (PowerShell):
 
 ```powershell
 New-Item -ItemType Directory -Force models
-curl.exe -L -C - -o models\ai-detection-models.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v2/ai-detection-models.zip
-Expand-Archive models\ai-detection-models.zip -DestinationPath models
+foreach ($f in "ai-detector-v3", "ai-type-v1") {
+  curl.exe -L -C - -o models\$f.zip https://github.com/thisisadison/The-Innovation-Project/releases/download/ai-models-v3/$f.zip
+  Expand-Archive models\$f.zip -DestinationPath models -Force
+}
 ```
 
-If the download breaks off, run the `curl` line again: it continues where it stopped. You can also download the zip in a
-browser and put it in `models` yourself. Afterwards these two files must exist; the zip can then be deleted:
+If you already have `ai-type-sci-v1-modernbert` from the v2 release, only `ai-detector-v3.zip` is new. If a download breaks off, run the
+same lines again: it continues where it stopped. You can also download the zips in a browser and put them in `models` yourself.
+Afterwards these two files must exist; the zips can then be deleted:
 
 ```text
-models/ai-detector-sci-v2-modernbert/model.safetensors
+models/ai-detector-sci-v3-full-modernbert/model.safetensors
 models/ai-type-sci-v1-modernbert/model.safetensors
+```
+
+**With an NVIDIA graphics card** the check is much faster and gives the same results. Install the CUDA build of PyTorch, then put
+`AI_PROFILE=pc-gpu` in `.env` and restart:
+
+```powershell
+.venv\Scripts\python.exe -m pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu130
 ```
 
 Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
@@ -161,13 +173,13 @@ The AI Detection tab checks whether a manuscript is likely human, AI-polished or
 checks that its references exist. It needs `requirements-ai.txt` and the models from setup step 4.
 
 **Check it's ready:** open **AI Detection**. The line under the "Check for AI" button must say
-**Detector ready · calibrated pmc-20261216**.
+**Detector ready · calibrated pmc-20261224**.
 
 **Use it**
 
 1. Paste text, or drop one or more `.pdf`, `.tex` or `.txt` files. When pasting, include the section heading (for
    example "Methods"): without it fewer AI passages are caught.
-2. Click **Check for AI**. A paper usually takes 5 to 20 seconds; the first one after a start takes longer. References
+2. Click **Check for AI**. A paper usually takes 10 to 40 seconds, or 1 to 4 with an NVIDIA graphics card; the first one after a start takes longer. References
    are looked up afterwards and can take a few minutes.
 3. Read the passages listed under "Passages to check". Each flagged passage lists up to 3 writing patterns behind its score,
    such as ", ...ing" clauses or varied vocabulary. They explain the score; they never change it.
@@ -196,13 +208,13 @@ current version. If the dashboard is stopped while a paper is being checked, it 
 
 | What you see | What to do |
 |---|---|
-| "Not calibrated: results are provisional" | Hover over the line to see why. Usually `ai-detector-sci-v2-modernbert` is missing from `models` or is one folder too deep. Fix it and restart |
+| "Not calibrated: results are provisional" | Hover over the line to see why. Usually `ai-detector-sci-v3-full-modernbert` is missing from `models` or is one folder too deep. Fix it and restart |
 | "cannot tell AI-written from AI-polished" | The same for `ai-type-sci-v1-modernbert` |
 | `py` is not recognised | Install Python 3.12 from python.org, then open a new PowerShell window |
 | Port 8000 is already in use | Use another port: `--port 8010`, then open <http://localhost:8010> |
 | "the PDF may be scanned images" | The PDF has no readable text. Run OCR on it first |
 | Many references "Unverified" | The lookup sites may be blocked or busy. The AI result isn't affected |
-| "calibrated" shows an older version than pmc-20261216 | Only happens with a database copied from another PC. Stop the dashboard, run the command below, start it again |
+| "calibrated" shows an older version than pmc-20261224 | Only happens with a database copied from another PC. Stop the dashboard, run the command below, start it again |
 
 ```powershell
 .venv\Scripts\python.exe -c "from backend.services.ai_detection import pipeline, repository; repository.save_baseline(pipeline.packaged_baseline().rows)"

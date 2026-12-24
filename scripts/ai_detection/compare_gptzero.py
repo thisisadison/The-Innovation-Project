@@ -31,7 +31,8 @@ def main(headings: bool) -> None:
     folder = AI / "devsets" / "frontier"
     prompts = {p["n"]: p for p in map(json.loads, (folder / "prompts.jsonl").read_text(encoding="utf-8").split("\n")[:-1])}
     gptzero = json.loads((AI / "eval" / "frontier" / "gptzero.json").read_text(encoding="utf-8"))
-    settings, base = replace(load_settings(), citation_lookups=False), packaged_baseline()
+    settings = replace(load_settings(), citation_lookups=False)
+    base = packaged_baseline(settings.encoder_model)  # AI_ENCODER_MODEL=... runs an earlier detector with its own cut-offs
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         for key, g in sorted(gptzero.items()):

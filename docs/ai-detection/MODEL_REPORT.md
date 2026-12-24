@@ -7,13 +7,12 @@ Full evaluation, with part-AI papers, messy text and what a flag means: [EVALUAT
 
 - **What it does.** Paste text or upload papers (PDF, LaTeX, text). It says whether the text is likely human, AI-polished or
   AI-written, gives every passage a score, lists the passages to check, and checks that the references exist.
-- **How.** Two ModernBERT models that we fine-tuned on research text. They run on an ordinary PC without a graphics card.
-- **False flags.** 0.5% of 199 human arXiv papers and 4.0% of 696 human biomedical papers.
-- **Against GPTZero,** on 39 ChatGPT and Claude passages: about level. We caught 29, GPTZero 27; both got the exact type right
-  on 22.
-- **Newer models.** v2 is still the live detector. A fully retrained v3 passed its final test on 24 December 2026: it catches 5 to 14
-  points more Claude Sonnet, newer OpenAI and Llama text with no more human papers flagged. Whether it replaces v2 is still to be
-  decided. A quick update and writing-habit rules were tried before and not adopted. See [Future AI models](#future-ai-models).
+- **How.** Two ModernBERT models that we fine-tuned on research text. A graphics card makes them faster but is not needed.
+- **Detector v3** has been live since 24 December 2026. It replaced v2 after passing a final test on new texts: it catches 5 to 14 points
+  more Claude Sonnet, newer OpenAI and Llama text, with no more human papers flagged. See [Future AI models](#future-ai-models).
+- **False flags on older human papers.** 26 of 702 biomedical papers (3.7%) and 6 of 299 arXiv papers (2.0%). **Expect far more flags on
+  current papers** (see [Known limits](#known-limits)).
+- **Against GPTZero,** on 39 ChatGPT and Claude passages: about level. We caught 29, GPTZero 27; the exact type was right on 21 and 22.
 - **Use.** A reason to look closer, never proof. Non-commercial use only.
 
 ## What we built
@@ -21,11 +20,11 @@ Full evaluation, with part-AI papers, messy text and what a flag means: [EVALUAT
 | Part | What it does |
 |---|---|
 | 1. Reading | Extracts the text, finds the sections, and cuts them into passages of 200-400 words |
-| 2. Detector, `ai-detector-sci-v2-modernbert` | Scores each passage: human or AI |
-| 3. Cut-offs, `pmc-20261216` | Turn scores into Low, Moderate or Elevated, separately for each section type |
+| 2. Detector, `ai-detector-sci-v3-full-modernbert` | Scores each passage: human or AI |
+| 3. Cut-offs, `pmc-20261224` | Turn scores into Low, Moderate or Elevated, separately for each section type |
 | 4. Type model, `ai-type-sci-v1-modernbert` | Labels flagged passages AI-written, AI-polished or unclear. It cannot flag a passage itself |
 | 5. Reference check | Looks each reference up in CrossRef, OpenAlex and Semantic Scholar. It never changes the AI result |
-| 6. Reasons | Lists up to 3 writing patterns behind each flagged passage, chosen from 7 the detector was shown to react to. They explain about a third of the score; 72% of flagged AI passages get one. They never change the result |
+| 6. Reasons | Lists up to 3 writing patterns behind each flagged passage, chosen from 6 the detector was shown to react to. They explain about a quarter of the score; 70% of flagged AI passages get one. They never change the result |
 | 7. Dashboard tab | Upload one file or a batch, results list (tick manuscripts to re-run or delete them), report with passages to check, English and Chinese |
 
 **From passages to a paper.** A section's score is the average of its passages, weighted by length. A paper is:
@@ -47,30 +46,32 @@ rules were tested the same way and not adopted either (see [Future AI models](#f
 
 ## What we used
 
-**Base model.** [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) (Answer.AI and LightOn), an open model
-already pre-trained on general English text. We fine-tuned it separately for each of our two models.
+**Base models.** [ModernBERT-large](https://huggingface.co/answerdotai/ModernBERT-large) for the detector and
+[ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) for the type model (Answer.AI and LightOn): open models already
+pre-trained on general English text, which we fine-tuned.
 
 **Software.** Python, PyTorch and Hugging Face Transformers for the models, PyMuPDF for PDFs, FastAPI and SQLite for the dashboard.
 
 **Hardware.** Trained on a laptop graphics card (RTX 3070, 8 GB). No paid services.
 
-**Detector training data:** 87,998 passages.
+**Detector training data:** 110,588 passages.
 
 | Source | Human | AI | What it is |
 |---|---|---|---|
 | PubMed Central papers, 2015-2021, and passages we generated from them | 16,938 | 16,973 | AI side: written, continued, polished or reworded by 6 open models (OLMo 2, Phi-4 mini, Granite 3.3, Qwen3 8B and 30B, gpt-oss 20B) |
-| [SnapJudge](https://huggingface.co/datasets/Benson555/SnapJudge) | 13,077 | 8,714 | arXiv paragraphs, mostly maths; many models, including Claude, GPT and Gemini |
-| [slop-detect v6](https://huggingface.co/datasets/VoightKampffLabs/slop-detect-dataset-v6), arXiv part | 10,265 | 13,894 | Abstracts in physics, computer science, maths and more |
+| [SnapJudge](https://huggingface.co/datasets/Benson555/SnapJudge) | 18,624 | 12,386 | arXiv paragraphs, mostly maths; many models, including Claude, GPT and Gemini |
+| [slop-detect v6](https://huggingface.co/datasets/VoightKampffLabs/slop-detect-dataset-v6), arXiv part | 10,226 | 14,480 | Abstracts in physics, computer science, maths and more |
+| slop-detect v6, other subjects | 6,390 | 6,434 | News, blogs, reviews, forums and fiction, for AI models with little research text |
 | RAID | 3,107 | 2,625 | General AI-detection dataset |
 | [LLMTrace](https://huggingface.co/datasets/iitolstykh/LLMTrace_classification) | 1,432 | 973 | Abstracts by o3, GPT-4.1 and Gemini 2.5 |
-| **Total** | **44,819** | **43,179** | |
+| **Total** | **56,717** | **53,871** | |
 
 **Type model training data:** 28,429 of the AI passages above (14,271 written, 14,158 polished). Passages without a clear type were
 left out.
 
 **Keeping the test fair**
 - Papers are split into training, cut-off setting and testing, so no paper is in two groups.
-- We checked that simple clues (length, digits, citations) cannot give the answer away: they reach AUROC 0.589 for the detector
+- We checked that simple clues (length, digits, citations) cannot give the answer away: they reach AUROC 0.597 for the detector
   data and 0.629 for the type data, where 0.5 is guessing.
 - The 39 ChatGPT and Claude passages were never used for training or cut-offs.
 
@@ -85,35 +86,37 @@ All on text not used for training. "Flagged" means Moderate or higher.
 
 | Human text | Flagged | Elevated |
 |---|---|---|
-| Biomedical papers (PubMed Central), 696 | 4.0% | 1.6% |
-| Whole arXiv papers from 7 fields, uploaded as PDFs, 199 | 0.5% (95% interval 0.1-2.8%) | 0 |
-| Biomedical PDFs run through the full system, 37 | 1 paper | 1 paper |
-| Maths-heavy arXiv paragraphs, 3,200 | 1.8% | 0.5% |
-| Abstracts translated to another language and back by AI, 1,744 | **29%** | 20% |
+| Biomedical papers, final test, 702 | 3.7% (95% interval 2.5-5.4%) | 1.1% |
+| arXiv papers from 7 fields, final test, 299 | 2.0% (0.9-4.3%) | 0.3% |
+| Biomedical papers, older test set, 696 | 2.9% | 1.1% |
+| arXiv papers, older test set, 199 | 0 (0-1.9%) | 0 |
+| Maths-heavy arXiv paragraphs, 3,200 | 1.5% | 0.4% |
+| Short arXiv passages of 50-79 words, 3,469 | 3.4% | 0.6% |
+| Abstracts translated to another language and back by AI, 1,744 | **35%** | 16% |
 
-Authors from non-English-speaking countries were not flagged more often: 3.1% of 353 papers, against 2.4% of 82 (no significant
-difference, but the second group is small).
+The older test sets were used to choose v3, so the final test counts more. Authors from non-English-speaking countries were not flagged
+more often: 2.5% of 353 papers, against 4.9% of 82 (no significant difference, but the second group is small).
 
 ### AI text caught
 
 | AI text | Flagged |
 |---|---|
-| AI-written abstracts: computer science, physics, maths | 99% |
-| AI-written paragraphs, maths-heavy arXiv | 87% |
-| Dataset never trained on (HAP-E): GPT-4o / Claude Haiku 4.5 / GPT-5 mini | 99.8% / 99% / 89% |
-| Models never trained on: Mistral 7B / Yi 1.5 9B | 95% / 96% |
-| Claude Sonnet 5 paragraphs (never trained on) | 72% |
-| Claude Opus 5.5 paragraphs | **55%** |
-| AI-polished passages from 5 models (AI_Polish) | 83% |
-| Human abstracts with AI edits of every degree (APT-Eval) | 31% (major edits 76%, 5% edits 6%) |
+| AI-written abstracts: computer science, physics, maths | 99.8% |
+| AI-written paragraphs, maths-heavy arXiv | 93% |
+| Dataset never trained on (HAP-E): GPT-4o / Claude Haiku 4.5 / GPT-5 mini | 100% / 99.8% / 97% |
+| Open models never trained on: Mistral 7B / Yi 1.5 9B | 95% / 94% |
+| Claude Sonnet, final test | 79% |
+| Claude Opus, final test | **67%** |
+| AI-polished passages from 5 models (AI_Polish) | 89% |
+| Human abstracts with AI edits of every degree (APT-Eval) | 36% |
 
 The abstracts come from the same dataset as part of the training data, so 99% is optimistic for text from elsewhere.
 
 ### AI-written or AI-polished?
 
-On 12,597 test passages the type model gave a label to 89.6%, and the label was right **96.0%** of the time ("written" 94.1%,
-"polished" 98.5%). The target was 80%. This is slightly optimistic: the "unclear" zone was widened after a first look at the test
-results (which were 93.7% right, with every passage labelled).
+On 13,132 flagged test passages the type model gave a label to 89.7%, and the label was right **96.0%** of the time ("written" 94.1%,
+"polished" 98.3%). The target was 80%. The type model is the same as with detector v2; only the passages that reach it changed. This is slightly optimistic: the
+"unclear" zone was widened after a first look at the test results.
 
 ### Reference check
 
@@ -126,8 +129,16 @@ results (which were 93.7% right, with every passage labelled).
 
 ### Speed
 
-On a laptop without using the graphics card, the AI result took 6 seconds per paper (median of 50 files; slowest 16), with 1.8 GB of
-memory at peak. References are looked up afterwards and can take a few minutes.
+Measured on the development laptop with 50 files, uploaded one at a time:
+
+| | Median | Slowest | Peak memory |
+|---|---|---|---|
+| With its graphics card (RTX 3070 laptop, `AI_PROFILE=pc-gpu`) | 2 seconds | 11 seconds | 1.5 GB |
+| Processor only (the default) | 17 seconds | 41 seconds | 2.9 GB |
+| v2, processor only | 7 seconds | 16 seconds | 1.8 GB |
+
+The first file includes loading the models. Both ways gave the same result for every file. References are looked up afterwards and can
+take a few minutes.
 
 ## Comparison with GPTZero
 
@@ -137,22 +148,23 @@ through our full system. Polished and humanised passages both count as "polished
 
 Each cell shows **caught as AI / exact type right**.
 
-| Passages | Ours, with section heading | Ours, without heading | GPTZero |
-|---|---|---|---|
-| **All (39)** | **29 / 22** | 24 / 17 | **27 / 22** |
-| ChatGPT (19) | 16 / 15 | 13 / 12 | 15 / 11 |
-| Claude (20) | 13 / 7 | 11 / 5 | 12 / 11 |
-| Written by AI (16) | 15 / 9 | 15 / 9 | 16 / 12 |
-| Polished by AI (11) | 6 / 5 | 5 / 4 | 5 / 5 |
-| Humanised (12) | 8 / 8 | 4 / 4 | 6 / 5 |
+| Passages | Ours, with section heading | Ours, without heading | GPTZero | v2, with heading |
+|---|---|---|---|---|
+| **All (39)** | **29 / 21** | 28 / 20 | **27 / 22** | 29 / 22 |
+| ChatGPT (19) | 15 / 14 | 14 / 13 | 15 / 11 | 16 / 15 |
+| Claude (20) | 14 / 7 | 14 / 7 | 12 / 11 | 13 / 7 |
+| Written by AI (16) | 16 / 9 | 16 / 9 | 16 / 12 | 15 / 9 |
+| Polished by AI (11) | 7 / 6 | 6 / 5 | 5 / 5 | 6 / 5 |
+| Humanised (12) | 6 / 6 | 6 / 6 | 6 / 5 | 8 / 8 |
 
 **What it shows**
 - **About level overall.** A gap of two passages in 39 is too small to say either is better.
-- **Ours is stronger on** ChatGPT text (exact type) and humanised text.
-- **GPTZero is stronger on** fully AI-written text, above all Claude's: of 8 passages Claude wrote, we label 2 written, 2 polished
-  and 3 unclear, and miss 1. GPTZero labels all 8 written.
-- **The heading matters.** Without one, a stricter cut-off applies and we catch fewer than GPTZero.
-- The two agree on AI or human for 31 of 39. Both catch 24, only ours 5, only GPTZero 3, neither 7.
+- **v3 against v2: the same number caught.** v3 newly catches three passages (Claude 05 and 12, ChatGPT 13) and loses three (ChatGPT 15
+  and 20, Claude 10). Without a heading it catches 28 instead of 24.
+- **Ours is stronger on** the exact type of ChatGPT text.
+- **GPTZero is stronger on** the exact type of Claude's text: of 8 passages Claude wrote, we label 2 written, 2 polished and 4 unclear.
+  GPTZero labels all 8 written.
+- The two agree on AI or human for 33 of 39. Both catch 25, only ours 4, only GPTZero 2, neither 8.
 
 **What it does not show.** GPTZero was not run on human text, so its false flags are not known and cannot be compared with ours.
 
@@ -160,9 +172,9 @@ Beyond the AI check, our system also scores by section, checks references, and k
 
 ## Future AI models
 
-The live detector is still **v2**. In December 2026 we tested two ways of keeping up with new AI models: giving writing-habit
+The live detector is **v3**, since 24 December 2026. We first tested two ways of keeping up with new AI models: giving writing-habit
 rules a weight in the score, and a quick "v3" update of the detector. Neither was adopted. A full retraining then passed its final
-test and awaits a decision. This section gives the results and the reasons.
+test and replaced v2. This section gives the results and the reasons.
 
 ### Rules about AI writing: why they get no weight in the score
 
@@ -271,11 +283,11 @@ known source of false flags (see "Known limits").
 The two trial detectors (`ai-detector-sci-v3-modernbert` and `-v3a-`) exist only on the development laptop and were not
 released.
 
-### v3: a full retraining (passed its final test, not yet live)
+### v3: a full retraining (live since 24 December 2026)
 
 v3 was trained again from the start on more research text, more AI models and other subjects, with a larger model (ModernBERT-large,
 395 million parameters instead of 149 million). It never trained on AI-translated text labelled as human. On 24 December 2026 it was compared with v2
-once, on texts not used before, except AI_Polish, which had been used for choosing. **It passed all nine marks fixed before training.** v2 stays live until the switch is decided.
+once, on texts not used before, except AI_Polish, which had been used for choosing. **It passed all nine marks fixed before training.** It replaced v2 the same day.
 
 | | v2 | v3 |
 |---|---|---|
@@ -307,14 +319,14 @@ All figures, checks and limits are in [EVALUATION.md](EVALUATION.md#final-test-r
 ## Known limits
 
 - Light AI editing is mostly missed, and newer Claude models are the hardest to catch.
-- Human text translated by AI is flagged often (29% of abstracts). Authors who translate their own paper this way can be flagged.
+- Human text translated by AI is flagged often (35% of abstracts, 29% with v2). Authors who translate their own paper this way can be flagged.
 - One short passage can flag a whole paper. `PMC8842433`, a human paper, is flagged because of one 200-word passage.
 - A single AI passage in a paper mostly does not raise the paper's result, so always read the list of passages to check.
 - Text under 150 words is less reliable, and only English is scored. Scanned PDFs need OCR first.
-- Very old AI text (GPT-3, 2020-22) is mostly missed: 14% caught.
+- Very old AI text (GPT-3, 2020-22) is mostly missed: 39% caught.
 - Outside biomedicine, AI text was tested as abstracts and paragraphs, not as whole AI-written papers.
 - AI models keep changing. A quick update did not give a better detector; a full retraining did (see "Future AI models").
-- Most recent papers may be flagged. Of 171 machine-learning and related papers from 2025, v2 flags 81%, against 4% of 68 from before
+- Most recent papers may be flagged. Of 171 machine-learning and related papers from 2025, v3 flags 81%, against 1% of 68 from before
   ChatGPT. AI-assisted writing is the likely reason, but it is not proven.
 
 ## Licence
@@ -326,12 +338,12 @@ the same terms with credit given. The other linked sources are CC BY 4.0 (slop-d
 
 | What | Where |
 |---|---|
-| Models ([download](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2), 575 MB each) | `models/ai-detector-sci-v2-modernbert/`, `models/ai-type-sci-v1-modernbert/` |
+| Models ([download](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3), 1.5 GB and 575 MB) | `models/ai-detector-sci-v3-full-modernbert/`, `models/ai-type-sci-v1-modernbert/` |
 | Detection code | `backend/services/ai_detection/` |
-| Cut-offs | `backend/services/ai_detection/baselines/pmc-20261216.json` |
+| Cut-offs | `backend/services/ai_detection/baselines/pmc-20261224.json` |
 | Dashboard tab | `frontend/js/ai-detection.js`, `frontend/css/ai-detection.css` |
-| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py`, `fit_reasons.py`, `model_watch.py` |
-| Tests behind this page | `scripts/ai_detection/`: `eval_arxiv.py`, `eval_arxiv_papers.py`, `eval_type.py`, `eval_citations.py`, `run_stage6.py`, `compare_gptzero.py`, `fit_style.py` |
+| Training | `scripts/ai_detection/`: `build_train_set_v2.py`, `build_train_set_v3.py`, `build_type_set.py`, `train_classifier.py`, `fit_calibration.py`, `fit_reasons.py`, `model_watch.py` |
+| Tests behind this page | `scripts/ai_detection/`: `exam_v3.py`, `evaluate.py`, `eval_arxiv.py`, `eval_arxiv_papers.py`, `eval_type.py`, `eval_citations.py`, `run_stage6.py`, `compare_gptzero.py`, `fit_style.py` |
 | Automatic tests | `pytest` |
 
 Training and test data exist only on the development laptop (`data/`, not in git).
@@ -346,40 +358,40 @@ Ours with the section heading. "Polished" in the Truth column includes humanised
 | chatgpt/02 | introduction | written | 99 | **written** | polished |
 | chatgpt/03 | methods | written | 99 | **written** | **written** |
 | chatgpt/04 | methods | written | 99 | AI, type unclear | polished |
-| chatgpt/05 | conclusion | written | 99 | **written** | polished |
+| chatgpt/05 | conclusion | written | 96 | **written** | polished |
 | chatgpt/06 | discussion | written | 99 | **written** | **written** |
 | chatgpt/07 | results | written | 99 | **written** | **written** |
 | chatgpt/08 | discussion | written | 99 | **written** | **written** |
-| chatgpt/10 | abstract | polished | 39 | human | human |
-| chatgpt/11 | discussion | polished | 98 | **polished** | **polished** |
-| chatgpt/12 | results | polished | 81 | **polished** | **polished** |
-| chatgpt/13 | methods | polished | 30 | human | human |
+| chatgpt/10 | abstract | polished | 43 | human | human |
+| chatgpt/11 | discussion | polished | 99 | **polished** | **polished** |
+| chatgpt/12 | results | polished | 98 | **polished** | **polished** |
+| chatgpt/13 | methods | polished | 54 | **polished** | human |
 | chatgpt/14 | introduction | polished | 99 | **polished** | **polished** |
-| chatgpt/15 | methods | polished (humanised) | 56 | **polished** | human |
-| chatgpt/16 | abstract | polished (humanised) | 90 | **polished** | **polished** |
-| chatgpt/17 | discussion | polished (humanised) | 95 | **polished** | **polished** |
+| chatgpt/15 | methods | polished (humanised) | 48 | human | human |
+| chatgpt/16 | abstract | polished (humanised) | 94 | **polished** | **polished** |
+| chatgpt/17 | discussion | polished (humanised) | 99 | **polished** | **polished** |
 | chatgpt/18 | methods | polished (humanised) | 91 | **polished** | **polished** |
-| chatgpt/19 | results | polished (humanised) | 15 | human | human |
-| chatgpt/20 | results | polished (humanised) | 72 | **polished** | **polished** |
+| chatgpt/19 | results | polished (humanised) | 48 | human | human |
+| chatgpt/20 | results | polished (humanised) | 27 | human | **polished** |
 | claude/01 | introduction | written | 99 | polished | **written** |
 | claude/02 | introduction | written | 99 | **written** | **written** |
-| claude/03 | methods | written | 99 | polished | **written** |
+| claude/03 | methods | written | 98 | polished | **written** |
 | claude/04 | methods | written | 99 | **written** | **written** |
-| claude/05 | conclusion | written | 45 | human | **written** |
+| claude/05 | conclusion | written | 89 | AI, type unclear | **written** |
 | claude/06 | discussion | written | 99 | AI, type unclear | **written** |
 | claude/07 | results | written | 99 | AI, type unclear | **written** |
-| claude/08 | discussion | written | 98 | AI, type unclear | **written** |
-| claude/09 | methods | polished | 12 | human | human |
-| claude/10 | abstract | polished | 50 | **polished** | human |
-| claude/11 | discussion | polished | 59 | **polished** | human |
-| claude/12 | results | polished | 27 | human | **polished** |
+| claude/08 | discussion | written | 99 | AI, type unclear | **written** |
+| claude/09 | methods | polished | 5 | human | human |
+| claude/10 | abstract | polished | 38 | human | human |
+| claude/11 | discussion | polished | 99 | **polished** | human |
+| claude/12 | results | polished | 87 | **polished** | **polished** |
 | claude/13 | methods | polished | 14 | human | human |
-| claude/14 | introduction | polished | 99 | AI, type unclear | **polished** |
-| claude/15 | methods | polished (humanised) | 9 | human | human |
-| claude/16 | abstract | polished (humanised) | 99 | **polished** | written |
-| claude/17 | discussion | polished (humanised) | 79 | **polished** | human |
-| claude/18 | methods | polished (humanised) | 96 | **polished** | human |
-| claude/19 | results | polished (humanised) | 19 | human | **polished** |
-| claude/20 | results | polished (humanised) | 6 | human | human |
+| claude/14 | introduction | polished | 96 | AI, type unclear | **polished** |
+| claude/15 | methods | polished (humanised) | 7 | human | human |
+| claude/16 | abstract | polished (humanised) | 90 | **polished** | written |
+| claude/17 | discussion | polished (humanised) | 90 | **polished** | human |
+| claude/18 | methods | polished (humanised) | 98 | **polished** | human |
+| claude/19 | results | polished (humanised) | 21 | human | **polished** |
+| claude/20 | results | polished (humanised) | 2 | human | human |
 
 **Bold** = exact type right. ChatGPT passage 09 was not collected.

@@ -13,11 +13,11 @@
  },
  "overall_band": "low",
  "reference_count": 50,
- "baseline_version": "pmc-20261216",
+ "baseline_version": "pmc-20261224",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "ai-detector-sci-v2-modernbert",
-  "paper_rule": "paper-rule-v1"
+  "encoder": "ai-detector-sci-v3-full-modernbert",
+  "paper_rule": "paper-rule-v2"
  },
  "sections": [
   {
@@ -33,7 +33,7 @@
    "words": 152,
    "scored": true,
    "chunks": 1,
-   "score": 0.0362,
+   "score": 0.02,
    "band": "low"
   },
   {
@@ -49,7 +49,7 @@
    "words": 404,
    "scored": true,
    "chunks": 1,
-   "score": 0.0432,
+   "score": 0.0116,
    "band": "low"
   },
   {
@@ -57,7 +57,7 @@
    "words": 925,
    "scored": true,
    "chunks": 3,
-   "score": 0.0199,
+   "score": 0.0173,
    "band": "low"
   },
   {
@@ -65,7 +65,7 @@
    "words": 308,
    "scored": true,
    "chunks": 1,
-   "score": 0.0328,
+   "score": 0.0192,
    "band": "low"
   },
   {
@@ -73,7 +73,7 @@
    "words": 1133,
    "scored": true,
    "chunks": 4,
-   "score": 0.0392,
+   "score": 0.0265,
    "band": "low"
   },
   {
@@ -81,7 +81,7 @@
    "words": 91,
    "scored": true,
    "chunks": 1,
-   "score": 0.0906,
+   "score": 0.0456,
    "band": "low"
   },
   {

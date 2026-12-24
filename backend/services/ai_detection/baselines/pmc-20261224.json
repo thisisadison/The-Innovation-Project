@@ -1,0 +1,582 @@
+{
+ "version": "pmc-20261224",
+ "rows": [
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "abstract",
+   "n_docs": 681,
+   "n_chunks": 668,
+   "thresholds": {
+    "moderate": 0.93025,
+    "elevated": 0.98805,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 684,
+     "moderate": 0.01023391812865497,
+     "elevated": 0.0014619883040935672
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3624,
+      "sd": 0.1092
+     },
+     "marker_rate": {
+      "mean": 0.8356,
+      "sd": 1.5297
+     },
+     "mattr": {
+      "mean": 0.7878,
+      "sd": 0.0482
+     },
+     "mtld": {
+      "mean": 83.4578,
+      "sd": 28.2165
+     },
+     "sent_len_mean": {
+      "mean": 23.5425,
+      "sd": 4.9457
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "all",
+   "n_docs": 681,
+   "n_chunks": 3566,
+   "thresholds": {
+    "moderate": 0.8537,
+    "elevated": 0.9802,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": null
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3986,
+      "sd": 0.1435
+     },
+     "marker_rate": {
+      "mean": 0.6104,
+      "sd": 1.2882
+     },
+     "mattr": {
+      "mean": 0.7812,
+      "sd": 0.0522
+     },
+     "mtld": {
+      "mean": 77.3022,
+      "sd": 27.0398
+     },
+     "sent_len_mean": {
+      "mean": 25.1045,
+      "sd": 6.2882
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "conclusion",
+   "n_docs": 681,
+   "n_chunks": 352,
+   "thresholds": {
+    "moderate": 0.88765,
+    "elevated": 0.98605,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 339,
+     "moderate": 0.014749262536873156,
+     "elevated": 0.0029498525073746312
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3139,
+      "sd": 0.1229
+     },
+     "marker_rate": {
+      "mean": 1.1264,
+      "sd": 2.1559
+     },
+     "mattr": {
+      "mean": 0.7879,
+      "sd": 0.0523
+     },
+     "mtld": {
+      "mean": 80.3482,
+      "sd": 26.3864
+     },
+     "sent_len_mean": {
+      "mean": 25.1707,
+      "sd": 5.7307
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "discussion",
+   "n_docs": 681,
+   "n_chunks": 567,
+   "thresholds": {
+    "moderate": 0.42805,
+    "elevated": 0.7364,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 609,
+     "moderate": 0.006568144499178982,
+     "elevated": 0.0
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3767,
+      "sd": 0.1233
+     },
+     "marker_rate": {
+      "mean": 0.7121,
+      "sd": 1.1543
+     },
+     "mattr": {
+      "mean": 0.7942,
+      "sd": 0.0404
+     },
+     "mtld": {
+      "mean": 81.7227,
+      "sd": 24.7554
+     },
+     "sent_len_mean": {
+      "mean": 26.6955,
+      "sd": 5.9937
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "introduction",
+   "n_docs": 681,
+   "n_chunks": 681,
+   "thresholds": {
+    "moderate": 0.54465,
+    "elevated": 0.68915,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 696,
+     "moderate": 0.007183908045977011,
+     "elevated": 0.005747126436781609
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.3726,
+      "sd": 0.1329
+     },
+     "marker_rate": {
+      "mean": 0.7535,
+      "sd": 1.2631
+     },
+     "mattr": {
+      "mean": 0.8033,
+      "sd": 0.0383
+     },
+     "mtld": {
+      "mean": 87.9908,
+      "sd": 24.6571
+     },
+     "sent_len_mean": {
+      "mean": 27.1689,
+      "sd": 7.5387
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "methods",
+   "n_docs": 681,
+   "n_chunks": 630,
+   "thresholds": {
+    "moderate": 0.37505,
+    "elevated": 0.8113,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 645,
+     "moderate": 0.012403100775193798,
+     "elevated": 0.0
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.4825,
+      "sd": 0.1458
+     },
+     "marker_rate": {
+      "mean": 0.1068,
+      "sd": 0.3558
+     },
+     "mattr": {
+      "mean": 0.7774,
+      "sd": 0.0469
+     },
+     "mtld": {
+      "mean": 74.2142,
+      "sd": 26.0979
+     },
+     "sent_len_mean": {
+      "mean": 23.4987,
+      "sd": 5.6718
+     }
+    }
+   }
+  },
+  {
+   "version": "pmc-20261224",
+   "discipline": "all",
+   "section_type": "results",
+   "n_docs": 681,
+   "n_chunks": 662,
+   "thresholds": {
+    "moderate": 0.44285,
+    "elevated": 0.85495,
+    "level": "paper",
+    "target_paper_fpr": {
+     "moderate": 0.05,
+     "elevated": 0.01
+    },
+    "section_quantile": {
+     "moderate": 0.012345679012332769,
+     "elevated": 0.002994011976043112
+    },
+    "test_paper_fpr": {
+     "moderate": {
+      "fp": 32,
+      "n": 696,
+      "fpr": 0.04597701149425287,
+      "cp_upper": 0.06126638241533805
+     },
+     "elevated": {
+      "fp": 8,
+      "n": 696,
+      "fpr": 0.011494252873563218,
+      "cp_upper": 0.020643617082590493
+     }
+    },
+    "test_section_fpr": {
+     "n": 684,
+     "moderate": 0.011695906432748537,
+     "elevated": 0.0029239766081871343
+    }
+   },
+   "stats": {
+    "fusion": {
+     "features": [
+      "encoder.p_ai"
+     ],
+     "means": [
+      -2.958194101680091
+     ],
+     "sds": [
+      4.795942903524647
+     ],
+     "coef": [
+      3.1780890354524063
+     ],
+     "intercept": -2.121009011866647,
+     "detectors": {
+      "encoder": "ai-detector-sci-v3-full-modernbert",
+      "input": "input-v2"
+     },
+     "version": "pmc-20261224"
+    },
+    "stylometry": {
+     "sent_len_cv": {
+      "mean": 0.4436,
+      "sd": 0.1564
+     },
+     "marker_rate": {
+      "mean": 0.3656,
+      "sd": 0.8662
+     },
+     "mattr": {
+      "mean": 0.7411,
+      "sd": 0.0596
+     },
+     "mtld": {
+      "mean": 57.8605,
+      "sd": 20.0642
+     },
+     "sent_len_mean": {
+      "mean": 24.7894,
+      "sd": 6.3446
+     }
+    }
+   }
+  }
+ ]
+}

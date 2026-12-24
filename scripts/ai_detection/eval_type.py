@@ -25,10 +25,11 @@ from eval_arxiv import AI, SET  # noqa: E402
 
 from backend.services.ai_detection.detectors.ai_type import TYPE_LIMITS  # noqa: E402
 from backend.services.ai_detection.pipeline import packaged_baseline  # noqa: E402
-from backend.services.ai_detection.settings import OWN_TYPE_MODEL, load_settings  # noqa: E402
+from backend.services.ai_detection.settings import OWN_ENCODER, OWN_TYPE_MODEL, load_settings  # noqa: E402
 from backend.services.ai_detection.textutils import normalize_whitespace, scoring_view  # noqa: E402
 
-OUT = AI / "eval" / "type_v1"
+SYSTEM = OWN_ENCODER.removeprefix("ai-detector-").removesuffix("-modernbert")  # the live detector's name in run_eval.py
+OUT = AI / "eval" / "type_v1" / SYSTEM
 # Validation precision asked of each label. First 0.85, which left no unsure zone. Raised after the first test run: text
 # written outright by the newest models (Claude Opus 5.5, Gemini 3.1 Pro) was called "polished" 26% of the time, now 6%.
 TARGET = 0.97
@@ -51,10 +52,10 @@ def flagged(rows: list[dict]) -> list[dict]:
 
 
 def test_rows() -> list[dict]:
-    arxiv = [{**r, "truth": r["kind"], "set": r["source"]} for r in fc.load(SET, fc.EVAL_DIR / SET.stem, "sci-v2")
+    arxiv = [{**r, "truth": r["kind"], "set": r["source"]} for r in fc.load(SET, fc.EVAL_DIR / SET.stem, SYSTEM)
              if r["kind"] in ("written", "polished")]
     gen = [{**r, "truth": GEN_KIND[r["mode"]], "set": "gen"}
-           for r in fc.load(AI / "devsets" / "eval_v3.jsonl", fc.EVAL_DIR / "eval_v3", "sci-v2")
+           for r in fc.load(AI / "devsets" / "eval_v3.jsonl", fc.EVAL_DIR / "eval_v3", SYSTEM)
            if r["source"] == "gen" and r["mode"] in GEN_KIND]
     return flagged(arxiv + gen)
 
@@ -62,8 +63,8 @@ def test_rows() -> list[dict]:
 def frontier_rows() -> list[dict]:
     folder = AI / "devsets" / "frontier"
     tasks = {p["n"]: p for p in read(folder / "prompts.jsonl")}
-    bands = json.loads((AI / "eval" / "frontier" / "new_model_scores.json").read_text(encoding="utf-8"))
-    band = {(r["source"], str(r["n"]).zfill(2)): r["band"] for r in bands}
+    bands = json.loads((AI / "eval" / "frontier" / "compare_gptzero.json").read_text(encoding="utf-8"))  # compare_gptzero.py
+    band = {(r["app"], r["key"].split("/")[1]): r["band"] for r in bands}
     rows = []
     for path in sorted(folder.glob("*/*.txt")):
         n = path.stem[:2]

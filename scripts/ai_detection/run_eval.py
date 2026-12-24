@@ -39,6 +39,7 @@ SYSTEMS: dict[str, tuple[str, dict]] = {
     "fakespot": ("encoder", {"encoder_model": "fakespot-ai/roberta-base-ai-text-detection-v1", "encoder_ai_label": ""}),
     "sci-v1": ("encoder", {"encoder_model": "ai-detector-sci-v1-modernbert", "encoder_ai_label": ""}),
     "sci-v2": ("encoder", {"encoder_model": "ai-detector-sci-v2-modernbert", "encoder_ai_label": ""}),
+    "sci-l1": ("encoder", {"encoder_model": "ai-detector-sci-v3-full-modernbert", "encoder_ai_label": ""}),  # its name in training
     "e5-lora": ("encoder", {"encoder_model": "MayZhou/e5-small-lora-ai-generated-detector",
                             "encoder_ai_label": "LABEL_1"}),
     "openai-roberta": ("encoder", {"encoder_model": "openai-community/roberta-base-openai-detector",

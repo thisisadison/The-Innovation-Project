@@ -1,0 +1,343 @@
+{
+ "encoder": "ai-detector-sci-v3-full-modernbert",
+ "weights": {
+  "ing_clause": 1.3116,
+  "triads": 0.5086,
+  "em_dash": 0.5651,
+  "long_words": 0.9823,
+  "varied_words": 0.6991,
+  "even_sentences": 1.3049
+ },
+ "usual": {
+  "abstract": {
+   "ing_clause": {
+    "mean": 2.2727,
+    "sd": 3.6132,
+    "edge": 7.0423
+   },
+   "triads": {
+    "mean": 1.6701,
+    "sd": 3.2916,
+    "edge": 5.8824
+   },
+   "em_dash": {
+    "mean": 0.1887,
+    "sd": 1.3389,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.8177,
+    "sd": 0.4108,
+    "edge": 6.3259
+   },
+   "varied_words": {
+    "mean": 0.7922,
+    "sd": 0.0495,
+    "edge": 0.85
+   },
+   "even_sentences": {
+    "mean": 0.3431,
+    "sd": 0.1374,
+    "edge": 0.1816
+   }
+  },
+  "body": {
+   "ing_clause": {
+    "mean": 1.48,
+    "sd": 3.6001,
+    "edge": 6.3694
+   },
+   "triads": {
+    "mean": 1.1409,
+    "sd": 2.6192,
+    "edge": 4.2373
+   },
+   "em_dash": {
+    "mean": 0.3535,
+    "sd": 2.1223,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.4186,
+    "sd": 0.4398,
+    "edge": 5.9681
+   },
+   "varied_words": {
+    "mean": 0.7642,
+    "sd": 0.0683,
+    "edge": 0.8441
+   },
+   "even_sentences": {
+    "mean": 0.4248,
+    "sd": 0.201,
+    "edge": 0.2047
+   }
+  },
+  "conclusion": {
+   "ing_clause": {
+    "mean": 2.5516,
+    "sd": 4.7453,
+    "edge": 9.009
+   },
+   "triads": {
+    "mean": 1.4539,
+    "sd": 3.5608,
+    "edge": 6.2893
+   },
+   "em_dash": {
+    "mean": 0.2633,
+    "sd": 2.1191,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.6568,
+    "sd": 0.3856,
+    "edge": 6.1481
+   },
+   "varied_words": {
+    "mean": 0.7922,
+    "sd": 0.0504,
+    "edge": 0.8506
+   },
+   "even_sentences": {
+    "mean": 0.3188,
+    "sd": 0.14,
+    "edge": 0.1483
+   }
+  },
+  "discussion": {
+   "ing_clause": {
+    "mean": 2.5948,
+    "sd": 3.5535,
+    "edge": 7.4627
+   },
+   "triads": {
+    "mean": 1.1262,
+    "sd": 2.4605,
+    "edge": 4.0486
+   },
+   "em_dash": {
+    "mean": 0.2767,
+    "sd": 1.4844,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.5284,
+    "sd": 0.3638,
+    "edge": 5.9866
+   },
+   "varied_words": {
+    "mean": 0.7956,
+    "sd": 0.0397,
+    "edge": 0.8428
+   },
+   "even_sentences": {
+    "mean": 0.3686,
+    "sd": 0.1196,
+    "edge": 0.2398
+   }
+  },
+  "introduction": {
+   "ing_clause": {
+    "mean": 2.5115,
+    "sd": 3.5096,
+    "edge": 7.4906
+   },
+   "triads": {
+    "mean": 2.0608,
+    "sd": 3.4795,
+    "edge": 6.8027
+   },
+   "em_dash": {
+    "mean": 0.3106,
+    "sd": 1.6949,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.6845,
+    "sd": 0.3628,
+    "edge": 6.141
+   },
+   "varied_words": {
+    "mean": 0.8009,
+    "sd": 0.0402,
+    "edge": 0.8483
+   },
+   "even_sentences": {
+    "mean": 0.3687,
+    "sd": 0.1366,
+    "edge": 0.2302
+   }
+  },
+  "methods": {
+   "ing_clause": {
+    "mean": 1.1263,
+    "sd": 2.4834,
+    "edge": 3.5088
+   },
+   "triads": {
+    "mean": 0.9394,
+    "sd": 2.271,
+    "edge": 3.3557
+   },
+   "em_dash": {
+    "mean": 0.3324,
+    "sd": 1.9366,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.2926,
+    "sd": 0.4036,
+    "edge": 5.7662
+   },
+   "varied_words": {
+    "mean": 0.773,
+    "sd": 0.0496,
+    "edge": 0.8263
+   },
+   "even_sentences": {
+    "mean": 0.4795,
+    "sd": 0.1557,
+    "edge": 0.3171
+   }
+  },
+  "results": {
+   "ing_clause": {
+    "mean": 1.8046,
+    "sd": 3.0289,
+    "edge": 5.8824
+   },
+   "triads": {
+    "mean": 0.7989,
+    "sd": 2.1554,
+    "edge": 3.2154
+   },
+   "em_dash": {
+    "mean": 0.4699,
+    "sd": 2.7517,
+    "edge": 0.0
+   },
+   "long_words": {
+    "mean": 5.2451,
+    "sd": 0.4212,
+    "edge": 5.7668
+   },
+   "varied_words": {
+    "mean": 0.749,
+    "sd": 0.0549,
+    "edge": 0.8123
+   },
+   "even_sentences": {
+    "mean": 0.4461,
+    "sd": 0.1616,
+    "edge": 0.2769
+   }
+  }
+ },
+ "test": {
+  "r2": 0.273,
+  "ai_covered": 0.696,
+  "ai_covered_older": 0.691,
+  "ai_covered_newer": 0.709,
+  "ai_covered_claude": 0.666,
+  "human_covered": 0.437,
+  "translated_covered": 0.426,
+  "human_not_flagged_would_have": 0.232
+ },
+ "reaction": {
+  "ai_words": {
+   "n": 975,
+   "fall": 0.06,
+   "ci": [
+    -0.015,
+    0.139
+   ],
+   "kept": false
+  },
+  "linking": {
+   "n": 479,
+   "fall": 0.12,
+   "ci": [
+    -0.01,
+    0.256
+   ],
+   "kept": false
+  },
+  "ing_clause": {
+   "n": 1242,
+   "fall": 0.144,
+   "ci": [
+    0.068,
+    0.223
+   ],
+   "kept": true
+  },
+  "triads": {
+   "n": 559,
+   "fall": 0.164,
+   "ci": [
+    0.055,
+    0.277
+   ],
+   "kept": true
+  },
+  "this_noun": {
+   "n": 573,
+   "fall": 0.07,
+   "ci": [
+    -0.054,
+    0.195
+   ],
+   "kept": false
+  },
+  "em_dash": {
+   "n": 211,
+   "fall": 0.169,
+   "ci": [
+    0.034,
+    0.307
+   ],
+   "kept": true
+  },
+  "long_words": {
+   "n": 1082,
+   "fall": 0.124,
+   "ci": [
+    0.056,
+    0.199
+   ],
+   "kept": true
+  },
+  "varied_words": {
+   "n": 1132,
+   "fall": 0.17,
+   "ci": [
+    0.086,
+    0.251
+   ],
+   "kept": true
+  },
+  "even_sentences": {
+   "n": 760,
+   "fall": 0.111,
+   "ci": [
+    0.021,
+    0.194
+   ],
+   "kept": true
+  },
+  "few_passives": {
+   "n": 164,
+   "fall": -0.086,
+   "ci": [
+    -0.271,
+    0.101
+   ],
+   "kept": false
+  },
+  "few_brackets": {
+   "n": 50,
+   "kept": false
+  }
+ }
+}

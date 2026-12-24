@@ -33,11 +33,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection import reasons as rs  # noqa: E402
 from backend.services.ai_detection.pipeline import packaged_baseline  # noqa: E402
-from backend.services.ai_detection.settings import OWN_ENCODER, load_settings  # noqa: E402
+from backend.services.ai_detection.settings import DEFAULT_MAX_TOKENS, ENCODER_MAX_TOKENS, OWN_ENCODER, load_settings  # noqa: E402
 from backend.services.ai_detection.textutils import normalize_whitespace, scoring_view, sentences, word_count  # noqa: E402
 
 AI = PROJECT_ROOT / "data" / "ai_detection"
-OUT = AI / "eval" / "reasons"
+OUT = AI / "eval" / "reasons" / OWN_ENCODER
 MIN_PASSAGES = 100  # passages needed for a section's usual values, and for a reaction test
 MIN_PATTERNS, MIN_COVERED = 4, 0.5
 # Models newer than the ones the open-model sets were made with (as in model_watch.py and fit_style.py)
@@ -71,7 +71,7 @@ class Detector:
             for i in range(0, len(order), 16):
                 idx = order[i: i + 16]
                 enc = self.r._tok([texts[j] for j in idx], return_tensors="pt", padding=True, truncation=True,
-                                  max_length=512).to("cuda")
+                                  max_length=ENCODER_MAX_TOKENS.get(OWN_ENCODER, DEFAULT_MAX_TOKENS)).to("cuda")
                 lg = self.r._model(**enc).logits.float()
                 for j, v in zip(idx, (lg[:, ai] - lg[:, 1 - ai]).tolist()):
                     out[j] = v
@@ -84,7 +84,7 @@ def view(text: str) -> str:
 
 def passages(name: str) -> list[dict]:
     if name == "val":
-        rows = read(AI / "train" / "v2" / "val.jsonl")
+        rows = read(AI / "train" / "v2" / "val.jsonl")  # not in v3's training data either
     else:
         rows = [r for f in ("eval_v3", "arxiv_v1") for r in read(AI / "devsets" / f"{f}.jsonl") if r["split"] == "test"]
     return [{"id": r["id"], "label": r["label"], "source": r["source"], "generator": r["generator"],

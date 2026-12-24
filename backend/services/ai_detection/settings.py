@@ -13,13 +13,16 @@ from pathlib import Path
 
 from backend.config import PROJECT_ROOT  # importing this also loads `.env`
 
-# Our own classifier: ModernBERT-base fine-tuned on scientific manuscripts (scripts/ai_detection/train_classifier.py).
-# Its ~0.6 GB folder, models/<this name>/, is not in git and not on the Hugging Face hub: copy it to each machine.
+# Our own classifier: ModernBERT-large fine-tuned on scientific manuscripts (scripts/ai_detection/train_classifier.py). It
+# replaced v2 on 24 December 2026 after passing the final test in docs/ai-detection/EVALUATION.md.
+# Its ~1.6 GB folder, models/<this name>/, is not in git and not on the Hugging Face hub: copy it to each machine.
 # NON-COMMERCIAL USE ONLY: part of its training data (SnapJudge) is CC BY-NC-SA 4.0. v1 (ai-detector-sci-v1-modernbert with
 # baseline pmc-20261215) does not use that data.
-# To go back to the previous public encoder, set AI_ENCODER_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1 and
-# activate the baseline fitted for it (pmc-20261211).
-OWN_ENCODER = "ai-detector-sci-v2-modernbert"
+# To go back to v2, set AI_ENCODER_MODEL=ai-detector-sci-v2-modernbert: its own cut-offs, rule and token limit then apply.
+OWN_ENCODER = "ai-detector-sci-v3-full-modernbert"
+# Tokens a classifier reads of each passage. The cut-offs only hold for the limit they were set with.
+DEFAULT_MAX_TOKENS = 512
+ENCODER_MAX_TOKENS = {OWN_ENCODER: 768}
 # Second model: says whether a passage the detectors flagged was written by AI or is human text polished by AI. Same base,
 # same licence limits, same hand-copied folder. AI_TYPE_MODEL=off switches it off; without it passages read "likely AI".
 OWN_TYPE_MODEL = "ai-type-sci-v1-modernbert"
@@ -56,6 +59,18 @@ PROFILES: dict[str, dict[str, str]] = {
         "AI_BINOCULARS_BATCH_SIZE": "1",
         "AI_DTYPE": "float32",
         "AI_BATCH_SIZE": "4",
+    },
+    # PC with an NVIDIA card (needs a CUDA build of PyTorch): the same detectors as "laptop", so the same results, faster.
+    "pc-gpu": {
+        "AI_DEVICE": "cuda",
+        "AI_DETECTORS": "stylometry,encoder",
+        "AI_ENCODER_MODEL": OWN_ENCODER,
+        "AI_ENCODER_INT8": "0",
+        "AI_BINOCULARS_OBSERVER": "Qwen/Qwen2.5-0.5B",
+        "AI_BINOCULARS_PERFORMER": "Qwen/Qwen2.5-0.5B-Instruct",
+        "AI_BINOCULARS_BATCH_SIZE": "1",
+        "AI_DTYPE": "float32",
+        "AI_BATCH_SIZE": "16",
     },
     "cloud-gpu": {
         "AI_DEVICE": "cuda",
@@ -118,7 +133,7 @@ class AIDetectionSettings:
     binoculars_center: float = 0.97
     binoculars_scale: float = 0.04
     dtype: str = "float32"
-    max_tokens: int = 512
+    max_tokens: int = 0  # AI_MAX_TOKENS; 0 = each model's own limit (ENCODER_MAX_TOKENS, else 512)
     remote_api_key: str = ""
     remote_timeout: float = 120.0
 
@@ -155,6 +170,11 @@ class AIDetectionSettings:
 
     detector_weights: dict[str, float] = field(default_factory=dict)
 
+    @property
+    def encoder_max_tokens(self) -> int:
+        name = self.encoder_model.replace("\\", "/").rstrip("/").split("/")[-1]
+        return self.max_tokens or ENCODER_MAX_TOKENS.get(name, DEFAULT_MAX_TOKENS)
+
 
 def load_settings() -> AIDetectionSettings:
     profile = (os.getenv("AI_PROFILE") or DEFAULT_PROFILE).strip().lower()
@@ -190,7 +210,7 @@ def load_settings() -> AIDetectionSettings:
         binoculars_center=float(_get("AI_BINOCULARS_CENTER", preset, "0.97")),
         binoculars_scale=float(_get("AI_BINOCULARS_SCALE", preset, "0.04")),
         dtype=_get("AI_DTYPE", preset, "float32"),
-        max_tokens=int(_get("AI_MAX_TOKENS", preset, "512")),
+        max_tokens=int(_get("AI_MAX_TOKENS", preset, "0")),
         remote_api_key=_get("AI_INFERENCE_API_KEY", preset),
         remote_timeout=float(_get("AI_REMOTE_TIMEOUT", preset, "120")),
         grobid_url=_get("GROBID_URL", preset),

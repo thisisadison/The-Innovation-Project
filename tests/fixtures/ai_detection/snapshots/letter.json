@@ -13,11 +13,11 @@
  },
  "overall_band": "low",
  "reference_count": 11,
- "baseline_version": "pmc-20261216",
+ "baseline_version": "pmc-20261224",
  "detector_versions": {
   "stylometry": "stylometry-v1",
-  "encoder": "ai-detector-sci-v2-modernbert",
-  "paper_rule": "paper-rule-v1"
+  "encoder": "ai-detector-sci-v3-full-modernbert",
+  "paper_rule": "paper-rule-v2"
  },
  "sections": [
   {
@@ -41,7 +41,7 @@
    "words": 597,
    "scored": true,
    "chunks": 2,
-   "score": 0.0267,
+   "score": 0.0209,
    "band": "low"
   },
   {

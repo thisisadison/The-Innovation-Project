@@ -7,10 +7,11 @@ import random
 from pathlib import Path
 
 from backend.db.database import init_db
-from backend.services.ai_detection.pipeline import Baseline, analyze_document, load_baseline
+from backend.services.ai_detection.pipeline import Baseline, analyze_document, load_baseline, packaged_baseline
 from backend.services.ai_detection.repository import get_active_baseline, save_baseline
 from backend.services.ai_detection.scoring import fusion
-from backend.services.ai_detection.settings import load_settings
+from backend.services.ai_detection.scoring.aggregate import PAPER_RULES
+from backend.services.ai_detection.settings import OWN_ENCODER, load_settings
 from backend.services.ai_detection.textutils import SCORING_INPUT_VERSION
 
 FIX = Path(__file__).parent / "fixtures" / "ai_detection"
@@ -64,6 +65,15 @@ def test_baseline_save_and_activate(tmp_path: Path) -> None:
     assert b.version == "v2" and b.fusion is not None
     t = b.thresholds(None, "methods", load_settings())
     assert t.calibrated and t.moderate == 0.35
+
+
+def test_every_own_detector_gets_its_own_packaged_cut_offs() -> None:
+    assert packaged_baseline().version == packaged_baseline(OWN_ENCODER).version == "pmc-20261224"
+    assert packaged_baseline("ai-detector-sci-v2-modernbert").version == "pmc-20261216"
+    assert packaged_baseline("some-other-model").version == "pmc-20261224"  # does not fit, and the analysis says so
+    assert set(PAPER_RULES) == {OWN_ENCODER, "ai-detector-sci-v2-modernbert"}
+    for row in packaged_baseline().rows:
+        assert row["stats"]["stylometry"] and 0 < row["thresholds"]["moderate"] < row["thresholds"]["elevated"] < 1
 
 
 def test_pipeline_uses_matching_fusion_and_falls_back_otherwise(tmp_path: Path) -> None:

@@ -388,27 +388,31 @@ def _unchecked(
 PACKAGED_BASELINES = Path(__file__).parent / "baselines"
 
 
-def packaged_baseline() -> Baseline:
-    """The newest baseline JSON shipped in the repo (written by scripts/ai_detection/fit_calibration.py)."""
-    files = sorted(PACKAGED_BASELINES.glob("*.json"))
-    if not files:
-        return Baseline()
-    data = json.loads(files[-1].read_text(encoding="utf-8"))
-    return Baseline(version=data["version"], rows=data["rows"])
+def packaged_baseline(encoder: str | None = None) -> Baseline:
+    """The newest baseline JSON shipped in the repo (written by scripts/ai_detection/fit_calibration.py) that was fitted for
+    ``encoder``, else the newest of all: its thresholds are then not used, and the analysis says why."""
+    newest = None
+    for path in sorted(PACKAGED_BASELINES.glob("*.json"), reverse=True):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        base = Baseline(version=data["version"], rows=data["rows"])
+        newest = newest or base
+        if not encoder or (base.fusion and base.fusion.detectors.get("encoder") == encoder):
+            return base
+    return newest or Baseline()
 
 
-def load_baseline(db_path: Path | str = DEFAULT_DB_PATH) -> Baseline:
+def load_baseline(db_path: Path | str = DEFAULT_DB_PATH, encoder: str | None = None) -> Baseline:
     """The active baseline in the database, else the newest packaged one, else none (provisional thresholds)."""
     rows = repo.get_active_baseline(db_path)
     if rows:
         return Baseline(version=rows[0]["version"], rows=rows)
-    return packaged_baseline()
+    return packaged_baseline(encoder)
 
 
 def engine_state(settings: AIDetectionSettings, db_path: Path | str = DEFAULT_DB_PATH) -> dict[str, Any]:
     """What an analysis started now would use: detector versions, and the baseline if it fits those detectors."""
     versions = {d.name: d.version for d in get_detectors(settings) if d.availability()[0]}
-    baseline = load_baseline(db_path)
+    baseline = load_baseline(db_path, versions.get("encoder"))
     fits = baseline.fusion is None or baseline.fusion.compatible(versions | {"input": SCORING_INPUT_VERSION})[0]
     classifier = get_type_classifier(settings)
     if isinstance(classifier, AiTypeClassifier):
@@ -443,6 +447,7 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
         return
     repo.set_status(analysis_id, repo.STATUS_RUNNING, db_path=db_path)
     try:
+        settings = settings or get_ai_settings()
         if not row["file_path"] or not Path(row["file_path"]).is_file():
             raise UnreadableFile("The stored file is no longer available: upload the manuscript again.")
         output = analyze_document(
@@ -450,7 +455,7 @@ def run_analysis(analysis_id: int, db_path: Path | str = DEFAULT_DB_PATH, settin
             row["source_type"],
             settings=settings,
             discipline=row.get("discipline"),
-            baseline=load_baseline(db_path),
+            baseline=load_baseline(db_path, settings.encoder_model),
             db_path=db_path,
             defer_references=True,
         )

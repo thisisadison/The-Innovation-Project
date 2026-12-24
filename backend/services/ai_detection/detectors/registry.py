@@ -8,7 +8,7 @@ import threading
 from backend.services.ai_detection.detectors.base import Detector, UnavailableDetector
 from backend.services.ai_detection.detectors.stylometry import StylometryDetector
 from backend.services.ai_detection.runners.base import ModelRunner
-from backend.services.ai_detection.settings import AIDetectionSettings
+from backend.services.ai_detection.settings import DEFAULT_MAX_TOKENS, AIDetectionSettings
 
 _lock = threading.Lock()
 _cache: dict[tuple, list[Detector]] = {}
@@ -45,14 +45,15 @@ def build_runner(kind: str, settings: AIDetectionSettings) -> ModelRunner | str:
             return reason
         return LocalEncoderRunner(
             settings.encoder_model, device=settings.device, threads=settings.torch_threads,
-            batch_size=settings.batch_size, max_tokens=settings.max_tokens, int8=settings.encoder_int8,
+            batch_size=settings.batch_size, max_tokens=settings.encoder_max_tokens, int8=settings.encoder_int8,
             ai_label=settings.encoder_ai_label,
         )
     if not (settings.binoculars_observer and settings.binoculars_performer):
         return "no model pair configured (AI_BINOCULARS_OBSERVER / AI_BINOCULARS_PERFORMER)"
     return LocalBinocularsRunner(
         settings.binoculars_observer, settings.binoculars_performer, device=settings.device,
-        threads=settings.torch_threads, batch_size=settings.binoculars_batch_size, max_tokens=settings.max_tokens,
+        threads=settings.torch_threads, batch_size=settings.binoculars_batch_size,
+        max_tokens=settings.max_tokens or DEFAULT_MAX_TOKENS,
         dtype=settings.dtype,
     )
 
@@ -77,7 +78,7 @@ def _key(settings: AIDetectionSettings) -> tuple:
         settings.profile, settings.detectors, settings.device, settings.dtype, settings.encoder_model,
         settings.encoder_backend, settings.encoder_url, settings.encoder_int8, settings.binoculars_observer,
         settings.binoculars_performer, settings.binoculars_backend, settings.binoculars_url,
-        settings.binoculars_center, settings.binoculars_scale,
+        settings.binoculars_center, settings.binoculars_scale, settings.max_tokens,
     )
 
 

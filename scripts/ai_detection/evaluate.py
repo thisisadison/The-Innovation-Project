@@ -33,17 +33,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend.config import PROJECT_ROOT  # noqa: E402
 from backend.services.ai_detection.scoring.aggregate import PAPER_RULES, PaperRule, Thresholds, paper_band  # noqa: E402
 from backend.services.ai_detection.scoring.fusion import FusionModel  # noqa: E402
-from backend.services.ai_detection.settings import load_settings  # noqa: E402
+from backend.services.ai_detection.settings import DEFAULT_MAX_TOKENS, ENCODER_MAX_TOKENS, OWN_ENCODER, load_settings  # noqa: E402
 from backend.services.ai_detection.textutils import normalize_whitespace, scoring_view, sentences, word_count  # noqa: E402
 
 AI = PROJECT_ROOT / "data" / "ai_detection"
 OUT = AI / "eval" / os.getenv("AI_EVAL_OUT", "full")
 # The live detector, or a candidate: AI_EVAL_DETECTOR=<folder in models/> AI_EVAL_BASELINE=<its cut-offs, a .json file>
-DETECTOR = os.getenv("AI_EVAL_DETECTOR", "ai-detector-sci-v2-modernbert")
+DETECTOR = os.getenv("AI_EVAL_DETECTOR", OWN_ENCODER)
 SYSTEM = DETECTOR.removeprefix("ai-detector-").removesuffix("-modernbert")  # its name in run_eval.py
 BASELINE = Path(os.getenv("AI_EVAL_BASELINE") or
-                PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / "pmc-20261216.json")
+                PROJECT_ROOT / "backend" / "services" / "ai_detection" / "baselines" / "pmc-20261224.json")
+TOKENS = ENCODER_MAX_TOKENS.get(DETECTOR, DEFAULT_MAX_TOKENS)
 RULE = PAPER_RULES.get(DETECTOR) or next(iter(PAPER_RULES.values()))  # a candidate starts from the rule in use
+TRAIN = AI / "train" / ("v2" if SYSTEM == "sci-v2" else "v3_general")
 LIVE_RULE = RULE if load_settings().paper_rule else None
 LEVELS = ("moderate", "elevated")
 ARXIV_SETS = ("slop", "snapjudge", "hape", "llmtrace")
@@ -185,10 +187,13 @@ def paper_view(chunks: list[dict]) -> dict[str, list[dict]]:
 
 def arxiv_papers() -> dict[str, list[dict]]:
     """The passages of the 199 human arXiv papers that could be scored, from their PDFs (eval_arxiv_papers.py)."""
-    papers = {p["id"]: [{"sec": i, "type": s["type"], "w": c[0], "s": c[1]} for i, s in enumerate(p["sections"])
-                        for c in s["chunks"] if c[1] is not None]
-              for p in json.loads((AI / "arxiv_papers" / f"chunks_{SYSTEM.removeprefix('sci-')}.json").read_text(encoding="utf-8"))}
-    return {p: c for p, c in papers.items() if c}
+    got = {x["id"]: x for x in read(AI / "eval" / "arxiv_papers" / f"{SYSTEM}.jsonl")}
+    papers: dict[str, list[dict]] = defaultdict(list)
+    for r in read(AI / "arxiv_papers" / "passages.jsonl"):
+        if got[r["id"]]["score"] is not None:
+            papers[r["paper"]].append({"sec": r["section_key"], "type": r["section_type"], "w": r["words"],
+                                       "s": fused(got[r["id"]]["features"]["p_ai"])})
+    return dict(papers)
 
 
 def judge(chunks: list[dict], rule: PaperRule | None = LIVE_RULE) -> dict:
@@ -456,7 +461,7 @@ def type_check() -> dict:
     """The type test set holds only passages the detector flags. Rates are given per true type, so they do not depend on
     how many of each the set happens to hold; the last lines show how far a label can be trusted for other mixes."""
     lo, hi = 0.066, 0.568  # TYPE_LIMITS of ai-type-sci-v1-modernbert
-    rows = read(AI / "eval" / "type_v1" / "test.jsonl")
+    rows = read(AI / "eval" / "type_v1" / SYSTEM / "test.jsonl")
     says = lambda p: "polished" if p <= lo else "written" if p >= hi else "unclear"  # noqa: E731
     out: dict = {"n": len(rows)}
     rate = {}
@@ -486,7 +491,7 @@ def leak() -> None:
     train_runs: set[int] = set()
     train_ids, train_text = set(), set()
     for name in ("train", "val"):
-        for r in read(AI / "train" / "v2" / f"{name}.jsonl"):
+        for r in read(TRAIN / f"{name}.jsonl"):
             train_ids.add(pid(r["group"]))
             train_text.add(hash(" ".join(norm(r["text"]))))
             train_runs |= runs(r["text"])
@@ -592,7 +597,7 @@ def robust(per_side: int) -> None:
     }
     jobs = [(name, r, scoring_view(normalize_whitespace(f(r)))) for name, f in conditions.items() for r in rows]
     jobs.sort(key=lambda j: len(j[2]))
-    run, t0 = LocalEncoderRunner(DETECTOR, device="cuda", batch_size=32), time.time()
+    run, t0 = LocalEncoderRunner(DETECTOR, device="cuda", batch_size=32, max_tokens=TOKENS), time.time()
     with torch.autocast("cuda", dtype=torch.float16):  # about twice as fast; checked against the stored scores below
         got = run.run([j[2] for j in jobs])
     secs = time.time() - t0
@@ -628,7 +633,7 @@ def repeat() -> None:
     pool = scored("arxiv_v1") + scored("eval_v3")
     # mostly passages the model is unsure about: near 0 and 1 any difference would be rounded away
     rows = rng.sample([r for r in pool if 0.02 < r["raw"] < 0.98], 45) + rng.sample(pool, 15)
-    run = LocalEncoderRunner(DETECTOR, device="cpu", threads=6)
+    run = LocalEncoderRunner(DETECTOR, device="cpu", threads=6, max_tokens=TOKENS)
     got = run.run([scoring_view(normalize_whitespace(r["text"])) for r in rows])
     diff = np.array([abs(g["p_ai"] - r["raw"]) for g, r in zip(got, rows)])
     flips = sum((fused(g["p_ai"]) >= cut(r["section_type"])) != r["flag"] for g, r in zip(got, rows))
@@ -636,10 +641,10 @@ def repeat() -> None:
     print("== CPU now, against the scores stored from the graphics card:", res["repeat"])
     sample = rng.sample(scored("pmc_sections_v2"), 3000)
     size = np.array([len(e) for e in run._tok([scoring_view(r["text"]) for r in sample], add_special_tokens=False)["input_ids"]])
-    unread = np.maximum(0, size - 510)
-    res["truncation"] = {"n": len(sample), "passages_cut": float((size > 510).mean()), "tokens_unread": float(unread.sum() / size.sum()),
-                         "unread_when_cut": float((unread[size > 510] / size[size > 510]).mean())}
-    print("== The model reads at most 512 tokens of a passage:", res["truncation"])
+    unread = np.maximum(0, size - (TOKENS - 2))
+    res["truncation"] = {"n": len(sample), "passages_cut": float((size > TOKENS - 2).mean()), "tokens_unread": float(unread.sum() / size.sum()),
+                         "unread_when_cut": float((unread[size > TOKENS - 2] / size[size > TOKENS - 2]).mean())}
+    print(f"== The model reads at most {TOKENS} tokens of a passage:", res["truncation"])
     save("repeat", res)
 
 
