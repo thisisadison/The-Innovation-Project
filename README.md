@@ -16,7 +16,9 @@ Altmetric and official science media RSS feeds, then save it in the database. Pa
 - **One server, one database.** The FastAPI app serves the web page and the `/api` endpoints at the same address and
   stores everything in `data/innovation.db`. The page has no build step: edit a file in `frontend/` and refresh.
 - **The catalogue comes first.** The publications workbook is imported on the first start (from
-  `data/innovation_publications.xlsx`) and can be uploaded again from the page. Every other view builds on it.
+  `data/innovation_publications.xlsx`) and can be uploaded again from the page. It also supports in-app editing,
+  master Excel export, and automatic workbook hygiene checks (flagging missing DOIs, invalid dates, and papers with
+  missing issue dates that stay out of date-filtered charts until filled in). Every other view builds on it.
 - **Outside data.** Citation counts, research topics and the Cell / Nature / Science comparison come from OpenAlex.
   Promotion adds Crossref dates, Altmetric mentions and Promotion Radar (Altmetric Explorer live mentions plus official
   science media RSS feeds matched against the catalog). X figures come from X Analytics exports uploaded on the page.
@@ -47,7 +49,7 @@ innovation-dashboard/
 ├── scripts/
 │   ├── download_papers.py       # CLI for batch PDF downloading
 │   └── ai_detection/            # Training, calibration and evaluation of the detector
-├── docs/                        # Architecture diagram and its script; AI Detection model report and evaluation
+├── docs/                        # Architecture diagram and its script; AI Detection model report/evaluation; data-flow docs
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
@@ -100,6 +102,9 @@ cp .env.example .env          # Windows: copy .env.example .env
 
 Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Radar & Platforms. Replace the
 sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
+
+- **API keys:** `UNPAYWALL_EMAIL`, `OPENALEX_API_KEY`, `ALTMETRIC_API_KEY`, `ALTMETRIC_API_SECRET` (Promotion → Radar & Platforms), plus optional `AZURE_TRANSLATOR_KEY` / `DEEPL_API_KEY` (Chinese translation) and `CORE_API_KEY` (paper downloader).
+- **Daily sync schedule:** `AUTO_SYNC_TIME` (default `06:00`), `AUTO_SYNC_TZ_OFFSET_HOURS` (default `8`), `AUTO_SYNC_DAILY`, `AUTO_SYNC_CNS`, and `AUTO_SYNC_PROMO`.
 
 **4. AI Detection models** (optional, 2.1 GB, two files) from the
 [ai-models-v3 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3).
@@ -236,8 +241,8 @@ graphics card, `laptop · cpu` the processor.
 **A result is a reason to look closer, never proof. Don't reject a paper on the score alone.** Human papers are
 sometimes flagged and light AI editing is often missed. **Expect many flags on recent papers:** in our tests, 81% of papers from 2025 that
 were labelled human were flagged, against 1% of those from before ChatGPT. AI-assisted writing is the likely reason, but it is not
-proven. The test results are in the [model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored. The models are for **non-commercial use
-only** (licence of part of the training data).
+proven. The test results are in the [model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored (Chinese-language text is explicitly
+marked as not scored). The models are for **non-commercial use only** (licence of part of the training data).
 
 **Confidential manuscripts**
 
@@ -276,7 +281,7 @@ All tests in detail: [docs/ai-detection/EVALUATION.md](docs/ai-detection/EVALUAT
 
 ## Ethics Pre-Check
 
-Under **Editorial Integrity**, the Ethics Pre-Check runs a local deterministic checklist on `.pdf`, `.docx`, `.tex` or
+Under **Editorial Integrity → Ethics Check**, the Ethics Pre-Check runs a local deterministic checklist on `.pdf`, `.docx`, `.tex` or
 `.txt` manuscripts (or reuses an uploaded AI Detection manuscript). Nothing is sent to external services, and saved
 records can be deleted directly from the list.
 
