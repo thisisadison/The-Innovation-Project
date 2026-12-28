@@ -8,7 +8,7 @@ Full evaluation, with part-AI papers, messy text and what a flag means: [EVALUAT
 - **What it does.** Paste text or upload papers (PDF, LaTeX, text). It says whether the text is likely human, AI-polished or
   AI-written, gives every passage a score, lists the passages to check, and checks that the references exist.
 - **How.** Two ModernBERT models that we fine-tuned on research text. A graphics card makes them faster but is not needed.
-- **Detector v3** has been live since 24 December 2026. It replaced v2 after passing a final test on new texts: it catches 5 to 14 points
+- **Detector v3** has been live since 24 December 2026, and on the office PC since 28 December. It replaced v2 after passing a final test on new texts: it catches 5 to 14 points
   more Claude Sonnet, newer OpenAI and Llama text, with no more human papers flagged. See [Future AI models](#future-ai-models).
 - **False flags on older human papers.** 26 of 702 biomedical papers (3.7%) and 6 of 299 arXiv papers (2.0%). **Expect far more flags on
   current papers** (see [Known limits](#known-limits)).
@@ -137,8 +137,9 @@ Measured on the development laptop with 50 files, uploaded one at a time:
 | Processor only (the default) | 17 seconds | 41 seconds | 2.9 GB |
 | v2, processor only | 7 seconds | 16 seconds | 1.8 GB |
 
-The first file includes loading the models. Both ways gave the same result for every file. References are looked up afterwards and can
-take a few minutes.
+Peak memory is the computer's ordinary memory. The first file includes loading the models. Both ways gave the same result for every
+file. References are looked up afterwards and can take a few minutes. The office PC uses its graphics card (RTX 4060 Ti): saved manuscripts
+re-run there on 28 December finished one or two seconds apart.
 
 ## Comparison with GPTZero
 
@@ -193,15 +194,15 @@ GPT-5/6, Claude 5.5, Gemini 3, Grok and DeepSeek as "future" models.
 - Variety of AI models improved the rules more than amount of data: 300 passages from 17 models beat 300 from one model (44%
   against 30% caught), while 7,112 passages instead of 250 added only 7 points.
 
-**Rules weighted into the score: tested against pass marks fixed beforehand.** The rules used the 13 writing patterns
-measured for the reasons (the 7 shown and 6 left out), 5 more rates (hedging, "-ly" adverbs, hyphenated words, contrast words,
+**Rules weighted into the score: tested against pass marks fixed beforehand.** This was done when v2 was live. The rules used the 13
+writing patterns measured for the reasons (the 7 shown with v2 and 6 left out), 5 more rates (hedging, "-ly" adverbs, hyphenated words, contrast words,
 "rather than / not only") and the frequencies of 300 common words and punctuation marks. Their weight was chosen on GPT-5/6 and
 DeepSeek and confirmed on Claude and Gemini.
 
 | Pass mark | Result |
 |---|---|
 | 1. On a detector that has not seen the new models (v1): at least 3 points more Claude and Gemini 3 text caught | **Passed:** +4.9 points (95% interval 2.8-6.8) |
-| 2. On the live detector (v2): at most 1 point lost on models it knows | **Failed:** GPT-6 90% -> 85% caught at the dashboard's cut-offs |
+| 2. On v2, then the live detector: at most 1 point lost on models it knows | **Failed:** GPT-6 90% -> 85% caught at the dashboard's cut-offs |
 | 3. No more human papers wrongly flagged | **Failed:** one more in each test set |
 
 Claude Sonnet, which neither detector had seen, went from 73% to 72% caught on v2.
@@ -219,11 +220,11 @@ reasons have weights of their own, which decide which reasons are shown and in w
 from older and newer models counting equally. To repeat the rules test on a later detector, run
 `scripts/ai_detection/fit_style.py`.
 
-**Reasons on newer models.** Words that AI tools overused and linking words have almost vanished from newer models' text (no
+**Reasons on newer models** (measured with v2, which showed seven patterns; v3 shows six). Words that AI tools overused and linking words have almost vanished from newer models' text (no
 measurable difference from human papers for Claude), so expect them mostly on text from older or open models. ", ...ing"
 clauses and "this/these + noun" are fading; varied vocabulary, long words and lists of three hold. Weighting older and newer
 models equally changed which reasons are shown very little, because a reason only appears when the passage really shows the
-pattern. For Claude the seven patterns explain only a small part of the detector's score, so its passages get a reason less
+pattern. For Claude the seven patterns explained only a small part of v2's score, so its passages got a reason less
 often (66%, against 72% overall).
 
 ### v3 trial: a quick update for Claude Sonnet (not adopted)

@@ -6,9 +6,9 @@
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 #
 # Model weights:
-#   Our own two models (~0.6 GB each), not in git. Download: https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v2
-#   Setup steps: README.md (Setup, step 4)
-#   encoder: models/ai-detector-sci-v2-modernbert/. Without it the encoder is unavailable and results are provisional.
+#   Our own two models (1.6 GB and 0.6 GB), not in git. Download: https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3
+#   Setup steps: README.md (Setup, step 4; step 5 for an NVIDIA graphics card)
+#   encoder: models/ai-detector-sci-v3-full-modernbert/. Without it the encoder is unavailable and results are provisional.
 #   type:    models/ai-type-sci-v1-modernbert/. Without it flagged passages are not labelled AI-written or AI-polished.
 #   Binoculars (off by default): Qwen/Qwen2.5-0.5B + Qwen/Qwen2.5-0.5B-Instruct (~1 GB each), downloaded from
 #            Hugging Face on first use.

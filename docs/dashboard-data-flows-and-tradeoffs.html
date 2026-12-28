@@ -384,7 +384,7 @@
       <div class="fact">OpenAlex Match: <b>2,603 / 2,645 (98.4%)</b> · Topic Tagged: <b>2,590 (97.9%)</b></div>
       <div class="fact">WeChat Coverage: <b>89.2%</b> (<code>promoted / (total − blank)</code>)</div>
       <div class="fact">XINN 2025 CWTS Core IF: <b>39.71</b> (All-cites core) · <b>29.38</b> (Citable-only)</div>
-      <div class="fact">Suite Verified: <b>210 passed, 13 skipped, 0 errors</b> · Snapshot: <b>17 Dec 2026</b></div>
+      <div class="fact">Suite Verified: <b>210 passed, 13 skipped, 0 errors</b> · Snapshot: <b>17 Dec 2026</b> (AI Detection: <b>28 Dec 2026</b>)</div>
     </div>
   </div>
 </header>
@@ -452,8 +452,8 @@
 
       <rect x="12" y="304" width="250" height="90" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
       <text x="24" y="324" font-size="12" font-weight="700" fill="#0b2253">On-Demand Manuscript Inputs</text>
-      <text x="24" y="340" font-size="10.5" fill="#5b6b85">• PDF / DOCX upload → ModernBERT + Stylometry</text>
-      <text x="24" y="354" font-size="10.5" fill="#5b6b85">• Calibration baseline: pmc-20261216.json</text>
+      <text x="24" y="340" font-size="10.5" fill="#5b6b85">• PDF / TeX / TXT or pasted text → ModernBERT</text>
+      <text x="24" y="354" font-size="10.5" fill="#5b6b85">• Calibration baseline: pmc-20261224.json</text>
       <text x="24" y="368" font-size="10.5" fill="#5b6b85">• Ref Check: Crossref → OpenAlex → S2 → doi.org</text>
       <text x="24" y="382" font-size="10" fill="#8a98b0">Note: AI &amp; Ref tracks never mix scores</text>
 
@@ -576,10 +576,10 @@
         </tr>
         <tr>
           <td><b>Editorial Integrity</b></td>
-          <td>Local ModernBERT + Stylometry · Crossref/OA/S2/doi.org</td>
-          <td>On-demand per uploaded PDF/DOCX</td>
+          <td>Local ModernBERT models · Crossref/OA/S2/doi.org</td>
+          <td>On-demand per PDF, TeX or TXT file, or pasted text</td>
           <td><code>MISSING_TTL = 14d</code> for unindexed DOIs</td>
-          <td>Runs per manuscript; <code>laptop</code> CPU profile runs without GPU</td>
+          <td>Runs per manuscript, on the office PC's graphics card (<code>pc-gpu</code>); also works without one (<code>laptop</code>)</td>
         </tr>
       </tbody>
     </table>
@@ -881,7 +881,7 @@
 <section id="s6" class="page-break">
   <h2>6. Editorial Integrity: AI Detection &amp; Reference Verification</h2>
   <p class="lead">
-    Uploaded PDF/DOCX manuscripts pass through two <b>strictly decoupled tracks</b>: a calibrated stylistic/encoder AI-likelihood screen and a live scholarly API reference checker. Neither score influences the other, preventing a formatting quirk or missing DOI from inflating an AI-authorship flag.
+    Manuscripts (PDF, TeX, TXT or pasted text) pass through two <b>strictly decoupled tracks</b>: a calibrated AI-likelihood screen and a live scholarly API reference checker. Neither score influences the other, preventing a formatting quirk or missing DOI from inflating an AI-authorship flag.
   </p>
 
   <div class="diagram-box">
@@ -894,22 +894,22 @@
 
       <rect x="12" y="64" width="152" height="84" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
       <text x="88" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2253">Manuscript</text>
-      <text x="88" y="109" text-anchor="middle" font-size="10.5" fill="#5b6b85">PDF / DOCX Upload</text>
+      <text x="88" y="109" text-anchor="middle" font-size="10.5" fill="#5b6b85">PDF / TeX / TXT / pasted</text>
       <text x="88" y="125" text-anchor="middle" font-size="10" fill="#8a98b0">Parsed into sections + refs</text>
 
       <!-- Track A -->
       <rect x="196" y="12" width="474" height="90" rx="8" fill="#eef3ff" stroke="#1e4fd8" stroke-width="1.4"/>
-      <text x="208" y="31" font-size="11.2" font-weight="800" fill="#0b2253">Track A · Text AI-Likelihood Pipeline (<tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">laptop</tspan> default = CPU)</text>
-      <text x="208" y="48" font-size="9.8" fill="#1a2332">• Detectors: <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">stylometry, encoder</tspan> (<tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ai-detector-sci-v2-modernbert</tspan>)</text>
+      <text x="208" y="31" font-size="11.2" font-weight="800" fill="#0b2253">Track A · Text AI-Likelihood Pipeline (office PC: <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">pc-gpu</tspan>)</text>
+      <text x="208" y="48" font-size="9.8" fill="#1a2332">• Detector v3: <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ai-detector-sci-v3-full-modernbert</tspan> (stylometry not scored)</text>
       <text x="208" y="64" font-size="9.8" fill="#5b6b85">• <tspan font-weight="700">Binoculars OFF:</tspan> 0.50 AUROC on stage-5 test &amp; ~90% runtime cost</text>
-      <text x="208" y="80" font-size="9.6" fill="#5b6b85">• <tspan font-weight="700">Baseline</tspan> <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">pmc-20261216</tspan>: 681 human abstracts; <tspan font-weight="700">1.58%</tspan> elev. FPR (11/696)</text>
+      <text x="208" y="80" font-size="9.6" fill="#5b6b85">• <tspan font-weight="700">Baseline</tspan> <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">pmc-20261224</tspan>: 681 human papers; <tspan font-weight="700">1.1%</tspan> elev. FPR (8/702)</text>
 
       <rect x="694" y="12" width="274" height="90" rx="8" fill="#fff7e6" stroke="#f59e0b" stroke-width="1.4"/>
       <text x="705" y="31" font-size="11.2" font-weight="800" fill="#78350f">Track A Output &amp; Caveats</text>
-      <text x="705" y="48" font-size="10" fill="#92400e">• Moderate (&ge;0.8724, 3.74% test FPR)</text>
-      <text x="705" y="64" font-size="10" fill="#92400e">• Elevated (&ge;0.9660, 1.58% test FPR)</text>
-      <text x="705" y="80" font-size="9.8" fill="#78350f"><tspan font-weight="700">Advisory only</tspan> · ~0.6 GB local models (office PC;</text>
-      <text x="705" y="94" font-size="9.5" fill="#78350f">v2 trained on SnapJudge CC BY-NC-SA 4.0 data)</text>
+      <text x="705" y="48" font-size="10" fill="#92400e">• Moderate: 3.7% of human papers (26/702)</text>
+      <text x="705" y="64" font-size="10" fill="#92400e">• Elevated: 1.1% of human papers (8/702)</text>
+      <text x="705" y="80" font-size="9.8" fill="#78350f"><tspan font-weight="700">Advisory only</tspan> · 1.6 + 0.6 GB local models (office PC;</text>
+      <text x="705" y="94" font-size="9.5" fill="#78350f">training data incl. SnapJudge, CC BY-NC-SA 4.0)</text>
 
       <!-- Track B -->
       <rect x="196" y="116" width="474" height="86" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
@@ -938,19 +938,21 @@
     <div class="card">
       <h4>Compute Profiles &amp; Deployment Setup</h4>
       <ul>
-        <li><code>laptop</code> <b>(default):</b> <code>stylometry, encoder</code> in float32 CPU. Fast enough on office hardware without GPU.</li>
+        <li><code>pc-gpu</code> <b>(office PC, RTX 4060 Ti):</b> our detector on an NVIDIA graphics card, about 2 seconds per paper (measured on an RTX 3070 laptop).</li>
+        <li><code>laptop</code> <b>(default):</b> the same detector and results on the processor, about 17 seconds per paper.</li>
         <li><code>laptop-large</code> / <code>cloud-gpu</code>: Adds LLM perplexity (<code>Qwen2.5-1.5B</code> on CPU or <code>falcon-7b</code> Binoculars on CUDA GPU) when high-compute hardware is present.</li>
-        <li><b>Local Model Storage:</b> <code>models/ai-detector-sci-v2-modernbert</code> &amp; <code>ai-type-sci-v1-modernbert</code> (~0.6 GB each) live locally on the office PC (not in Git or public HF Hub). Clear rollback path exists via v1 encoder + <code>pmc-20261215</code> or public RoBERTa + <code>pmc-20261211</code>.</li>
+        <li><b>Local Model Storage:</b> <code>models/ai-detector-sci-v3-full-modernbert</code> (1.6 GB) &amp; <code>ai-type-sci-v1-modernbert</code> (0.6 GB) live locally on the office PC (not in Git; download: GitHub release <code>ai-models-v3</code>). Rollback: <code>AI_ENCODER_MODEL=ai-detector-sci-v2-modernbert</code>, which brings back its own cut-offs.</li>
       </ul>
     </div>
     <div class="card">
       <h4>Policy Safeguard: Empirical Calibration</h4>
-      <p>Thresholds are pinned against 696 held-out human Open-Access PMC manuscripts rather than arbitrary 0.50 cutoffs:</p>
+      <p>Thresholds are set per section type on 681 human Open-Access PMC papers and checked on 702 others, rather than arbitrary 0.50 cutoffs:</p>
       <ul>
-        <li><b>Moderate threshold (<code>0.8724</code>):</b> targets 5% human FPR (observed <code>26/696 = 3.74%</code>).</li>
-        <li><b>Elevated threshold (<code>0.9660</code>):</b> targets 1% human FPR (observed <code>11/696 = 1.58%</code>, Clopper-Pearson 95% upper bound <code>2.60%</code>).</li>
+        <li><b>Moderate</b> (abstracts: <code>0.9303</code>): targets 5% human FPR (observed <code>26/702 = 3.7%</code>, 95% interval 2.5&ndash;5.4%).</li>
+        <li><b>Elevated</b> (abstracts: <code>0.9881</code>): targets 1% human FPR (observed <code>8/702 = 1.1%</code>).</li>
+        <li><b>Recent papers are flagged far more often:</b> 81% of 171 papers from 2025 labelled human, against 1% of 68 from before ChatGPT. AI-assisted writing is the likely reason, not proven.</li>
       </ul>
-      <p class="muted">Because polished ESL academic prose still triggers ~1.6% false elevated flags, editors use the section breakdown alongside Reference Verification rather than treating the score as proof of misconduct.</p>
+      <p class="muted">Because human papers are still flagged at times, and human text translated by AI often (35% of abstracts), editors use the section breakdown alongside Reference Verification rather than treating the score as proof of misconduct.</p>
     </div>
   </div>
 </section>
@@ -1031,11 +1033,11 @@
         </tr>
         <tr>
           <td><b>AI Detection</b></td>
-          <td><code>laptop</code> CPU profile + <code>pmc-20261216</code></td>
-          <td>Runs locally with no GPU and ~1.58% held-out elevated human FPR</td>
-          <td>v2 uses non-commercial SnapJudge data; ~0.6 GB local models stay off Git</td>
+          <td>Detector v3 on the office PC (<code>pc-gpu</code>) + <code>pmc-20261224</code></td>
+          <td>Manuscript text stays on the PC; 3.7% of older human papers flagged, 1.1% Elevated</td>
+          <td>Trained partly on non-commercial SnapJudge data; most papers from 2025&ndash;26 are flagged; 2.2 GB of models stay off Git</td>
           <td>Binoculars OFF; Reference Check isolated; output marked advisory only</td>
-          <td><code>cloud-gpu</code> profile or commercially licensed clean training corpus</td>
+          <td>Test on manuscripts of known history; commercially licensed training corpus</td>
         </tr>
       </tbody>
     </table>
@@ -1074,7 +1076,7 @@
 
   <div class="qa-item">
     <div class="qa-q">Q6. Can the AI Detection tool falsely flag human-written English-as-a-Second-Language (ESL) manuscripts?</div>
-    <p class="qa-a">Yes—no statistical AI detector has zero false positives. That is why our thresholds are empirically calibrated on 696 held-out human PMC papers (<b>1.58%</b> false positive rate at the Elevated <code>0.9660</code> threshold; <b>3.74%</b> at Moderate <code>0.8724</code>), the unreliable Binoculars model is disabled, Reference/DOI verification runs independently, and AI scores are strictly advisory signals for human editors—never automated rejection rules.</p>
+    <p class="qa-a">Yes—no statistical AI detector has zero false positives. That is why our thresholds are set on 681 human PMC papers and checked on 702 others (<b>3.7%</b> flagged, <b>1.1%</b> Elevated). Papers from non-English-speaking countries were not flagged more often (2.5% of 353, against 4.9% of 82), but the second group is small, and authors who translate their paper with AI can be flagged (35% of such abstracts). For the same reason the unreliable Binoculars model is disabled, Reference/DOI verification runs independently, and AI scores are strictly advisory signals for human editors—never automated rejection rules.</p>
   </div>
 </section>
 

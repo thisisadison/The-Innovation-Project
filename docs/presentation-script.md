@@ -95,7 +95,7 @@
 >
 > **How often it updates:** Generated **live on demand** whenever you click Export PDF or upload a manuscript.
 >
-> **Tradeoff:** Reference checking is factual (a DOI works or doesn't), while the AI text score is **advisory only**—even real human papers can occasionally trigger it, so the two checks never mix and it never auto-rejects any submission.
+> **Tradeoff:** Reference checking is factual (a DOI works or doesn't), while the AI text score is **advisory only**—even real human papers can trigger it, and many recent papers do, so the two checks never mix and it never auto-rejects any submission.
 
 ---
 

@@ -143,7 +143,7 @@
 <text x="813.0" y="1072.0" class="title" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="21" font-weight="bold" text-anchor="start">AI models</text>
 <rect x="813.0" y="1083.0" width="80.3" height="23" rx="4" class="chip" stroke-width="1.5"/><text x="819.0" y="1097.0" class="mono" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' font-size="16" font-weight="normal" text-anchor="start">models/</text>
 <text x="813.0" y="1122.0" class="body" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="17" font-weight="normal" text-anchor="start">two ModernBERT models</text>
-<text x="813.0" y="1147.0" class="body" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="17" font-weight="normal" text-anchor="start">from the ai-models-v2 release</text>
+<text x="813.0" y="1147.0" class="body" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="17" font-weight="normal" text-anchor="start">from the ai-models-v3 release</text>
 <rect x="795" y="1221" width="335" height="154" rx="9" class="node" stroke-width="2"/>
 <text x="813.0" y="1253.0" class="title" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="21" font-weight="bold" text-anchor="start">Command-line tools</text>
 <rect x="813.0" y="1264.0" width="265.8" height="23" rx="4" class="chip" stroke-width="1.5"/><text x="819.0" y="1278.0" class="mono" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' font-size="16" font-weight="normal" text-anchor="start">scripts/download_papers.py</text>

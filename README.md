@@ -47,7 +47,7 @@ innovation-dashboard/
 ├── scripts/
 │   ├── download_papers.py       # CLI for batch PDF downloading
 │   └── ai_detection/            # Training, calibration and evaluation of the detector
-├── docs/                        # Architecture diagram and its script; AI Detection model report
+├── docs/                        # Architecture diagram and its script; AI Detection model report and evaluation
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
@@ -59,7 +59,8 @@ innovation-dashboard/
 ## Setup (once)
 
 You need [Python 3.12+](https://www.python.org/downloads/) (64-bit) and [Git](https://git-scm.com/downloads). For AI
-Detection, also 8 GB of memory, about 5 GB of free disk space and about 1.5 GB to download. No graphics card is needed.
+Detection, also 8 GB of memory, about 6 GB of free disk space and about 2.5 GB to download. No graphics card is needed; with an
+NVIDIA one, allow about 5 GB more disk space and 2 GB more to download.
 
 **1. Get the code**
 
@@ -132,12 +133,25 @@ models/ai-detector-sci-v3-full-modernbert/model.safetensors
 models/ai-type-sci-v1-modernbert/model.safetensors
 ```
 
-**With an NVIDIA graphics card** the check is much faster and gives the same results. Install the CUDA build of PyTorch, then put
-`AI_PROFILE=pc-gpu` in `.env` and restart:
+**5. NVIDIA graphics card** (optional): the check is much faster and gives the same results. The card needs about 2.5 GB of free memory;
+an RTX 3070 laptop card (8 GB) and an RTX 4060 Ti have been used.
 
-```powershell
-.venv\Scripts\python.exe -m pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu130
-```
+1. Run `nvidia-smi`. The driver version at the top must be 580 or higher; if not, update it from
+   [nvidia.com/drivers](https://www.nvidia.com/drivers).
+2. Stop the dashboard and install the CUDA build of PyTorch (2 GB). Copy the line instead of typing it: the address has `whl` with
+   the letter l, not the number 1.
+
+   ```powershell
+   .venv\Scripts\python.exe -m pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu130
+   ```
+
+3. This must print `True` and the name of the card:
+
+   ```powershell
+   .venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+   ```
+
+4. Put `AI_PROFILE=pc-gpu` in `.env` (change the existing `AI_PROFILE` line) and start the dashboard.
 
 Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
 
@@ -162,7 +176,8 @@ Open <http://127.0.0.1:8000>. The API docs are at <http://127.0.0.1:8000/docs>.
 - On that PC, open <http://localhost:8000>. Other computers on the office network open `http://<that PC's IP address>:8000`
   (`ipconfig` shows the address). They only need a browser; the AI models run on that PC.
 - To let only that PC open the dashboard, leave out `--host 0.0.0.0`.
-- Keep the PowerShell window open. `Ctrl+C` in it stops the dashboard.
+- Keep the PowerShell window open. `Ctrl+C` in it stops the dashboard; if it hangs at "Shutting down", press `Ctrl+C` again.
+- `ConnectionResetError: [WinError 10054]` in that window is harmless: a browser closed its connection.
 
 ## Backups & restore
 
@@ -192,26 +207,36 @@ On Windows: `.venv\Scripts\python.exe -m pip install -r requirements.txt -r requ
 Then **stop and start the dashboard again**. Without `--reload`, a running dashboard keeps the old code until it is
 restarted, and new features show up empty. Download the AI models again only if there is a newer release.
 
+**From AI detector v2 to v3** (24 December 2026):
+
+1. Update as above, then download and unzip `ai-detector-v3.zip` (setup step 4). The other model has not changed.
+2. If `.env` has a line starting with `AI_ENCODER_MODEL=`, delete it, or the dashboard may stay on v2.
+3. Restart, check that the page says **calibrated pmc-20261224**, and re-run older results that you still need.
+
+To go back, keep the v2 folder in `models`, put `AI_ENCODER_MODEL=ai-detector-sci-v2-modernbert` in `.env` and restart.
+
 ## AI Detection
 
 The AI Detection tab checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and
 checks that its references exist. It needs `requirements-ai.txt` and the models from setup step 4.
 
 **Check it's ready:** open **AI Detection**. The line under the "Check for AI" button must say
-**Detector ready · calibrated pmc-20261224**.
+**Detector ready · calibrated pmc-20261224**. Hold the mouse over it to see which models are running, and on what: `pc-gpu · cuda` is the
+graphics card, `laptop · cpu` the processor.
 
 **Use it**
 
 1. Paste text, or drop one or more `.pdf`, `.tex` or `.txt` files. When pasting, include the section heading (for
    example "Methods"): without it fewer AI passages are caught.
-2. Click **Check for AI**. A paper usually takes 10 to 40 seconds, or 1 to 4 with an NVIDIA graphics card; the first one after a start takes longer. References
-   are looked up afterwards and can take a few minutes.
+2. Click **Check for AI**. A paper usually takes 10 to 40 seconds, or 1 to 4 with an NVIDIA graphics card; the first one after a
+   start takes longer. References are looked up afterwards and can take a few minutes.
 3. Read the passages listed under "Passages to check". Each flagged passage lists up to 3 writing patterns behind its score,
-   such as ", ...ing" clauses or varied vocabulary. They explain the score; they never change it.
+   such as sentences of similar length or long words. They explain the score; they never change it.
 
 **A result is a reason to look closer, never proof. Don't reject a paper on the score alone.** Human papers are
-sometimes flagged and light AI editing is often missed; the test results are in the
-[model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored. The models are for **non-commercial use
+sometimes flagged and light AI editing is often missed. **Expect many flags on recent papers:** in our tests, 81% of papers from 2025 that
+were labelled human were flagged, against 1% of those from before ChatGPT. AI-assisted writing is the likely reason, but it is not
+proven. The test results are in the [model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored. The models are for **non-commercial use
 only** (licence of part of the training data).
 
 **Confidential manuscripts**
@@ -236,6 +261,7 @@ current version. If the dashboard is stopped while a paper is being checked, it 
 | "Not calibrated: results are provisional" | Hover over the line to see why. Usually `ai-detector-sci-v3-full-modernbert` is missing from `models` or is one folder too deep. Fix it and restart |
 | "cannot tell AI-written from AI-polished" | The same for `ai-type-sci-v1-modernbert` |
 | `py` is not recognised | Install Python 3.12 from python.org, then open a new PowerShell window |
+| Checks are slow although the PC has an NVIDIA card | Hold the mouse over the "Detector ready" line. If it says `cpu`, go through setup step 5 again |
 | Port 8000 is already in use | Use another port: `--port 8010`, then open <http://localhost:8010> |
 | "the PDF may be scanned images" | The PDF has no readable text. Run OCR on it first |
 | Many references "Unverified" | The lookup sites may be blocked or busy. The AI result isn't affected |
@@ -246,6 +272,7 @@ current version. If the dashboard is stopped while a paper is being checked, it 
 ```
 
 How the detector was built, its accuracy and its limits: [docs/ai-detection/MODEL_REPORT.md](docs/ai-detection/MODEL_REPORT.md).
+All tests in detail: [docs/ai-detection/EVALUATION.md](docs/ai-detection/EVALUATION.md).
 
 ## Ethics Pre-Check
 
@@ -256,11 +283,12 @@ records can be deleted directly from the list.
 ## Running tests
 
 ```bash
-.venv/bin/pytest -m "not models"   # fast suite without loading the 1.1 GB AI models
-.venv/bin/pytest                   # full suite including local AI model tests
+.venv/bin/pytest                                   # everything except the tests that load the AI models
+AI_RUN_MODEL_TESTS=1 .venv/bin/pytest -m models    # only those; they need the models from setup step 4
 ```
 
-On Windows, replace `.venv/bin/pytest` with `.venv\Scripts\python.exe -m pytest`.
+On Windows, replace `.venv/bin/pytest` with `.venv\Scripts\python.exe -m pytest`, and run `$env:AI_RUN_MODEL_TESTS=1` first for the
+model tests.
 
 ## Paper PDF downloader CLI
 

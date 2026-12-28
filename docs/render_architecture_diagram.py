@@ -60,7 +60,7 @@ NODES = {
     "browser": dict(title="Browser", lines=[
         ("mono", "frontend/"), "plain HTML, CSS, JavaScript", "charts drawn with ECharts"]),
     "models": dict(kind="store", title="AI models", lines=[
-        ("mono", "models/"), "two ModernBERT models", "from the ai-models-v2 release"]),
+        ("mono", "models/"), "two ModernBERT models", "from the ai-models-v3 release"]),
     "cli": dict(title="Command-line tools", lines=[
         ("mono", "scripts/download_papers.py"), "finds open-access PDFs",
         ("mono", "scripts/ai_detection/"), "trains the AI models"]),
