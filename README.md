@@ -8,8 +8,7 @@ file.
 
 ![The Innovation Dashboard architecture](docs/architecture.svg)
 
-The red path is the daily refresh: while the server runs, the background jobs fetch new data from OpenAlex, Crossref,
-Altmetric and official science media RSS feeds, then save it in the database. Paths in the server box are under
+The red path highlights the daily OpenAlex refresh (Promotion & Radar also runs daily on the same schedule). Paths in the server box are under
 `backend/`. To change the picture, edit `docs/render_architecture_diagram.py` and run
 `python docs/render_architecture_diagram.py`.
 
@@ -100,8 +99,8 @@ If the download is very slow, stop it with `Ctrl+C` and add `-i https://pypi.tun
 cp .env.example .env          # Windows: copy .env.example .env
 ```
 
-Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Radar & Platforms. Replace the
-sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
+Replace the sample values you use or leave unused keys empty (a made-up key makes lookups fail). AI Detection needs no
+`.env` on CPU.
 
 - **API keys:** `UNPAYWALL_EMAIL`, `OPENALEX_API_KEY`, `ALTMETRIC_API_KEY`, `ALTMETRIC_API_SECRET` (Promotion → Radar & Platforms), plus optional `AZURE_TRANSLATOR_KEY` / `DEEPL_API_KEY` (Chinese translation) and `CORE_API_KEY` (paper downloader).
 - **Daily sync schedule:** `AUTO_SYNC_TIME` (default `06:00`), `AUTO_SYNC_TZ_OFFSET_HOURS` (default `8`), `AUTO_SYNC_DAILY`, `AUTO_SYNC_CNS`, and `AUTO_SYNC_PROMO`.
@@ -129,14 +128,15 @@ foreach ($f in "ai-detector-v3", "ai-type-v1") {
 }
 ```
 
-If you already have `ai-type-sci-v1-modernbert` from the v2 release, only `ai-detector-v3.zip` is new. If a download breaks off, run the
-same lines again: it continues where it stopped. You can also download the zips in a browser and put them in `models` yourself.
-Afterwards these two files must exist; the zips can then be deleted:
+If a download breaks off, run the same lines again: it continues where it stopped. You can also download the zips in a
+browser and put them in `models` yourself. Afterwards these two files must exist; the zips can then be deleted:
 
 ```text
 models/ai-detector-sci-v3-full-modernbert/model.safetensors
 models/ai-type-sci-v1-modernbert/model.safetensors
 ```
+
+Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
 
 **5. NVIDIA graphics card** (optional): the check is much faster and gives the same results. The card needs about 2.5 GB of free memory;
 an RTX 3070 laptop card (8 GB) and an RTX 4060 Ti have been used.
@@ -157,8 +157,6 @@ an RTX 3070 laptop card (8 GB) and an RTX 4060 Ti have been used.
    ```
 
 4. Put `AI_PROFILE=pc-gpu` in `.env` (change the existing `AI_PROFILE` line) and start the dashboard.
-
-Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
 
 ## Run the dashboard
 
@@ -211,14 +209,6 @@ On Windows: `.venv\Scripts\python.exe -m pip install -r requirements.txt -r requ
 
 Then **stop and start the dashboard again**. Without `--reload`, a running dashboard keeps the old code until it is
 restarted, and new features show up empty. Download the AI models again only if there is a newer release.
-
-**From AI detector v2 to v3** (24 December 2026):
-
-1. Update as above, then download and unzip `ai-detector-v3.zip` (setup step 4). The other model has not changed.
-2. If `.env` has a line starting with `AI_ENCODER_MODEL=`, delete it, or the dashboard may stay on v2.
-3. Restart, check that the page says **calibrated pmc-20261224**, and re-run older results that you still need.
-
-To go back, keep the v2 folder in `models`, put `AI_ENCODER_MODEL=ai-detector-sci-v2-modernbert` in `.env` and restart.
 
 ## AI Detection
 
@@ -302,13 +292,13 @@ records everything in `data/innovation.db` and an updated Excel export.
 
 | What | Command |
 |---|---|
-| Download everything still missing | `.venv/bin/python scripts/download_papers.py run --excel "downloads/paper1/Copy of paper1.xlsx" --retry-manual` |
+| Download everything still missing | `.venv/bin/python scripts/download_papers.py run --excel "downloads/<batch>/papers.xlsx" --retry-manual` |
 | Same, faster, no headless browser | add `--no-browser` |
 | **Check every PDF is the right paper** | `.venv/bin/python scripts/download_papers.py verify` |
 | Move wrong PDFs aside + re-queue them | `.venv/bin/python scripts/download_papers.py verify --fix` |
 | Why did each remaining paper fail? | `.venv/bin/python scripts/download_papers.py report` (add `-v` for every URL tried) |
-| Download the rest by hand, guided | `.venv/bin/python scripts/download_papers.py assist --excel "downloads/paper1/Copy of paper1.xlsx"` |
-| Rebuild the Excel from the database | `.venv/bin/python scripts/download_papers.py export --excel "downloads/paper1/Copy of paper1.xlsx"` |
+| Download the rest by hand, guided | `.venv/bin/python scripts/download_papers.py assist --excel "downloads/<batch>/papers.xlsx"` |
+| Rebuild the Excel from the database | `.venv/bin/python scripts/download_papers.py export --excel "downloads/<batch>/papers.xlsx"` |
 
 ### PDF verification (`pdf_check` column)
 
