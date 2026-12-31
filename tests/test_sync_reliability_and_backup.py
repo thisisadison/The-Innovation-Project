@@ -11,6 +11,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.api.deps import get_db_path
+from backend.api.routers.dashboard import _rotate_upload_archives
 from backend.config import get_settings
 from backend.db.backup import create_db_backup, ensure_daily_backup, get_backup_dir
 from backend.db.database import get_connection, init_db
@@ -257,3 +258,18 @@ def test_upload_endpoint_creates_pre_upload_backup(tmp_path: Path) -> None:
     assert payload["backup_file"] is not None
     assert payload["backup_file"].endswith("_pre_upload.db")
     assert (get_backup_dir(db_path) / payload["backup_file"]).exists()
+
+
+def test_upload_archive_rotation_caps_stored_workbooks(tmp_path: Path) -> None:
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir(parents=True)
+    for i in range(1, 6):
+        (upload_dir / f"2026120{i}_120000_master.xlsx").write_bytes(b"xlsx")
+
+    _rotate_upload_archives(upload_dir, keep=3)
+    remaining = sorted(p.name for p in upload_dir.glob("*.xlsx"))
+    assert remaining == [
+        "20261203_120000_master.xlsx",
+        "20261204_120000_master.xlsx",
+        "20261205_120000_master.xlsx",
+    ]

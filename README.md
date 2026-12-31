@@ -8,15 +8,16 @@ file.
 
 ![The Innovation Dashboard architecture](docs/architecture.svg)
 
-The red path is the daily refresh: while the server runs, the background jobs fetch new data from OpenAlex, Crossref,
-Altmetric and official science media RSS feeds, then save it in the database. Paths in the server box are under
+The red path highlights the daily OpenAlex refresh (Promotion & Radar also runs daily on the same schedule). Paths in the server box are under
 `backend/`. To change the picture, edit `docs/render_architecture_diagram.py` and run
 `python docs/render_architecture_diagram.py`.
 
 - **One server, one database.** The FastAPI app serves the web page and the `/api` endpoints at the same address and
   stores everything in `data/innovation.db`. The page has no build step: edit a file in `frontend/` and refresh.
 - **The catalogue comes first.** The publications workbook is imported on the first start (from
-  `data/innovation_publications.xlsx`) and can be uploaded again from the page. Every other view builds on it.
+  `data/innovation_publications.xlsx`) and can be uploaded again from the page. It also supports in-app editing,
+  master Excel export, and automatic workbook hygiene checks (flagging missing DOIs, invalid dates, and papers with
+  missing issue dates that stay out of date-filtered charts until filled in). Every other view builds on it.
 - **Outside data.** Citation counts, research topics and the Cell / Nature / Science comparison come from OpenAlex.
   Promotion adds Crossref dates, Altmetric mentions and Promotion Radar (Altmetric Explorer live mentions plus official
   science media RSS feeds matched against the catalog). X figures come from X Analytics exports uploaded on the page.
@@ -47,7 +48,7 @@ innovation-dashboard/
 ├── scripts/
 │   ├── download_papers.py       # CLI for batch PDF downloading
 │   └── ai_detection/            # Training, calibration and evaluation of the detector
-├── docs/                        # Architecture diagram and its script; AI Detection model report and evaluation
+├── docs/                        # Architecture diagram and its script; AI Detection model report/evaluation; data-flow docs
 ├── tests/
 ├── requirements.txt             # Dashboard
 ├── requirements-ai.txt          # Extra packages for AI Detection
@@ -98,8 +99,11 @@ If the download is very slow, stop it with `Ctrl+C` and add `-i https://pypi.tun
 cp .env.example .env          # Windows: copy .env.example .env
 ```
 
-Fill in your email and OpenAlex API key, and the Altmetric key and secret if you use Promotion → Radar & Platforms. Replace the
-sample values or leave them empty: a made-up key makes lookups fail. AI Detection needs no `.env`.
+Replace the sample values you use or leave unused keys empty (a made-up key makes lookups fail). AI Detection needs no
+`.env` on CPU.
+
+- **API keys:** `UNPAYWALL_EMAIL`, `OPENALEX_API_KEY`, `ALTMETRIC_API_KEY`, `ALTMETRIC_API_SECRET` (Promotion → Radar & Platforms), plus optional `AZURE_TRANSLATOR_KEY` / `DEEPL_API_KEY` (Chinese translation) and `CORE_API_KEY` (paper downloader).
+- **Daily sync schedule:** `AUTO_SYNC_TIME` (default `06:00`), `AUTO_SYNC_TZ_OFFSET_HOURS` (default `8`), `AUTO_SYNC_DAILY`, `AUTO_SYNC_CNS`, and `AUTO_SYNC_PROMO`.
 
 **4. AI Detection models** (optional, 2.1 GB, two files) from the
 [ai-models-v3 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3).
@@ -124,14 +128,15 @@ foreach ($f in "ai-detector-v3", "ai-type-v1") {
 }
 ```
 
-If you already have `ai-type-sci-v1-modernbert` from the v2 release, only `ai-detector-v3.zip` is new. If a download breaks off, run the
-same lines again: it continues where it stopped. You can also download the zips in a browser and put them in `models` yourself.
-Afterwards these two files must exist; the zips can then be deleted:
+If a download breaks off, run the same lines again: it continues where it stopped. You can also download the zips in a
+browser and put them in `models` yourself. Afterwards these two files must exist; the zips can then be deleted:
 
 ```text
 models/ai-detector-sci-v3-full-modernbert/model.safetensors
 models/ai-type-sci-v1-modernbert/model.safetensors
 ```
+
+Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
 
 **5. NVIDIA graphics card** (optional): the check is much faster and gives the same results. The card needs about 2.5 GB of free memory;
 an RTX 3070 laptop card (8 GB) and an RTX 4060 Ti have been used.
@@ -152,8 +157,6 @@ an RTX 3070 laptop card (8 GB) and an RTX 4060 Ti have been used.
    ```
 
 4. Put `AI_PROFILE=pc-gpu` in `.env` (change the existing `AI_PROFILE` line) and start the dashboard.
-
-Without the models the rest of the dashboard works as usual, and AI Detection results are marked provisional.
 
 ## Run the dashboard
 
@@ -207,14 +210,6 @@ On Windows: `.venv\Scripts\python.exe -m pip install -r requirements.txt -r requ
 Then **stop and start the dashboard again**. Without `--reload`, a running dashboard keeps the old code until it is
 restarted, and new features show up empty. Download the AI models again only if there is a newer release.
 
-**From AI detector v2 to v3** (24 December 2026):
-
-1. Update as above, then download and unzip `ai-detector-v3.zip` (setup step 4). The other model has not changed.
-2. If `.env` has a line starting with `AI_ENCODER_MODEL=`, delete it, or the dashboard may stay on v2.
-3. Restart, check that the page says **calibrated pmc-20261224**, and re-run older results that you still need.
-
-To go back, keep the v2 folder in `models`, put `AI_ENCODER_MODEL=ai-detector-sci-v2-modernbert` in `.env` and restart.
-
 ## AI Detection
 
 The AI Detection tab checks whether a manuscript is likely human, AI-polished or AI-written, passage by passage, and
@@ -236,8 +231,8 @@ graphics card, `laptop · cpu` the processor.
 **A result is a reason to look closer, never proof. Don't reject a paper on the score alone.** Human papers are
 sometimes flagged and light AI editing is often missed. **Expect many flags on recent papers:** in our tests, 81% of papers from 2025 that
 were labelled human were flagged, against 1% of those from before ChatGPT. AI-assisted writing is the likely reason, but it is not
-proven. The test results are in the [model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored. The models are for **non-commercial use
-only** (licence of part of the training data).
+proven. The test results are in the [model report](docs/ai-detection/MODEL_REPORT.md). Only English text is scored (Chinese-language text is explicitly
+marked as not scored). The models are for **non-commercial use only** (licence of part of the training data).
 
 **Confidential manuscripts**
 
@@ -276,7 +271,7 @@ All tests in detail: [docs/ai-detection/EVALUATION.md](docs/ai-detection/EVALUAT
 
 ## Ethics Pre-Check
 
-Under **Editorial Integrity**, the Ethics Pre-Check runs a local deterministic checklist on `.pdf`, `.docx`, `.tex` or
+Under **Editorial Integrity → Ethics Check**, the Ethics Pre-Check runs a local deterministic checklist on `.pdf`, `.docx`, `.tex` or
 `.txt` manuscripts (or reuses an uploaded AI Detection manuscript). Nothing is sent to external services, and saved
 records can be deleted directly from the list.
 
@@ -297,13 +292,13 @@ records everything in `data/innovation.db` and an updated Excel export.
 
 | What | Command |
 |---|---|
-| Download everything still missing | `.venv/bin/python scripts/download_papers.py run --excel "downloads/paper1/Copy of paper1.xlsx" --retry-manual` |
+| Download everything still missing | `.venv/bin/python scripts/download_papers.py run --excel "downloads/<batch>/papers.xlsx" --retry-manual` |
 | Same, faster, no headless browser | add `--no-browser` |
 | **Check every PDF is the right paper** | `.venv/bin/python scripts/download_papers.py verify` |
 | Move wrong PDFs aside + re-queue them | `.venv/bin/python scripts/download_papers.py verify --fix` |
 | Why did each remaining paper fail? | `.venv/bin/python scripts/download_papers.py report` (add `-v` for every URL tried) |
-| Download the rest by hand, guided | `.venv/bin/python scripts/download_papers.py assist --excel "downloads/paper1/Copy of paper1.xlsx"` |
-| Rebuild the Excel from the database | `.venv/bin/python scripts/download_papers.py export --excel "downloads/paper1/Copy of paper1.xlsx"` |
+| Download the rest by hand, guided | `.venv/bin/python scripts/download_papers.py assist --excel "downloads/<batch>/papers.xlsx"` |
+| Rebuild the Excel from the database | `.venv/bin/python scripts/download_papers.py export --excel "downloads/<batch>/papers.xlsx"` |
 
 ### PDF verification (`pdf_check` column)
 

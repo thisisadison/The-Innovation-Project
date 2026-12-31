@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import openpyxl
 from fastapi.testclient import TestClient
 
 from backend.api.deps import get_db_path
-from backend.config import PROJECT_ROOT
+from backend.config import PROJECT_ROOT, get_settings
 from backend.db.database import init_db
 from backend.main import create_app
 from backend.services.publications.importer import (
@@ -60,7 +61,9 @@ def _make_client(tmp_path: Path) -> tuple[TestClient, Path]:
     db_path = tmp_path / "test_pub.db"
     init_db(db_path)
     app = create_app()
+    test_settings = replace(get_settings(), data_dir=tmp_path, db_path=db_path)
     app.dependency_overrides[get_db_path] = lambda: db_path
+    app.dependency_overrides[get_settings] = lambda: test_settings
     return TestClient(app), db_path
 
 
