@@ -88,14 +88,18 @@ All on text not used for training. "Flagged" means Moderate or higher.
 |---|---|---|
 | Biomedical papers, final test, 702 | 3.7% (95% interval 2.5-5.4%) | 1.1% |
 | arXiv papers from 7 fields, final test, 299 | 2.0% (0.9-4.3%) | 0.3% |
+| Biomedical papers, extra check, 899 | 3.9% (2.8-5.4%) | 1.1% |
+| arXiv papers from 7 fields, extra check, 328 | 1.5% (0.7-3.5%) | 0.6% |
 | Biomedical papers, older test set, 696 | 2.9% | 1.1% |
 | arXiv papers, older test set, 199 | 0 (0-1.9%) | 0 |
 | Maths-heavy arXiv paragraphs, 3,200 | 1.5% | 0.4% |
 | Short arXiv passages of 50-79 words, 3,469 | 3.4% | 0.6% |
 | Abstracts translated to another language and back by AI, 1,744 | **35%** | 16% |
 
-The older test sets were used to choose v3, so the final test counts more. Authors from non-English-speaking countries were not flagged
-more often: 2.5% of 353 papers, against 4.9% of 82 (no significant difference, but the second group is small).
+The older test sets were used to choose v3, so the final test and the extra check of 31 December 2026 count more. In the extra check, authors from
+non-English-speaking countries were not flagged more often: 3.1% of 450 papers, against 6.5% of 108 (no significant difference, but the second
+group is small). **Short papers were:** 6.7% of the shortest third (up to about 4,000 scored words), against 1.7% of the longest. Details:
+[EVALUATION.md](EVALUATION.md#false-flags-on-1227-more-human-papers-31-december-2026).
 
 ### AI text caught
 

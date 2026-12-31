@@ -1,7 +1,8 @@
 # AI Detection: full evaluation of the detector
 
 **Detector v3 (`ai-detector-sci-v3-full-modernbert`, cut-offs `pmc-20261224`, paper rule `paper-rule-v2`) replaced v2 on 24 December 2026.**
-Its final test is in the [last part](#final-test-result-24-december-2026-all-nine-marks-passed). The table below repeats the main tests of this page for v3. The verdict and
+Its final test is [near the end](#final-test-result-24-december-2026-all-nine-marks-passed), followed by a [larger check of false
+flags](#false-flags-on-1227-more-human-papers-31-december-2026). The table below repeats the main tests of this page for v3. The verdict and
 sections 1 to 10 were written on 21 December 2026 for v2 (`ai-detector-sci-v2-modernbert`, cut-offs `pmc-20261216`) and are kept as they were. What the system is and how it was built: [MODEL_REPORT.md](MODEL_REPORT.md).
 
 ## v3 on the same tests
@@ -411,3 +412,39 @@ Without a mark:
   The subject alone is not the cause, because the older papers are hardly flagged. AI-assisted writing is the likely reason, but it is not proven:
   no one recorded how these papers were written, topics changed too, and another detector (Pangram) had found almost no AI text in 197 of
   them, of which L1 flags 82%. **In use, expect far more current manuscripts to be flagged than the 2-4% of older human papers.** This is true of v2 as well.
+
+## False flags on 1,227 more human papers, 31 December 2026
+
+**v3 flags 3.3% of them, which confirms the final test.** Only v3 was scored, with its live cut-offs, 768 tokens and paper rule. Nothing was adjusted afterwards.
+
+**Papers.** 900 biomedical papers from PubMed Central (100 for each of 9 fields, published 2015-2021, 80% of them in 2021) and 341 arXiv
+PDFs from 7 fields (submitted 2016-2021, last revised by April 2022). ChatGPT came out in November 2022. 14 papers were left out: 12 were already
+in the training or test sets, one shared 10% or more of its 8-word runs with them, and one had no text to score. No paper that was kept shares more than 4.9%.
+
+| | Papers | Flagged (Moderate or higher) | Elevated |
+|---|---|---|---|
+| Biomedical | 899 | 3.9% (35; 2.8-5.4%) | 1.1% (10; 0.6-2.0%) |
+| arXiv | 328 | 1.5% (5; 0.7-3.5%) | 0.6% (2; 0.2-2.2%) |
+| **Both** | **1,227** | **3.3% (40; 2.4-4.4%)** | **1.0% (12; 0.6-1.7%)** |
+| Both, together with the final test | 2,228 | 3.2% (72; 2.6-4.1%) | 0.9% (21) |
+
+The figure for both depends on the mix of biomedical and arXiv papers, so use the row that fits the manuscript.
+
+**Low papers with a highlight.** 21.7% of the biomedical and 8.2% of the arXiv papers are Low but have at least one highlighted passage. In 7.8%
+and 2.7%, a passage is Elevated.
+
+**Short passages.** 8.7% of the 323 biomedical passages of 50-79 words are flagged, against 2.7% of all 16,329. On arXiv it is 3.3% of 150, against 0.9% of 6,246.
+
+**Fairness**, biomedical papers:
+
+| Group | Papers flagged | Could the differences be chance? |
+|---|---|---|
+| Field (9) | 2.0% to 6.0% | Yes (p = 0.81) |
+| Non-English-speaking / English-speaking countries | 3.1% of 450 / 6.5% of 108 | Yes (p = 0.15) |
+| Short / medium / long papers (a third each) | **6.7%** / 3.3% / 1.7% | **Unlikely (p = 0.005)** |
+
+**Short papers are flagged more often.** Those with up to about 4,000 scored words are flagged about four times as often as those with more than
+about 5,800. Read a flag on a short paper with more caution.
+
+**What this does not show.** These are published papers, not submissions, and all are from before ChatGPT. It says nothing about how often current
+manuscripts are flagged wrongly: see "Recent papers" above.
