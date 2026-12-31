@@ -159,7 +159,7 @@
         </button>
       </nav>
 
-      <nav class="nav-group">
+      <nav class="nav-group" id="nav-group-integrity">
         <div class="nav-label" data-i18n="navSectionIntegrity">EDITORIAL INTEGRITY</div>
 
         <button class="nav-item" data-pillar="ai-detection">
@@ -233,6 +233,9 @@
           <button class="btn btn-primary btn-pill" id="btn-open-editor">
             <span data-i18n="btnAddPaper">+ Add Paper</span>
           </button>
+
+          <span class="auth-role-pill" id="auth-role-pill" hidden></span>
+          <button class="btn btn-secondary btn-pill btn-sm" id="btn-logout" hidden data-i18n="btnSignOut">Sign Out</button>
 
           <button class="btn btn-secondary btn-icon-sq" id="btn-open-settings" data-i18n-title="settingsBtnTip" title="Settings (Theme &amp; Language)" aria-label="Settings">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2343,6 +2346,45 @@
         <button class="btn btn-ghost" id="btn-cancel-upload" data-i18n="btnCancel">Cancel</button>
         <button class="btn btn-primary btn-pill" id="btn-submit-upload" disabled data-i18n="btnImport">Import &amp; Refresh Dashboard</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Optional Built-in Two-Role Login Gate (shown only when DASHBOARD_*_PASSWORD is set) -->
+  <div class="auth-gate" id="auth-gate" hidden>
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-card-title">
+      <div class="auth-card-top">
+        <div class="auth-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <img src="/assets/logo-mark.png" alt="" width="12" height="40" />
+          </div>
+          <div>
+            <div class="auth-brand-name">The Innovation</div>
+            <div class="auth-brand-sub" data-i18n="brandSub">Editorial Analytics</div>
+          </div>
+        </div>
+        <div class="auth-lang-switch" role="group" aria-label="Language">
+          <button type="button" class="seg-btn active" data-auth-lang="en">EN</button>
+          <button type="button" class="seg-btn" data-auth-lang="zh">中文</button>
+        </div>
+      </div>
+
+      <h1 class="auth-title" id="auth-card-title" data-i18n="authTitle">Sign in to the Dashboard</h1>
+      <p class="auth-subtitle" data-i18n="authSubtitle">Enter your Viewer or Admin password to continue.</p>
+
+      <form id="auth-login-form" autocomplete="on">
+        <label class="auth-label" for="auth-password-input" data-i18n="authPasswordLabel">Password</label>
+        <input
+          type="password"
+          id="auth-password-input"
+          class="auth-input"
+          autocomplete="current-password"
+          data-i18n-placeholder="authPasswordPlaceholder"
+          placeholder="Enter password"
+          required
+        />
+        <div class="auth-error" id="auth-login-error" role="alert" hidden></div>
+        <button type="submit" class="btn btn-primary btn-pill auth-submit" id="btn-auth-submit" data-i18n="authSignIn">Sign In</button>
+      </form>
     </div>
   </div>
 </body>

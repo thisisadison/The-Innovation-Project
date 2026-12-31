@@ -13,10 +13,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 from starlette.types import Scope
 
-from backend.api.routers import ai_detection, citations, cns, dashboard, ethics, health, i18n, papers, promotion, x_analytics
+from backend.api.routers import ai_detection, auth, citations, cns, dashboard, ethics, health, i18n, papers, promotion, x_analytics
 from backend.config import get_settings
 from backend.db.backup import ensure_daily_backup
 from backend.db.database import get_connection, init_db
+from backend.services.auth import DashboardAuthMiddleware
 from backend.services.citations.sync import (
     close_interrupted_citation_runs,
     start_daily_citation_scheduler,
@@ -85,6 +86,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # Add auth middleware before CORS so CORS wraps 401/403 responses too
+    app.add_middleware(DashboardAuthMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -94,6 +97,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     app.include_router(i18n.router, prefix="/api")
     app.include_router(dashboard.router, prefix="/api")
     app.include_router(citations.router, prefix="/api")

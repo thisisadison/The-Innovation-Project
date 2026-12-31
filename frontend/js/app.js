@@ -770,6 +770,10 @@
   async function apiGet(path, params) {
     const qs = params ? `?${params.toString()}` : "";
     const resp = await fetch(`${path}${qs}`, { cache: "no-store" });
+    if (resp.status === 401 && path !== "/api/auth/me") {
+      showAuthGate();
+      throw new Error("Authentication required.");
+    }
     if (!resp.ok) {
       const txt = await resp.text();
       throw new Error(`API ${path} failed (${resp.status}): ${txt}`);
@@ -889,9 +893,11 @@
   function syncLanguageUI() {
     const lang = window.I18N.lang;
     $$("#lang-toggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
+    $$("[data-auth-lang]").forEach((b) => b.classList.toggle("active", b.dataset.authLang === lang));
     window.I18N.applyStatic();
     updateHeroHeader();
     updateJournalChartHeaders();
+    if (state.auth) applyAuthUI(state.auth);
     if (state.citStatus) renderLiveSyncStatus(state.citStatus);
     if (state.cnsStatus) renderCnsSyncStatus(state.cnsStatus);
     if (window.Promotion?.loadStatus) window.Promotion.loadStatus();
@@ -949,6 +955,141 @@
     $("#settings-drawer").hidden = true;
   }
 
+  let dashboardBooted = false;
+  let authUiBound = false;
+
+  async function checkAuthState() {
+    try {
+      const resp = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!resp.ok) return { auth_enabled: false, authenticated: true, role: "admin" };
+      return await resp.json();
+    } catch {
+      return { auth_enabled: false, authenticated: true, role: "admin" };
+    }
+  }
+
+  function applyAuthUI(auth) {
+    state.auth = auth;
+    const rolePill = $("#auth-role-pill");
+    const logoutBtn = $("#btn-logout");
+    const isViewer = auth?.auth_enabled && auth?.role === "viewer";
+    document.body.classList.toggle("role-viewer", Boolean(isViewer));
+
+    if (auth?.auth_enabled && auth?.authenticated) {
+      if (rolePill) {
+        rolePill.hidden = false;
+        rolePill.className = `auth-role-pill ${auth.role === "admin" ? "role-admin" : "role-viewer"}`;
+        rolePill.textContent = auth.role === "admin" ? t("authRoleAdmin") : t("authRoleViewer");
+      }
+      if (logoutBtn) logoutBtn.hidden = false;
+    } else {
+      if (rolePill) rolePill.hidden = true;
+      if (logoutBtn) logoutBtn.hidden = true;
+    }
+  }
+
+  function showAuthGate(errMsg) {
+    const gate = $("#auth-gate");
+    const errEl = $("#auth-login-error");
+    document.body.classList.add("auth-locked");
+    if (gate) gate.hidden = false;
+    if (errEl) {
+      errEl.textContent = errMsg || "";
+      errEl.hidden = !errMsg;
+    }
+    setTimeout(() => $("#auth-password-input")?.focus(), 40);
+  }
+
+  function hideAuthGate() {
+    const gate = $("#auth-gate");
+    const errEl = $("#auth-login-error");
+    document.body.classList.remove("auth-locked");
+    if (gate) gate.hidden = true;
+    if (errEl) {
+      errEl.textContent = "";
+      errEl.hidden = true;
+    }
+  }
+
+  async function bootDashboard() {
+    if (dashboardBooted) return;
+    dashboardBooted = true;
+    if (document.body.classList.contains("role-viewer") && (state.activeView === "ai-detection" || state.activeView === "ethics-check")) {
+      state.activeView = "overview";
+      state.activePillar = "innovation";
+    }
+    bindUI();
+    syncLanguageUI();
+    await Promise.all([loadFilterOptions(), loadCitationStatus(), loadCnsStatus()]);
+    await renderActiveView();
+  }
+
+  function bindAuthUI() {
+    if (authUiBound) return;
+    authUiBound = true;
+
+    $$("[data-auth-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.authLang === window.I18N.lang) return;
+        window.I18N.setLang(btn.dataset.authLang);
+        syncLanguageUI();
+      });
+    });
+
+    $("#auth-login-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = $("#auth-password-input");
+      const btn = $("#btn-auth-submit");
+      const errEl = $("#auth-login-error");
+      const password = input?.value || "";
+      if (!password) return;
+
+      btn.disabled = true;
+      btn.textContent = t("authSigningIn");
+      errEl.hidden = true;
+      try {
+        const resp = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        if (resp.status === 429) {
+          showAuthGate(t("authRateLimited"));
+          return;
+        }
+        if (!resp.ok) {
+          showAuthGate(t("authInvalidPassword"));
+          if (input) input.select();
+          return;
+        }
+        const auth = await resp.json();
+        if (input) input.value = "";
+        applyAuthUI(auth);
+        hideAuthGate();
+        if (!dashboardBooted) {
+          await bootDashboard();
+        } else {
+          await Promise.all([loadFilterOptions(), loadCitationStatus(), loadCnsStatus()]);
+          ALL_VIEWS.forEach((v) => state.dirtyViews.add(v));
+          await renderActiveView();
+        }
+      } catch {
+        showAuthGate(t("authInvalidPassword"));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = t("authSignIn");
+      }
+    });
+
+    $("#btn-logout")?.addEventListener("click", async () => {
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } finally {
+        window.location.reload();
+      }
+    });
+  }
+
   async function init() {
     $$("th[data-sort]").forEach((th) => {
       th.tabIndex = 0;
@@ -969,10 +1110,16 @@
     const chkCompact = $("#chk-compact-sidebar");
     if (chkCompact) chkCompact.checked = isCollapsed;
 
-    bindUI();
+    bindAuthUI();
     syncLanguageUI();
-    await Promise.all([loadFilterOptions(), loadCitationStatus(), loadCnsStatus()]);
-    await renderActiveView();
+    const auth = await checkAuthState();
+    applyAuthUI(auth);
+    if (auth.auth_enabled && !auth.authenticated) {
+      showAuthGate();
+      return;
+    }
+    hideAuthGate();
+    await bootDashboard();
   }
 
   function bindUI() {

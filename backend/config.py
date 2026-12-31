@@ -86,6 +86,20 @@ class Settings:
             ["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
         )
     )
+    # Optional two-role built-in login (Viewer + Admin). Leave both passwords blank to disable auth.
+    dashboard_view_password: str | None = field(
+        default_factory=lambda: (os.getenv("DASHBOARD_VIEW_PASSWORD") or "").strip() or None
+    )
+    dashboard_admin_password: str | None = field(
+        default_factory=lambda: (os.getenv("DASHBOARD_ADMIN_PASSWORD") or "").strip() or None
+    )
+    dashboard_auth_secret: str | None = field(
+        default_factory=lambda: (os.getenv("DASHBOARD_AUTH_SECRET") or "").strip() or None
+    )
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.dashboard_view_password or self.dashboard_admin_password)
 
 
 @lru_cache(maxsize=1)

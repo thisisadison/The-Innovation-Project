@@ -4076,3 +4076,201 @@ th[data-sort]:focus-visible,
   color: #93c5fd;
 }
 
+/* ==================== Built-in Two-Role Auth Gate & Viewer Mode ==================== */
+
+body.auth-locked {
+  overflow: hidden;
+}
+
+body.auth-locked #app-shell {
+  visibility: hidden;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top left, #eef4ff 0%, #f5f7fb 52%, #e9eff9 100%);
+}
+
+[data-theme="dark"] .auth-gate {
+  background: radial-gradient(circle at top left, #141c2e 0%, #0d1016 58%, #0a0d12 100%);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dce3ef);
+  border-radius: 16px;
+  padding: 26px 28px;
+  box-shadow: 0 22px 60px rgba(11, 34, 83, 0.12);
+}
+
+[data-theme="dark"] .auth-card {
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+}
+
+.auth-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-brand-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text, #0b2253);
+  line-height: 1.15;
+}
+
+.auth-brand-sub {
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+}
+
+.auth-lang-switch {
+  display: inline-flex;
+  background: var(--surface-alt, #f1f5f9);
+  border: 1px solid var(--border, #dce3ef);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.auth-lang-switch .seg-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+
+.auth-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text, #0b2253);
+  letter-spacing: -0.02em;
+}
+
+.auth-subtitle {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+  line-height: 1.45;
+}
+
+.auth-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text, #1e293b);
+  margin-bottom: 6px;
+}
+
+.auth-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text, #0f172a);
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--border-strong, #cbd5e1);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.auth-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+  background: var(--surface, #ffffff);
+}
+
+.auth-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+[data-theme="dark"] .auth-error {
+  color: #fca5a5;
+  background: rgba(185, 28, 28, 0.18);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 14px;
+  justify-content: center;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.auth-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.auth-role-pill.role-admin {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.auth-role-pill.role-viewer {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+[data-theme="dark"] .auth-role-pill.role-admin {
+  color: #93c5fd;
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+[data-theme="dark"] .auth-role-pill.role-viewer {
+  color: #fcd34d;
+  background: rgba(217, 119, 6, 0.18);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+/* Hide mutating, sync, upload, and confidential Editorial Integrity UI for Viewers */
+body.role-viewer #btn-open-upload,
+body.role-viewer #btn-open-editor,
+body.role-viewer #btn-refresh-live,
+body.role-viewer #btn-refresh-cns,
+body.role-viewer #btn-refresh-promo,
+body.role-viewer #btn-refresh-radar,
+body.role-viewer #btn-refresh-topic-authors,
+body.role-viewer #btn-x-upload,
+body.role-viewer #btn-x-empty-upload,
+body.role-viewer .btn-edit-pub,
+body.role-viewer #nav-group-integrity {
+  display: none !important;
+}
+
