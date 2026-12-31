@@ -104,7 +104,7 @@ Replace the sample values you use or leave unused keys empty (a made-up key make
 
 - **API keys:** `UNPAYWALL_EMAIL`, `OPENALEX_API_KEY`, `ALTMETRIC_API_KEY`, `ALTMETRIC_API_SECRET` (Promotion → Radar & Platforms), plus optional `AZURE_TRANSLATOR_KEY` / `DEEPL_API_KEY` (Chinese translation) and `CORE_API_KEY` (paper downloader).
 - **Daily sync schedule:** `AUTO_SYNC_TIME` (default `06:00`), `AUTO_SYNC_TZ_OFFSET_HOURS` (default `8`), `AUTO_SYNC_DAILY`, `AUTO_SYNC_CNS`, and `AUTO_SYNC_PROMO`.
-- **Optional login (Viewer + Admin):** Set `DASHBOARD_VIEW_PASSWORD` (read-only) and/or `DASHBOARD_ADMIN_PASSWORD` (full access including uploads, API syncs, AI Detection & Ethics Check). Leave both blank to disable login.
+- **Optional login (Viewer + Admin):** Set `DASHBOARD_VIEW_PASSWORD` (read-only analytics + AI Detection) and/or `DASHBOARD_ADMIN_PASSWORD` (full access including uploads, API syncs, catalog edits, and Ethics Check). Leave both blank to disable login.
 
 **4. AI Detection models** (optional, 2.1 GB, two files) from the
 [ai-models-v3 release](https://github.com/thisisadison/The-Innovation-Project/releases/tag/ai-models-v3).

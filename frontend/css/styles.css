@@ -4226,8 +4226,8 @@ body.auth-locked #app-shell {
 .auth-role-pill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 4px 9px;
+  border-radius: 6px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -4259,7 +4259,7 @@ body.auth-locked #app-shell {
   border-color: rgba(245, 158, 11, 0.35);
 }
 
-/* Hide mutating, sync, upload, and confidential Editorial Integrity UI for Viewers */
+/* Hide mutating, sync, upload, and Ethics Check UI for Viewers (AI Detection stays enabled) */
 body.role-viewer #btn-open-upload,
 body.role-viewer #btn-open-editor,
 body.role-viewer #btn-refresh-live,
@@ -4270,7 +4270,7 @@ body.role-viewer #btn-refresh-topic-authors,
 body.role-viewer #btn-x-upload,
 body.role-viewer #btn-x-empty-upload,
 body.role-viewer .btn-edit-pub,
-body.role-viewer #nav-group-integrity {
+body.role-viewer [data-pillar="ethics-check"] {
   display: none !important;
 }
 

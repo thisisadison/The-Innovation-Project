@@ -147,14 +147,16 @@ class DashboardAuthMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Authentication required."}, status_code=401)
 
         if role != "admin":
-            # Confidential manuscript screening modules are Admin-only
-            if path.startswith("/api/ai-detection") or path.startswith("/api/ethics"):
+            # AI Detection runs locally on existing weights (free for Viewers)
+            is_ai_detection = path.startswith("/api/ai-detection")
+            # Ethics Check remains Admin-only
+            if path.startswith("/api/ethics"):
                 return JSONResponse({"detail": "Admin access required."}, status_code=403)
             # Live force-refresh triggers external OpenAlex calls
             if path == "/api/cns/topic-authors" and request.query_params.get("refresh", "").lower() in {"1", "true", "yes"}:
                 return JSONResponse({"detail": "Admin access required."}, status_code=403)
-            # Block all mutations except cached UI translation lookup
-            if request.method not in {"GET", "HEAD"} and path not in _VIEWER_ALLOWED_WRITE_PATHS:
+            # Block all mutations except AI Detection and cached UI translation lookup
+            if request.method not in {"GET", "HEAD"} and not is_ai_detection and path not in _VIEWER_ALLOWED_WRITE_PATHS:
                 return JSONResponse({"detail": "Admin access required."}, status_code=403)
 
         request.state.auth_role = role

@@ -52,6 +52,7 @@ def test_unauthenticated_blocked_and_public_routes_open(tmp_path: Path, monkeypa
     assert me.json() == {"auth_enabled": True, "authenticated": False, "role": None}
     assert client.get("/api/dashboard/overview").status_code == 401
     assert client.get("/api/ai-detection/analyses").status_code == 401
+    assert client.get("/api/ethics/checks").status_code == 401
     assert client.post("/api/citations/sync").status_code == 401
 
 
@@ -70,24 +71,26 @@ def test_viewer_read_only_and_confidential_routes_enforced(tmp_path: Path, monke
     me = client.get("/api/auth/me")
     assert me.json()["role"] == "viewer"
 
-    # Read endpoints allowed
+    # Read endpoints + AI Detection allowed for Viewers (local weights, free)
     assert client.get("/api/dashboard/overview").status_code == 200
     assert client.get("/api/citations/status").status_code == 200
     assert client.get("/api/cns/status").status_code == 200
+    assert client.get("/api/ai-detection/analyses").status_code == 200
+    ai_post = client.post("/api/ai-detection/analyses/text", json={"text": "too short"})
+    assert ai_post.status_code not in (401, 403)
 
     # Translation POST allowed for Viewer language toggle
     with patch("backend.api.routers.i18n.get_i18n_status", return_value={}):
         tr_resp = client.post("/api/i18n/translate", json={"texts": []})
     assert tr_resp.status_code not in (401, 403)
 
-    # Mutating & confidential routes return 403 for Viewer
+    # Mutating & Ethics Check routes return 403 for Viewer
     assert client.post("/api/citations/sync").status_code == 403
     assert client.post("/api/cns/sync").status_code == 403
     assert client.post("/api/promotion/sync").status_code == 403
     assert client.post("/api/dashboard/import").status_code == 403
     assert client.post("/api/dashboard/publications", json={}).status_code == 403
     assert client.post("/api/x-analytics/upload").status_code == 403
-    assert client.get("/api/ai-detection/analyses").status_code == 403
     assert client.get("/api/ethics/checks").status_code == 403
     assert client.get("/api/cns/topic-authors?topic_id=T1&refresh=true").status_code == 403
 

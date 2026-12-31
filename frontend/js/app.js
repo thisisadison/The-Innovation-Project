@@ -923,8 +923,6 @@
     const shell = $("#app-shell");
     shell.classList.toggle("sidebar-collapsed", collapsed);
     window.localStorage.setItem("innovation_sidebar_collapsed", collapsed ? "1" : "0");
-    const chk = $("#chk-compact-sidebar");
-    if (chk) chk.checked = collapsed;
     setTimeout(() => Object.values(state.charts).forEach((c) => c && c.resize()), 240);
   }
 
@@ -1014,7 +1012,7 @@
   async function bootDashboard() {
     if (dashboardBooted) return;
     dashboardBooted = true;
-    if (document.body.classList.contains("role-viewer") && (state.activeView === "ai-detection" || state.activeView === "ethics-check")) {
+    if (document.body.classList.contains("role-viewer") && state.activeView === "ethics-check") {
       state.activeView = "overview";
       state.activePillar = "innovation";
     }
@@ -1107,8 +1105,6 @@
     // Restore collapsed sidebar state
     const isCollapsed = window.localStorage.getItem("innovation_sidebar_collapsed") === "1";
     if (isCollapsed) $("#app-shell").classList.add("sidebar-collapsed");
-    const chkCompact = $("#chk-compact-sidebar");
-    if (chkCompact) chkCompact.checked = isCollapsed;
 
     bindAuthUI();
     syncLanguageUI();
@@ -1139,10 +1135,6 @@
     // Theme segmented control inside Settings
     $$("#theme-toggle .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => applyTheme(btn.dataset.themePref));
-    });
-
-    $("#chk-compact-sidebar").addEventListener("change", (e) => {
-      setSidebarCollapsed(e.target.checked);
     });
 
     // Sidebar top-level pillar navigation
