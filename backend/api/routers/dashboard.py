@@ -249,6 +249,21 @@ def dashboard_quality(db_path: Path = Depends(get_db_path)) -> dict[str, Any]:
         return get_data_quality(conn)
 
 
+MAX_UPLOAD_ARCHIVES = 10
+
+
+def _rotate_upload_archives(upload_dir: Path, keep: int = MAX_UPLOAD_ARCHIVES) -> None:
+    """Keep only the newest uploaded master Excel workbooks."""
+    if keep <= 0 or not upload_dir.exists():
+        return
+    matches = sorted(upload_dir.glob("*.xlsx"), key=lambda p: p.name, reverse=True)
+    for stale in matches[keep:]:
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Failed to remove old uploaded workbook %s: %s", stale, exc)
+
+
 @router.post("/import")
 async def import_workbook_upload(
     file: UploadFile = File(...),
@@ -261,10 +276,13 @@ async def import_workbook_upload(
         raise HTTPException(status_code=400, detail="Please upload an Excel .xlsx file.")
 
     safe_name = re.sub(r"[^A-Za-z0-9._\-\u4e00-\u9fff]+", "_", Path(raw_name).name)
-    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    now = dt.datetime.now()
+    stamp = now.strftime("%Y%m%d_%H%M%S")
     upload_dir = settings.data_dir / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
     saved_path = upload_dir / f"{stamp}_{safe_name}"
+    if saved_path.exists():
+        saved_path = upload_dir / f"{stamp}_{now.strftime('%f')}_{safe_name}"
 
     content = await file.read()
     if not content:
@@ -285,6 +303,8 @@ async def import_workbook_upload(
     except Exception as exc:
         saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"Failed to parse Excel workbook: {exc}") from exc
+
+    _rotate_upload_archives(upload_dir)
 
     return {
         "status": "ok",
